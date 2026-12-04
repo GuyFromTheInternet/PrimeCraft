@@ -1,0 +1,159 @@
+package net.minecraft.client.renderer.texture;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+/**
+ * Packs sprites of arbitrary sizes into the smallest power-of-two atlas they fit in.
+ *
+ * <p>Sprites are inserted largest first into a guillotine tree: each placed sprite splits the free rectangle it was
+ * put in into the space to its right and the space below it. If they do not all fit, the atlas grows along its
+ * shorter side and packing starts over, until it fits or the GPU's maximum texture size is exceeded.
+ */
+final class Stitcher {
+    private final int maxSize;
+    private final List<AtlasSprite> sprites = new ArrayList<>();
+    private int width;
+    private int height;
+
+    Stitcher(int maxSize) {
+        this.maxSize = maxSize;
+    }
+
+    void add(AtlasSprite sprite) {
+        this.sprites.add(sprite);
+    }
+
+    int getWidth() {
+        return this.width;
+    }
+
+    int getHeight() {
+        return this.height;
+    }
+
+    /** Lays out every added sprite and records its position and UVs on the sprite. */
+    void stitch() {
+        Collections.sort(this.sprites, (a, b) -> {
+            if (a.getHeight() != b.getHeight()) {
+                return b.getHeight() - a.getHeight();
+            }
+
+            if (a.getWidth() != b.getWidth()) {
+                return b.getWidth() - a.getWidth();
+            }
+
+            return a.getName().compareTo(b.getName());
+        });
+        long area = 0L;
+        int widest = 1;
+        int tallest = 1;
+
+        for (AtlasSprite sprite : this.sprites) {
+            area += (long)sprite.getWidth() * sprite.getHeight();
+            widest = Math.max(widest, sprite.getWidth());
+            tallest = Math.max(tallest, sprite.getHeight());
+        }
+
+        if (widest > this.maxSize || tallest > this.maxSize) {
+            throw new StitcherException(
+                "A " + widest + "x" + tallest + " texture does not fit in the maximum texture size of " + this.maxSize
+            );
+        }
+
+        this.width = nextPowerOfTwo(widest);
+        this.height = nextPowerOfTwo(tallest);
+
+        while ((long)this.width * this.height < area) {
+            this.grow();
+        }
+
+        while (!this.tryPack()) {
+            this.grow();
+        }
+    }
+
+    private void grow() {
+        if (this.width <= this.height) {
+            this.width *= 2;
+        } else {
+            this.height *= 2;
+        }
+
+        if (this.width > this.maxSize || this.height > this.maxSize) {
+            throw new StitcherException(
+                "Unable to fit " + this.sprites.size() + " textures into a " + this.maxSize + "x" + this.maxSize + " atlas"
+            );
+        }
+    }
+
+    private boolean tryPack() {
+        Slot root = new Slot(0, 0, this.width, this.height);
+        int[] positions = new int[this.sprites.size() * 2];
+
+        for (int i = 0; i < this.sprites.size(); i++) {
+            AtlasSprite sprite = this.sprites.get(i);
+            Slot slot = root.insert(sprite.getWidth(), sprite.getHeight());
+            if (slot == null) {
+                return false;
+            }
+
+            positions[i * 2] = slot.x;
+            positions[i * 2 + 1] = slot.y;
+        }
+
+        for (int i = 0; i < this.sprites.size(); i++) {
+            this.sprites.get(i).place(positions[i * 2], positions[i * 2 + 1], this.width, this.height);
+        }
+
+        return true;
+    }
+
+    private static int nextPowerOfTwo(int value) {
+        int result = 1;
+
+        while (result < value) {
+            result <<= 1;
+        }
+
+        return result;
+    }
+
+    private static final class Slot {
+        final int x;
+        final int y;
+        final int width;
+        final int height;
+        Slot right;
+        Slot below;
+        boolean used;
+
+        Slot(int x, int y, int width, int height) {
+            this.x = x;
+            this.y = y;
+            this.width = width;
+            this.height = height;
+        }
+
+        Slot insert(int w, int h) {
+            if (this.used) {
+                Slot slot = this.right.insert(w, h);
+                return slot != null ? slot : this.below.insert(w, h);
+            } else if (w <= this.width && h <= this.height) {
+                this.used = true;
+                this.right = new Slot(this.x + w, this.y, this.width - w, h);
+                this.below = new Slot(this.x, this.y + h, this.width, this.height - h);
+                return this;
+            } else {
+                return null;
+            }
+        }
+    }
+
+    static final class StitcherException extends RuntimeException {
+        StitcherException(String message) {
+            super(message);
+        }
+    }
+}

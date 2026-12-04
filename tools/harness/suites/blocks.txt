@@ -1,0 +1,111 @@
+# Blocks: placing, changing and reading them, and the game's own reactions (support, gravity, fluids, redstone,
+# explosions, digging). The world is frozen, so every reaction happens only on the 'step' that lets it.
+reset
+freeze on
+
+# Every wool colour by data value, in a row; then one changed in place.
+setblock ~-8 ~ ~6 cloth:0
+setblock ~-7 ~ ~6 cloth:1
+setblock ~-6 ~ ~6 cloth:2
+setblock ~-5 ~ ~6 cloth:3
+setblock ~-4 ~ ~6 cloth:4
+setblock ~-3 ~ ~6 cloth:5
+setblock ~-2 ~ ~6 cloth:6
+setblock ~-1 ~ ~6 cloth:7
+setblock ~0 ~ ~6 cloth:8
+setblock ~1 ~ ~6 cloth:9
+setblock ~2 ~ ~6 cloth:10
+setblock ~3 ~ ~6 cloth:11
+setblock ~4 ~ ~6 cloth:12
+setblock ~5 ~ ~6 cloth:13
+setblock ~6 ~ ~6 cloth:14
+setblock ~7 ~ ~6 cloth:15
+assert block ~6 ~ ~6 cloth:14
+setdata ~6 ~ ~6 11
+assert block ~6 ~ ~6 cloth:11
+setdata ~6 ~ ~6 14
+
+# A hollow glass box is only a shell.
+fill ~-3 ~ ~9 ~1 ~4 ~13 glass hollow
+assert block ~-3 ~2 ~11 glass
+assert block ~-1 ~2 ~11 air
+
+# A torch needs support: placed normally in mid-air it pops off as an item; placed raw it stays.
+setblock ~4 ~3 ~0 torch
+assert block ~4 ~3 ~0 air
+assert count Item 1
+setblock ~5 ~3 ~0 torch raw
+assert block ~5 ~3 ~0 torch
+# Raw sand hangs in the air with no fall scheduled, until a neighbour update makes it check itself.
+setblock ~-5 ~5 ~-3 sand raw
+step 10
+assert block ~-5 ~5 ~-3 sand
+update ~-5 ~5 ~-3
+step 5
+assert block ~-5 ~5 ~-3 air
+step 30
+assert block ~-5 ~ ~-3 sand
+# A raw chest still gets its block entity, so it can hold items.
+setblock ~4 ~ ~-6 chest raw
+tileentity ~4 ~ ~-6 {Items:[{Slot:3b,id:280s,Count:2b,Damage:0s}]}
+assert tilenbt ~4 ~ ~-6 Items[0].id 280s
+
+# Sand waits in a frozen world, starts falling on its scheduled tick and lands on the ground.
+setblock ~3 ~6 ~-3 sand
+assert block ~3 ~6 ~-3 sand
+step 5
+assert block ~3 ~6 ~-3 air
+assert count FallingSand 1
+step 40
+assert count FallingSand 0
+assert block ~3 ~ ~-3 sand
+
+# Water spreads from a source and settles into still water, one level shallower per block.
+setblock ~-10 ~ ~-6 water
+step 200
+assert block ~-10 ~ ~-6 9:0
+assert block ~-9 ~ ~-6 9:1
+assert block ~-7 ~ ~-6 9:3
+
+# A lever beside an upward piston powers it; the head appears above once the push finishes.
+setblock ~8 ~ ~-3 pistonBase:1
+setblock ~9 ~ ~-3 lever:5
+use ~9 ~ ~-3
+step 4
+assert block ~9 ~ ~-3 lever:13
+assert block ~8 ~ ~-3 pistonBase:9
+assert block ~8 ~1 ~-3 34:1
+
+# Block entities: a chest's items and a sign's text are NBT, written and read back.
+setblock ~6 ~ ~-6 chest
+tileentity ~6 ~ ~-6 {Items:[{Slot:0b,id:264s,Count:5b,Damage:0s}]}
+assert tilenbt ~6 ~ ~-6 Items[0].id 264s
+assert tilenbt ~6 ~ ~-6 Items[0].Count 5b
+setblock ~8 ~ ~-6 sign:8
+tileentity ~8 ~ ~-6 {Text1:"Hello",Text2:"from the",Text3:"harness",Text4:""}
+assert tilenbt ~8 ~ ~-6 Text3 "harness"
+
+# An explosion as strong as TNT takes out the ground under it.
+explode ~0.5 ~ ~-13.5 4
+assert block ~0 ~-1 ~-14 air
+
+# Digging takes time with a tool: 'mine' holds the attack button until the block breaks.
+hold pickaxeDiamond
+setblock ~-2 ~ ~3 stone
+mine ~-2 ~ ~3 up
+assert block ~-2 ~ ~3 air
+# Half-dug, the block shows its crack, from the free camera and from the player's eyes. (The held dig keeps its
+# progress while 'step' lets the digging particles, which a frozen world keeps in the air, run out.)
+hold pickaxeWood
+setblock ~-3 ~ ~3 stone
+mine ~-3 ~ ~3 up ticks=10
+step 40
+camera lookat ~-1.5 ~1.6 ~1.5 ~-2.5 ~0.5 ~3.5
+screenshot blocks-crack nohud
+camera player
+lookat ~-2.5 ~0.5 ~3.5
+screenshot blocks-crack-player
+mine stop
+
+camera orbit ~0 ~2 ~0 24 210 40
+screenshot blocks-overview

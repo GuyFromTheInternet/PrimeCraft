@@ -1,0 +1,44 @@
+# World: time of day, weather, exact tick control, and the Nether.
+# The world stays frozen throughout, so clouds and rain hold still and the sky checks always sample the same spot.
+reset
+freeze on
+look 0 -30
+
+# The sky's colour follows the time of day. (In this version the sun moves north to south.)
+time set noon
+screenshot world-noon
+assert pixel 427 20 #7FABFF tolerance=12
+time set midnight
+screenshot world-midnight
+assert pixel 427 20 #010101 tolerance=12
+time set sunset
+screenshot world-sunset
+time set noon
+
+# Weather stays as set.
+weather rain
+screenshot world-rain
+weather thunder
+screenshot world-thunder
+weather clear
+
+# 'step' gives exact tick control: primed TNT with a 30-tick fuse is still there after 20 ticks and has gone off
+# after 35, leaving a crater. More ticks let the smoke clear before the crater is photographed.
+look 0 20
+spawn PrimedTnt ~0.5 ~ ~8.5 {Fuse:30b}
+step 20
+assert count PrimedTnt 1
+screenshot world-tnt-fuse
+step 15
+assert count PrimedTnt 0
+assert block ~0 ~-1 ~8 air
+step 40
+screenshot world-tnt-crater
+
+# To the Nether and back; the overworld comes back flat.
+world dimension nether
+assert nbt @player Dimension -1
+look 0 0
+screenshot world-nether
+world dimension overworld
+assert nbt @player Dimension 0

@@ -1,0 +1,72 @@
+# Screens: opening them, clicking slots and buttons, typing, and dying and respawning.
+reset
+
+# Crafting in the inventory: a log in the 2x2 grid makes four planks.
+# Inventory slots: 0 result, 1-4 crafting grid, 5-8 armour, 9-35 the rest, 36-44 the hotbar.
+give log 1
+screen open inventory
+assert screen inventory
+gui slot 36
+gui slot 1
+screen info
+gui slot 0
+gui slot 37
+screenshot gui-inventory
+screen close
+assert slot 0 empty
+assert slot 1 wood 4
+
+# A chest opened by using it; take what is inside. Chest slots: 0-26 the chest, 27-53 the inventory, 54-62 the hotbar.
+setblock ~2 ~ ~2 chest
+tileentity ~2 ~ ~2 {Items:[{Slot:13b,id:264s,Count:7b,Damage:0s}]}
+use ~2 ~ ~2
+assert screen chest
+gui slot 13
+gui slot 54
+screenshot gui-chest
+screen close
+assert slot 0 264 7
+
+# A sign: type the first line, Enter moves to the next line, Done saves it.
+setblock ~-2 ~ ~2 sign:8
+screen open sign ~-2 ~ ~2
+assert screen sign
+gui type Hello
+gui key RETURN
+gui type harness
+screenshot gui-sign
+gui button Done
+assert screen none
+assert tilenbt ~-2 ~ ~2 Text1 "Hello"
+assert tilenbt ~-2 ~ ~2 Text2 "harness"
+
+# Menus: pause, options, video settings, and back out again with their buttons.
+screen open pause
+assert screen pause
+gui button Options...
+assert screen options
+gui button "Video Settings..."
+assert screen video
+screenshot gui-video-settings
+gui button Done
+assert screen options
+gui button Done
+assert screen pause
+gui button "Back to game"
+assert screen none
+
+# Chat: type a line without sending it, then close.
+screen open chat
+gui type hello from the harness
+screenshot gui-chat
+gui key ESCAPE
+assert screen none
+
+# Death: the death screen opens; Respawn brings the player back with full health.
+health 0
+wait 30
+assert screen death
+screenshot gui-death
+gui button Respawn
+assert screen none
+assert health @player 20

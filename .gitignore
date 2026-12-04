@@ -1,0 +1,29 @@
+# Downloaded by RetroMCP's setup: Mojang's jars and sounds, the libraries, a Java runtime and the mappings
+/jars/
+/libraries/
+/conf/
+/RetroMCP-Java-CLI.jar
+/RetroMCP-Java-GUI.jar
+/options.cfg
+
+# Made by RetroMCP's decompile, recompile and build
+/minecraft/bin/
+/minecraft/jars/
+/minecraft/game/
+/minecraft/md5/
+/minecraft/src_original/
+/minecraft/.classpath
+/minecraft/.project
+/minecraft/.settings/
+/minecraft/.idea/
+/minecraft/.vscode/
+/minecraft/Client.launch
+/minecraft/minecraft.iml
+/minecraft_server/
+/build/
+/reobf/
+/temp/
+/logs/
+
+# Test harness output
+/harness-run/

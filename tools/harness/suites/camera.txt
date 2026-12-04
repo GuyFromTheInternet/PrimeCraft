@@ -1,0 +1,41 @@
+# The camera: free positions and angles, field of view, third person, HUD, debug overlay, render size and crops.
+reset
+freeze on
+setblock ~0 ~ ~4 blockGold
+setblock ~0 ~1 ~4 glass
+spawn Pig ~2.5 ~ ~4.5 270 frozen
+
+# Free camera at any angle; the player shows up in the shot.
+camera orbit ~0.5 ~0.5 ~4.5 5 135 30
+screenshot camera-orbit
+camera orbit ~0.5 ~0.5 ~4.5 4 0 89
+screenshot camera-top-down
+camera lookat ~0.5 ~0.2 ~1.5 ~0.5 ~0.5 ~4.5
+screenshot camera-low
+
+# Field of view.
+camera orbit ~0.5 ~0.5 ~4.5 5 135 30
+fov 30
+screenshot camera-fov30
+fov 110
+screenshot camera-fov110
+fov default
+
+# The player's own views.
+camera player
+look 0 0
+thirdperson on
+screenshot camera-thirdperson
+thirdperson off
+hud off
+screenshot camera-nohud
+hud on
+debug on
+screenshot camera-debug
+debug off
+
+# Render size, cropping and scaling.
+resolution 320 240
+screenshot camera-small
+resolution 854 480
+screenshot camera-crop crop=327,140,200,200 scale=2

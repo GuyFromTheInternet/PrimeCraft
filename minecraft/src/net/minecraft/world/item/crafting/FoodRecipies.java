@@ -1,0 +1,13 @@
+package net.minecraft.world.item.crafting;
+
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.level.tile.Tile;
+
+public class FoodRecipies {
+    public void addRecipes(Recipes r) {
+        r.addShapedRecipy(new ItemInstance(Item.mushroomStew), "Y", "X", "#", 'X', Tile.mushroom1, 'Y', Tile.mushroom2, '#', Item.bowl);
+        r.addShapedRecipy(new ItemInstance(Item.mushroomStew), "Y", "X", "#", 'X', Tile.mushroom2, 'Y', Tile.mushroom1, '#', Item.bowl);
+        r.addShapedRecipy(new ItemInstance(Item.cookie, 8), "#X#", 'X', new ItemInstance(Item.dye_powder, 1, 3), '#', Item.wheat);
+    }
+}

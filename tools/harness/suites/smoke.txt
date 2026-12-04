@@ -1,0 +1,21 @@
+# Smoke test: the game starts headless, takes commands, builds, spawns, checks and takes pictures.
+#   tools/harness/harness.sh run tools/harness/suites/smoke.txt
+reset
+status
+assert screen none
+assert equals $world harness
+
+# A block and a mob, checked in the world.
+setblock ~2 ~ ~3 blockGold
+assert block ~2 ~ ~3 blockGold
+spawn Pig ~-1.5 ~ ~3.5 90 as=pig frozen
+assert alive $pig
+assert count Pig 1
+assert pos $pig ~-1.5 ~ ~3.5
+
+# With the world held still, the same view makes the same picture, pixel for pixel.
+freeze on
+camera orbit ~0.5 ~1 ~3.5 6 200 25
+screenshot smoke-scene
+screenshot smoke-again
+assert image smoke-again smoke-scene max=0

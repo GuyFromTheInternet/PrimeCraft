@@ -1,0 +1,3 @@
+# Every file is stored and checked out byte for byte, whatever core.autocrlf says: the sources keep the line endings
+# RetroMCP's decompiler gave them, and lang/en_US.lang keeps its CRLF.
+* -text

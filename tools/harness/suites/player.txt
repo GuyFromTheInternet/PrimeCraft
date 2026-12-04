@@ -1,0 +1,66 @@
+# The player: inventory, armour, health, walking, eating, throwing and dropping.
+reset
+
+# Picked-up items fill the hotbar first; apples do not stack in this version, stone stacks to 64.
+give apple 3
+assert slot 0 apple 1
+assert slot 1 apple 1
+assert slot 2 apple 1
+give stonebrick 70
+assert slot 3 stonebrick 64
+assert slot 4 stonebrick 6
+clearinv
+assert slot 0 empty
+
+# Holding, selecting slots and wearing armour.
+hold swordDiamond
+assert holding swordDiamond
+slot 2
+hold bow
+assert holding bow
+slot 0
+assert holding swordDiamond
+armor head helmetIron
+armor chest chestplateGold
+armor legs leggingsChain
+armor feet bootsDiamond
+inventory
+thirdperson on
+look 180 20
+screenshot player-armour
+thirdperson off
+
+# Health, and food healing at once as it does in this version.
+health 7
+assert health @player 7
+hold porkchopCooked
+useitem
+assert health @player 15
+assert holding empty
+
+# Walking: holding forward for 10 ticks takes the player about two blocks south (yaw 0).
+tp ~0.5 ~ ~0.5 0 0
+key forward tap 10
+wait 10
+assert pos @player ~0.5 ~ ~2.5 tolerance=0.5
+
+# Throwing: in a frozen world the snowball hangs where it left the hand; three ticks let it fly a few blocks south.
+freeze on
+tp ~0.5 ~ ~0.5 0 0
+hold snowball 4
+useitem
+assert holding snowball 3
+assert count Snowball 1
+step 3
+assert count Snowball 1
+camera orbit ~0.5 ~1.5 ~2.5 5 270 10
+screenshot player-snowball
+camera player
+freeze off
+
+# Dropping one of the held stack.
+killall
+hold stonebrick 5
+drop
+assert holding stonebrick 4
+assert count Item 1

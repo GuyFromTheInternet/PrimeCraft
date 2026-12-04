@@ -1,0 +1,65 @@
+# Entities: spawning them, choosing variants with NBT, changing them, hurting, moving and removing them.
+reset
+freeze on
+
+# NBT picks the variant at spawn time: colour, charge, size, temper, saddle.
+spawn Sheep ~-6 ~ ~6 as=sheep frozen {Color:14b}
+assert nbt $sheep Color 14b
+spawn Creeper ~-3 ~ ~6 as=creeper frozen {powered:1b}
+assert nbt $creeper powered 1b
+spawn Slime ~0 ~ ~6 as=slime frozen {Size:3}
+assert nbt $slime Size 3
+spawn Wolf ~3 ~ ~6 as=wolf frozen {Angry:1b}
+assert nbt $wolf Angry 1b
+spawn Pig ~6 ~ ~6 as=pig frozen {Saddle:1b}
+assert nbt $pig Saddle 1b
+# One mob rides another.
+spawn Skeleton ~6 ~ ~6 as=rider
+entity $rider ride $pig
+# An NPC: a named player, dressed and posed.
+spawn Player ~9 ~ ~6 name=Knight as=knight frozen
+entity $knight hold swordDiamond
+entity $knight armor head helmetDiamond
+entity $knight armor chest chestplateDiamond
+entity $knight armor legs leggingsGold
+entity $knight armor feet bootsChain
+entity $knight swing
+camera orbit ~1.5 ~1 ~6 11 180 15
+screenshot entities-variants
+
+# NBT changes a living mob too.
+entity $sheep nbt {Sheared:1b,Color:4b}
+assert nbt $sheep Sheared 1b
+assert nbt $sheep Color 4b
+
+# Health, damage and death: a killed mob plays its death and is then removed.
+spawn Cow ~0 ~ ~-6 as=cow
+assert health $cow 10
+entity $cow hurt 3
+assert health $cow 7
+entity $cow kill
+assert health $cow <=0
+step 25
+assert removed $cow
+
+# Moving: teleporting a pinned mob moves its pin; motion launches a free one.
+spawn Zombie ~-4 ~ ~-4 as=zombie frozen
+entity $zombie tp ~-4.5 ~ ~-8.5 180 0
+step 5
+assert pos $zombie ~-4.5 ~ ~-8.5 tolerance=0.01
+spawn Pig ~4.5 ~ ~-6.5 as=jumper
+entity $jumper motion 0 0.6 0
+step 3
+assert pos $jumper ~4.5 ~1.5 ~-6.5 tolerance=0.6
+
+# Counting and removing.
+assert count Sheep 1
+killall Sheep
+assert count Sheep 0
+killall
+assert count any 0
+
+# One of every mob, in rows.
+gallery mobs ~-12 ~ ~4 frozen
+camera orbit ~2 ~2 ~6 26 180 20
+screenshot entities-mobs
