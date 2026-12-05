@@ -2,8 +2,9 @@ package net.minecraft.client.renderer.entity;
 
 import java.util.Random;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Painting;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class PaintingRenderer extends EntityRenderer<Painting> {
@@ -11,16 +12,14 @@ public class PaintingRenderer extends EntityRenderer<Painting> {
 
     public void render(Painting painting, double x, double y, double z, float rot, float a) {
         this.random.setSeed(187L);
-        GL11.glPushMatrix();
-        GL11.glTranslatef((float)x, (float)y, (float)z);
-        GL11.glRotatef(rot, 0.0F, 1.0F, 0.0F);
-        GL11.glEnable(32826);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate((float)x, (float)y, (float)z);
+        RenderSystem.rotate(rot, 0.0F, 1.0F, 0.0F);
         Painting.Motive motive = painting.motive;
         float s = 0.0625F;
-        GL11.glScalef(s, s, s);
+        RenderSystem.scale(s, s, s);
         this.renderPainting(painting, motive);
-        GL11.glDisable(32826);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
     }
 
     /**
@@ -122,7 +121,8 @@ public class PaintingRenderer extends EntityRenderer<Painting> {
             z = Mth.floor(painting.z + ss / 16.0F);
         }
 
-        float br = this.entityRenderDispatcher.level.getBrightness(x, y, z);
-        GL11.glColor3f(br, br, br);
+        int light = this.entityRenderDispatcher.level.getLightColor(x, y, z, 0);
+        WorldLight.setLight(light);
+        RenderSystem.color(1.0F, 1.0F, 1.0F);
     }
 }

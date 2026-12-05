@@ -2,8 +2,8 @@ package net.minecraft.client.particle;
 
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.level.Level;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class FootstepParticle extends Particle {
@@ -16,6 +16,8 @@ public class FootstepParticle extends Particle {
         this.textures = textures;
         this.xd = this.yd = this.zd = 0.0;
         this.stepLifetime = 200;
+        // It has faded out by its end.
+        this.endTicks = 0;
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -27,24 +29,25 @@ public class FootstepParticle extends Particle {
         }
 
         alpha *= 0.2F;
-        GL11.glDisable(2896);
+        RenderSystem.disableLighting();
         float r = 0.125F;
         float xx = (float)(this.x - xOff);
         float y = (float)(this.y - yOff);
         float zz = (float)(this.z - zOff);
-        float br = this.level.getBrightness(Mth.floor(this.x), Mth.floor(this.y), Mth.floor(this.z));
+        int light = this.level.getLightColor(Mth.floor(this.x), Mth.floor(this.y), Mth.floor(this.z), 0);
         this.textures.bind(this.textures.loadTexture("/misc/footprint.png"));
-        GL11.glEnable(3042);
-        GL11.glBlendFunc(770, 771);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(770, 771);
         t.begin();
-        t.color(br, br, br, alpha);
+        t.tex2(light);
+        t.color(1.0F, 1.0F, 1.0F, alpha);
         t.vertexUV(xx - r, y, zz + r, 0.0, 1.0);
         t.vertexUV(xx + r, y, zz + r, 1.0, 1.0);
         t.vertexUV(xx + r, y, zz - r, 1.0, 0.0);
         t.vertexUV(xx - r, y, zz - r, 0.0, 0.0);
         t.end();
-        GL11.glDisable(3042);
-        GL11.glEnable(2896);
+        RenderSystem.disableBlend();
+        RenderSystem.enableLighting();
     }
 
     public void tick() {

@@ -13,13 +13,13 @@ public class PauseScreen extends Screen {
         this.saveStep = 0;
         this.buttons.clear();
         byte yo = -16;
-        this.buttons.add(new Button(1, this.width / 2 - 100, this.height / 4 + 120 + yo, "Save and quit to title"));
+        this.buttons.add(new Button(1, this.width / 2 - 100, this.height / 4 + 120 + yo, I18n.get("menu.returnToMenu")));
         if (this.minecraft.isOnline()) {
-            this.buttons.get(0).msg = "Disconnect";
+            this.buttons.get(0).msg = I18n.get("menu.disconnect");
         }
 
-        this.buttons.add(new Button(4, this.width / 2 - 100, this.height / 4 + 24 + yo, "Back to game"));
-        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 96 + yo, "Options..."));
+        this.buttons.add(new Button(4, this.width / 2 - 100, this.height / 4 + 24 + yo, I18n.get("menu.returnToGame")));
+        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 96 + yo, I18n.get("menu.options")));
         this.buttons.add(new Button(5, this.width / 2 - 100, this.height / 4 + 48 + yo, 98, 20, I18n.get("gui.achievements")));
         this.buttons.add(new Button(6, this.width / 2 + 2, this.height / 4 + 48 + yo, 98, 20, I18n.get("gui.stats")));
     }
@@ -65,10 +65,10 @@ public class PauseScreen extends Screen {
             float col = (this.visibleTime % 10 + a) / 10.0F;
             col = Mth.sin(col * (float) Math.PI * 2.0F) * 0.2F + 0.8F;
             int br = (int)(255.0F * col);
-            this.drawString(this.font, "Saving level..", 8, this.height - 16, br << 16 | br << 8 | br);
+            this.drawString(this.font, I18n.get("menu.savingLevelNotice"), 8, this.height - 16, br << 16 | br << 8 | br);
         }
 
-        this.drawCenteredString(this.font, "Game menu", this.width / 2, 40, 16777215);
+        this.drawCenteredString(this.font, I18n.get("menu.game"), this.width / 2, 40, 16777215);
         super.render(xm, ym, a);
     }
 }

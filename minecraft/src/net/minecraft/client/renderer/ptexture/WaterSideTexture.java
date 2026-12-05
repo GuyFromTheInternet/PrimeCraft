@@ -19,6 +19,12 @@ public class WaterSideTexture extends DynamicTexture {
         return ((LiquidTile)Tile.water).getFlowIcon();
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        clear(this.current, this.next, this.heat, this.heata);
+        this.tickCount = 0;
+    }
+
     public void tick() {
         this.tickCount++;
 
@@ -44,7 +50,7 @@ public class WaterSideTexture extends DynamicTexture {
                 }
 
                 this.heata[x + y * 16] = this.heata[x + y * 16] - 0.3F;
-                if (Math.random() < 0.2) {
+                if (this.random.nextDouble() < 0.2) {
                     this.heata[x + y * 16] = 0.5F;
                 }
             }

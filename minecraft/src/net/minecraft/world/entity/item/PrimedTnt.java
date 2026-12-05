@@ -23,9 +23,10 @@ public class PrimedTnt extends Entity {
         this.yd = 0.2F;
         this.zd = -Mth.cos(rot * (float) Math.PI / 180.0F) * 0.02F;
         this.life = 80;
-        this.xo = x;
-        this.yo = y;
-        this.zo = z;
+        // Where it was last tick, which it is drawn from until its first tick: where it is, as moveTo would set it.
+        this.xOld = this.xo = x;
+        this.yOld = this.yo = y;
+        this.zOld = this.zo = z;
     }
 
     protected void defineSynchedData() {
@@ -79,7 +80,23 @@ public class PrimedTnt extends Entity {
         this.life = tag.getByte("Fuse");
     }
 
-    public float getShadowHeightOffs() {
-        return 0.0F;
+    /**
+     * How white the block flashes, 0 to 1, a tick of the fuse in between (a): white for half of every ten ticks as in
+     * b1.7.3, but coming on and going off in a moment (a tick and a half up, two and a half down) rather than at once.
+     */
+    public float getFlash(float a) {
+        // Ticks since the fuse last stood at a whole ten; the flash is on from five to ten.
+        float fuse = this.life + 1.0F - a;
+        float since = -fuse - 10.0F * Mth.floor(-fuse / 10.0F);
+        if (since < 2.5F) {
+            since += 10.0F;
+        }
+
+        return smooth(4.25F, 5.75F, since) * (1.0F - smooth(8.75F, 11.25F, since));
+    }
+
+    private static float smooth(float from, float to, float x) {
+        float t = Math.max(0.0F, Math.min(1.0F, (x - from) / (to - from)));
+        return t * t * (3.0F - 2.0F * t);
     }
 }

@@ -14,8 +14,8 @@ import net.minecraft.client.gui.Screen;
 import net.minecraft.client.gui.SelectWorldScreen;
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.client.skins.TexturePackSelectScreen;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class TitleScreen extends Screen {
@@ -69,12 +69,8 @@ public class TitleScreen extends Screen {
         this.buttons.add(new Button(1, this.width / 2 - 100, y, language.getElement("menu.singleplayer")));
         this.buttons.add(this.multiplayerButton = new Button(2, this.width / 2 - 100, y + 24, language.getElement("menu.multiplayer")));
         this.buttons.add(new Button(3, this.width / 2 - 100, y + 48, language.getElement("menu.mods")));
-        if (this.minecraft.appletMode) {
-            this.buttons.add(new Button(0, this.width / 2 - 100, y + 72, language.getElement("menu.options")));
-        } else {
-            this.buttons.add(new Button(0, this.width / 2 - 100, y + 72 + 12, 98, 20, language.getElement("menu.options")));
-            this.buttons.add(new Button(4, this.width / 2 + 2, y + 72 + 12, 98, 20, language.getElement("menu.quit")));
-        }
+        this.buttons.add(new Button(0, this.width / 2 - 100, y + 72 + 12, 98, 20, language.getElement("menu.options")));
+        this.buttons.add(new Button(4, this.width / 2 + 2, y + 72 + 12, 98, 20, language.getElement("menu.quit")));
 
         if (this.minecraft.user == null) {
             this.multiplayerButton.active = false;
@@ -109,17 +105,17 @@ public class TitleScreen extends Screen {
         short logoWidth = 274;
         int xo = this.width / 2 - logoWidth / 2;
         byte yo = 30;
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         this.blitImage(this.minecraft.textures, "/textures/gui/title/minecraft.png", 310, 44, 0, 0, xo, yo, 310, 44);
         t.color(16777215);
-        GL11.glPushMatrix();
-        GL11.glTranslatef(this.width / 2 + 90, 70.0F, 0.0F);
-        GL11.glRotatef(-20.0F, 0.0F, 0.0F, 1.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(this.width / 2 + 90, 70.0F, 0.0F);
+        RenderSystem.rotate(-20.0F, 0.0F, 0.0F, 1.0F);
         float ss = 1.8F - Mth.abs(Mth.sin((float)(System.currentTimeMillis() % 1000L) / 1000.0F * (float) Math.PI * 2.0F) * 0.1F);
         ss = ss * 100.0F / (this.font.width(this.splash) + 32);
-        GL11.glScalef(ss, ss, ss);
+        RenderSystem.scale(ss, ss, ss);
         this.drawCenteredString(this.font, this.splash, 0, -8, 16776960);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         this.drawString(this.font, "Minecraft Beta 1.7.3", 2, 2, 5263440);
         String str = "Copyright Mojang AB. Do not distribute.";
         this.drawString(this.font, str, this.width - this.font.width(str) - 2, this.height - 10, 16777215);

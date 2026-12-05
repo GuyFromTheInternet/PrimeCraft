@@ -33,6 +33,8 @@ public class SandTile extends Tile {
             if (!instaFall && level.hasChunksAt(x - r, y - r, z - r, x + r, y + r, z + r)) {
                 FallingTile e = new FallingTile(level, x + 0.5F, y + 0.5F, z + 0.5F, this.id);
                 level.addEntity(e);
+                // The block goes in the same tick its falling entity comes, so the two are never drawn at once.
+                level.setTile(x, y, z, 0);
             } else {
                 level.setTile(x, y, z, 0);
 

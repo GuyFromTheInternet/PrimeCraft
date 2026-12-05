@@ -1,0 +1,51 @@
+# The chips a block breaks into (TileSurface): as many as the surface it shows is of a whole block's, 64 for a whole
+# block; from where they are on it, showing the texture there. Counts of blocks with see-through textures are checked
+# loosely, so that another texture pack still passes.
+reset
+spawning off
+hud off
+time set 6000
+weather clear
+fill -4 63 -4 30 63 8 stone
+fill -4 64 -4 30 70 8 air
+freeze on
+# Whole blocks: 64, as they always have, whatever stands beside them.
+setblock 0 64 4 stone
+assert chips 0 64 4 64
+setblock 1 64 4 grass
+setblock 1 65 4 stone
+assert chips 1 64 4 64
+# A slab: two whole faces and four half ones, two thirds of a whole block's surface.
+setblock 3 64 4 44
+assert chips 3 64 4 >42.6
+assert chips 3 64 4 <42.7
+# Stairs: where their two halves meet inside, the faces are hidden.
+setblock 5 64 4 stairsWood
+assert chips 5 64 4 >58.6
+assert chips 5 64 4 <58.7
+# Small and flat things: a few.
+setblock 7 64 4 torch
+assert chips 7 64 4 >=2
+assert chips 7 64 4 <=6
+setblock 9 64 4 rose
+assert chips 9 64 4 >=3
+assert chips 9 64 4 <=12
+setblock 11 64 4 rail
+assert chips 11 64 4 >=6
+assert chips 11 64 4 <=20
+setblock 13 64 4 button:1 raw
+assert chips 13 64 4 >=2
+assert chips 13 64 4 <=6
+# No block, no chips.
+assert chips 15 64 4 0
+# Breaking: a grass block's chips show its top, its sides with their fringe over them, and its bottom.
+setblock 17 64 4 grass
+break 17 64 4
+particles
+# Blows on a block knock chips off it, from where they land.
+setblock 19 64 4 oreDiamond
+crack 19 64 4 north 19.75 64.75 4.0 count=5
+crack 19 64 4 up count=5
+particles
+step 100
+particles

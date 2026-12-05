@@ -1,0 +1,207 @@
+# Occlusion culling (TerrainRenderer.cull: sections no line of sight from the eye reaches are not drawn) must change
+# nothing: every picture here is taken with it off, on, and off again (which must be the same as the first: else the
+# scene changes by itself), and on must be the same as off to the last bit. Underground, through tunnels, glass and
+# leaves, from section corners, in third person, from above and below the world, among every kind of block.
+reset
+# A world of its own, made afresh each run: the scenes below dig and scramble it, which must not be kept for the
+# next run or for other suites (some scrambled states crash the game when the world ticks).
+world new ocworld 4242 normal
+freeze on
+tp 8.5 ground 8.5
+origin here
+time set 3000
+waitframes 200
+camera set ~ ~25 ~ 0 15
+selftest occlusion off
+screenshot oc-south-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-south-on nohud frames=5
+selftest occlusion off
+screenshot oc-south-off2 nohud frames=5
+assert image @last oc-south-off tolerance=0 max=0 diff=oc-south-drift
+assert image oc-south-on oc-south-off tolerance=0 max=0 diff=oc-south-diff
+selftest occlusion on
+camera set ~ ~25 ~ 180 10
+selftest occlusion off
+screenshot oc-north-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-north-on nohud frames=5
+selftest occlusion off
+screenshot oc-north-off2 nohud frames=5
+assert image @last oc-north-off tolerance=0 max=0 diff=oc-north-drift
+assert image oc-north-on oc-north-off tolerance=0 max=0 diff=oc-north-diff
+selftest occlusion on
+camera set ~ ~2 ~ 90 0
+selftest occlusion off
+screenshot oc-ground-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-ground-on nohud frames=5
+selftest occlusion off
+screenshot oc-ground-off2 nohud frames=5
+assert image @last oc-ground-off tolerance=0 max=0 diff=oc-ground-drift
+assert image oc-ground-on oc-ground-off tolerance=0 max=0 diff=oc-ground-diff
+selftest occlusion on
+camera set ~ ~40 ~ 0 89.9
+selftest occlusion off
+screenshot oc-down-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-down-on nohud frames=5
+selftest occlusion off
+screenshot oc-down-off2 nohud frames=5
+assert image @last oc-down-off tolerance=0 max=0 diff=oc-down-drift
+assert image oc-down-on oc-down-off tolerance=0 max=0 diff=oc-down-diff
+selftest occlusion on
+camera set ~ ~2 ~ 30 -60
+selftest occlusion off
+screenshot oc-up-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-up-on nohud frames=5
+selftest occlusion off
+screenshot oc-up-off2 nohud frames=5
+assert image @last oc-up-off tolerance=0 max=0 diff=oc-up-drift
+assert image oc-up-on oc-up-off tolerance=0 max=0 diff=oc-up-diff
+selftest occlusion on
+camera set 16 96 16 45 20
+selftest occlusion off
+screenshot oc-corner-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-corner-on nohud frames=5
+selftest occlusion off
+screenshot oc-corner-off2 nohud frames=5
+assert image @last oc-corner-off tolerance=0 max=0 diff=oc-corner-drift
+assert image oc-corner-on oc-corner-off tolerance=0 max=0 diff=oc-corner-diff
+selftest occlusion on
+camera set 0 80 32 225 30
+selftest occlusion off
+screenshot oc-corner2-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-corner2-on nohud frames=5
+selftest occlusion off
+screenshot oc-corner2-off2 nohud frames=5
+assert image @last oc-corner2-off tolerance=0 max=0 diff=oc-corner2-drift
+assert image oc-corner2-on oc-corner2-off tolerance=0 max=0 diff=oc-corner2-diff
+selftest occlusion on
+fill ~-6 ~-40 ~-6 ~6 ~-34 ~6 air
+setblock ~-6 ~-37 ~0 lightGem
+setblock ~6 ~-37 ~2 lightGem
+setblock ~0 ~-37 ~-6 lightGem
+fill ~6 ~-38 ~-1 ~70 ~-36 ~1 air
+setblock ~30 ~-37 ~1 lightGem
+setblock ~60 ~-37 ~-1 lightGem
+camera set ~-4 ~-36.5 ~-4 -40 15
+selftest occlusion off
+screenshot oc-room-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-room-on nohud frames=5
+selftest occlusion off
+screenshot oc-room-off2 nohud frames=5
+assert image @last oc-room-off tolerance=0 max=0 diff=oc-room-drift
+assert image oc-room-on oc-room-off tolerance=0 max=0 diff=oc-room-diff
+selftest occlusion on
+camera set ~0 ~-37 ~0 -90 0
+selftest occlusion off
+screenshot oc-tunnel-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-tunnel-on nohud frames=5
+selftest occlusion off
+screenshot oc-tunnel-off2 nohud frames=5
+assert image @last oc-tunnel-off tolerance=0 max=0 diff=oc-tunnel-drift
+assert image oc-tunnel-on oc-tunnel-off tolerance=0 max=0 diff=oc-tunnel-diff
+selftest occlusion on
+camera set ~68 ~-37 ~0 90 0
+selftest occlusion off
+screenshot oc-tunnel-back-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-tunnel-back-on nohud frames=5
+selftest occlusion off
+screenshot oc-tunnel-back-off2 nohud frames=5
+assert image @last oc-tunnel-back-off tolerance=0 max=0 diff=oc-tunnel-back-drift
+assert image oc-tunnel-back-on oc-tunnel-back-off tolerance=0 max=0 diff=oc-tunnel-back-diff
+selftest occlusion on
+fill ~-8 ~3 ~10 ~8 ~12 ~10 glass
+fill ~-8 ~3 ~14 ~8 ~12 ~14 leaves
+camera set ~0 ~7 ~4 0 0
+selftest occlusion off
+screenshot oc-glass-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-glass-on nohud frames=5
+selftest occlusion off
+screenshot oc-glass-off2 nohud frames=5
+assert image @last oc-glass-off tolerance=0 max=0 diff=oc-glass-drift
+assert image oc-glass-on oc-glass-off tolerance=0 max=0 diff=oc-glass-diff
+selftest occlusion on
+camera set ~0 ~20 ~0 0 20
+thirdperson on
+selftest occlusion off
+screenshot oc-third-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-third-on nohud frames=5
+selftest occlusion off
+screenshot oc-third-off2 nohud frames=5
+assert image @last oc-third-off tolerance=0 max=0 diff=oc-third-drift
+assert image oc-third-on oc-third-off tolerance=0 max=0 diff=oc-third-diff
+selftest occlusion on
+thirdperson off
+camera set ~ 150 ~ 0 70
+selftest occlusion off
+screenshot oc-above-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-above-on nohud frames=5
+selftest occlusion off
+screenshot oc-above-off2 nohud frames=5
+assert image @last oc-above-off tolerance=0 max=0 diff=oc-above-drift
+assert image oc-above-on oc-above-off tolerance=0 max=0 diff=oc-above-diff
+selftest occlusion on
+camera set ~ -12 ~ 0 -60
+selftest occlusion off
+screenshot oc-below-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-below-on nohud frames=5
+selftest occlusion off
+screenshot oc-below-off2 nohud frames=5
+assert image @last oc-below-off tolerance=0 max=0 diff=oc-below-drift
+assert image oc-below-on oc-below-off tolerance=0 max=0 diff=oc-below-diff
+selftest occlusion on
+option graphics fast
+camera set ~ ~25 ~ 0 15
+selftest occlusion off
+screenshot oc-fast-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-fast-on nohud frames=5
+selftest occlusion off
+screenshot oc-fast-off2 nohud frames=5
+assert image @last oc-fast-off tolerance=0 max=0 diff=oc-fast-drift
+assert image oc-fast-on oc-fast-off tolerance=0 max=0 diff=oc-fast-diff
+selftest occlusion on
+camera set ~0 ~7 ~4 0 0
+selftest occlusion off
+screenshot oc-fast-glass-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-fast-glass-on nohud frames=5
+selftest occlusion off
+screenshot oc-fast-glass-off2 nohud frames=5
+assert image @last oc-fast-glass-off tolerance=0 max=0 diff=oc-fast-glass-drift
+assert image oc-fast-glass-on oc-fast-glass-off tolerance=0 max=0 diff=oc-fast-glass-diff
+selftest occlusion on
+option graphics fancy
+selftest scramble ~-12 ~-6 ~20 16 seed=7 exclude=51
+camera set ~-20 ~8 ~16 -45 20
+selftest occlusion off
+screenshot oc-scramble-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-scramble-on nohud frames=5
+selftest occlusion off
+screenshot oc-scramble-off2 nohud frames=5
+assert image @last oc-scramble-off tolerance=0 max=0 diff=oc-scramble-drift
+assert image oc-scramble-on oc-scramble-off tolerance=0 max=0 diff=oc-scramble-diff
+selftest occlusion on
+camera set ~-4 ~2 ~28 30 10
+selftest occlusion off
+screenshot oc-scramble-in-off nohud steady frames=3000
+selftest occlusion on
+screenshot oc-scramble-in-on nohud frames=5
+selftest occlusion off
+screenshot oc-scramble-in-off2 nohud frames=5
+assert image @last oc-scramble-in-off tolerance=0 max=0 diff=oc-scramble-in-drift
+assert image oc-scramble-in-on oc-scramble-in-off tolerance=0 max=0 diff=oc-scramble-in-diff
+selftest occlusion on

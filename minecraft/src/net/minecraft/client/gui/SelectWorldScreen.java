@@ -8,6 +8,7 @@ import java.util.List;
 import net.minecraft.client.gamemode.SurvivalMode;
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.locale.I18n;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.level.storage.LevelSummary;
 import util.Mth;
@@ -180,7 +181,7 @@ public class SelectWorldScreen extends Screen {
             String str = levelSummary.getId();
             str = str + " (" + SelectWorldScreen.this.dateFormat.format(new Date(levelSummary.getLastPlayed()));
             long size = levelSummary.getSizeOnDisk();
-            str = str + ", " + (float)(size / 1024L * 100L / 1024L) / 100.0F + " MB)";
+            str = str + ", " + I18n.get("selectWorld.sizeMB", (float)(size / 1024L * 100L / 1024L) / 100.0F) + ")";
             String info = "";
             if (levelSummary.requiresConversion()) {
                 info = SelectWorldScreen.this.conversionText + " " + info;

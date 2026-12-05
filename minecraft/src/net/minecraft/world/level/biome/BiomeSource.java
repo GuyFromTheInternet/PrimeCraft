@@ -23,6 +23,19 @@ public class BiomeSource {
         this.noiseMap = new PerlinSimplexNoise(new Random(level.getSeed() * 543321L), 2);
     }
 
+    /**
+     * A biome source that answers as this one does and shares its noise, which is only ever read, but keeps its results
+     * in arrays of its own (temperatures, downfalls, biomes): for another thread, since two threads must not share
+     * those.
+     */
+    public BiomeSource copy() {
+        BiomeSource copy = new BiomeSource();
+        copy.temperatureMap = this.temperatureMap;
+        copy.downfallMap = this.downfallMap;
+        copy.noiseMap = this.noiseMap;
+        return copy;
+    }
+
     public Biome getBiome(ChunkPos chunk) {
         return this.getBiome(chunk.x << 4, chunk.z << 4);
     }

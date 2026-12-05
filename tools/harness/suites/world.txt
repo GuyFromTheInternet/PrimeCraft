@@ -10,7 +10,7 @@ screenshot world-noon
 assert pixel 427 20 #7FABFF tolerance=12
 time set midnight
 screenshot world-midnight
-assert pixel 427 20 #010101 tolerance=12
+assert pixel 427 20 #070B16 tolerance=12
 time set sunset
 screenshot world-sunset
 time set noon

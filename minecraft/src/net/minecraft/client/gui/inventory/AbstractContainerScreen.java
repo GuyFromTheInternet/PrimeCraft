@@ -1,16 +1,17 @@
 package net.minecraft.client.gui.inventory;
 
-import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.client.Lighting;
 import net.minecraft.client.gui.Screen;
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemInstance;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.glfw.GLFW;
 
 public abstract class AbstractContainerScreen extends Screen {
     private static ItemRenderer itemRenderer = new ItemRenderer();
@@ -32,14 +33,13 @@ public abstract class AbstractContainerScreen extends Screen {
         int xo = (this.width - this.imageWidth) / 2;
         int yo = (this.height - this.imageHeight) / 2;
         this.renderBg(a);
-        GL11.glPushMatrix();
-        GL11.glRotatef(120.0F, 1.0F, 0.0F, 0.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.rotate(120.0F, 1.0F, 0.0F, 0.0F);
         Lighting.turnOn();
-        GL11.glPopMatrix();
-        GL11.glPushMatrix();
-        GL11.glTranslatef(xo, yo, 0.0F);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glEnable(32826);
+        RenderSystem.popMatrix();
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(xo, yo, 0.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         Slot slot = null;
 
         for (int i = 0; i < this.menu.slots.size(); i++) {
@@ -47,27 +47,26 @@ public abstract class AbstractContainerScreen extends Screen {
             this.renderSlot(slot2);
             if (this.isHovering(slot2, xm, ym)) {
                 slot = slot2;
-                GL11.glDisable(2896);
-                GL11.glDisable(2929);
+                RenderSystem.disableLighting();
+                RenderSystem.disableDepthTest();
                 int x0 = slot2.x;
                 int y0 = slot2.y;
                 this.fillGradient(x0, y0, x0 + 16, y0 + 16, -2130706433, -2130706433);
-                GL11.glEnable(2896);
-                GL11.glEnable(2929);
+                RenderSystem.enableLighting();
+                RenderSystem.enableDepthTest();
             }
         }
 
         Inventory inventory = this.minecraft.player.inventory;
         if (inventory.getCarried() != null) {
-            GL11.glTranslatef(0.0F, 0.0F, 32.0F);
+            RenderSystem.translate(0.0F, 0.0F, 32.0F);
             itemRenderer.renderGuiItem(this.font, this.minecraft.textures, inventory.getCarried(), xm - xo - 8, ym - yo - 8);
             itemRenderer.renderGuiItemDecorations(this.font, this.minecraft.textures, inventory.getCarried(), xm - xo - 8, ym - yo - 8);
         }
 
-        GL11.glDisable(32826);
         Lighting.turnOff();
-        GL11.glDisable(2896);
-        GL11.glDisable(2929);
+        RenderSystem.disableLighting();
+        RenderSystem.disableDepthTest();
         this.renderLabels();
         if (inventory.getCarried() == null && slot != null && slot.hasItem()) {
             String str = ("" + Language.getInstance().getElementName(slot.getItem().getDescriptionId())).trim();
@@ -80,10 +79,10 @@ public abstract class AbstractContainerScreen extends Screen {
             }
         }
 
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         super.render(xm, ym, a);
-        GL11.glEnable(2896);
-        GL11.glEnable(2929);
+        RenderSystem.enableLighting();
+        RenderSystem.enableDepthTest();
     }
 
     protected void renderLabels() {
@@ -98,10 +97,10 @@ public abstract class AbstractContainerScreen extends Screen {
         if (item == null) {
             Icon icon = slot.getNoItemIcon();
             if (icon != null) {
-                GL11.glDisable(2896);
+                RenderSystem.disableLighting();
                 this.minecraft.textures.bindItemAtlas();
                 this.blitIcon(x, y, icon, 16, 16);
-                GL11.glEnable(2896);
+                RenderSystem.enableLighting();
                 return;
             }
         }
@@ -156,7 +155,7 @@ public abstract class AbstractContainerScreen extends Screen {
             }
 
             if (slotNum != -1) {
-                boolean shiftDown = slotNum != -999 && (Keyboard.isKeyDown(42) || Keyboard.isKeyDown(54));
+                boolean shiftDown = slotNum != -999 && Keyboard.isShiftDown();
                 this.minecraft.gameMode.handleInventoryMouseClick(this.menu.containerId, slotNum, buttonNum, shiftDown, this.minecraft.player);
             }
         }
@@ -168,7 +167,7 @@ public abstract class AbstractContainerScreen extends Screen {
     }
 
     protected void keyPressed(char eventCharacter, int eventKey) {
-        if (eventKey == 1 || eventKey == this.minecraft.options.keyInventory.key) {
+        if (eventKey == GLFW.GLFW_KEY_ESCAPE || eventKey == this.minecraft.options.keyInventory.key) {
             this.minecraft.player.closeContainer();
         }
     }

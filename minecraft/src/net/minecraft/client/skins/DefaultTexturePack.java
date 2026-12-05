@@ -4,7 +4,7 @@ import java.awt.image.BufferedImage;
 import java.io.IOException;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 
 public class DefaultTexturePack extends TexturePack {
     private int texture = -1;
@@ -35,7 +35,7 @@ public class DefaultTexturePack extends TexturePack {
         if (this.icon != null) {
             minecraft.textures.bind(this.texture);
         } else {
-            GL11.glBindTexture(3553, minecraft.textures.loadTexture("/gui/unknown_pack.png"));
+            RenderSystem.bindTexture(minecraft.textures.loadTexture("/gui/unknown_pack.png"));
         }
     }
 }

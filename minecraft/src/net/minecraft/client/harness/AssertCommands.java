@@ -4,6 +4,7 @@ import com.mojang.nbt.CompoundTag;
 import com.mojang.nbt.Tag;
 import java.awt.image.BufferedImage;
 import java.util.Locale;
+import net.minecraft.client.particle.LocalWind;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
@@ -76,13 +77,20 @@ final class AssertCommands {
         r.add("assert",
             "block <x> <y> <z> <block>[:data] | alive <ref> | removed <ref> | count <type|any> <n|>=n..> [radius=<r>] | "
                 + "pos <ref> <x> <y> <z> [tolerance=<blocks>] | health <ref> <n|>=n..> | nbt <ref> <path> <value> | "
-                + "tilenbt <x> <y> <z> <path> <value> | light <x> <y> <z> <n|>=n..> [sky|block] | screen <name|none> | "
+                + "tilenbt <x> <y> <z> <path> <value> | light <x> <y> <z> <n|>=n..> [sky|block] | wind <x> <y> <z> <percent|>=n..> [up] | "
+                + "chips <x> <y> <z> <n|>=n..> | screen <name|none> | "
                 + "holding <item>[:data] [count] | slot <index> <item>[:data]|empty [count] | target none|entity <ref>|block <x> <y> <z> [face] | "
-                + "pixel <x> <y> <#rrggbb> [tolerance=<0-255>] [image] | image <image> <reference> [tolerance=<0-255>] [max=<percent>] [diff=<name>] | "
-                + "equals <a> <b>",
+                + "pixel <x> <y> <#rrggbb> [tolerance=<0-255>] [image] | image <image> <reference> [tolerance=<0-255>] [max=<percent>] [patch=<pixels>] [diff=<name>] | "
+                + "brighter <image> <image> [region=<x,y,w,h>] [than=<x,y,w,h>] [by=<0-255>] | equals <a> <b>",
             "Check the game state; the command fails (and the script records a failure) when the check does not hold. "
                 + "Counts take an operator: 3, >=1, <5, !=0. NBT paths look like Health, Pos[1], Items[0].id; values are SNBT. "
-                + "Screens go by the names 'screen open' takes (chest, sign, video...) or by class name. Image names follow 'compare'.",
+                + "Screens go by the names 'screen open' takes (chest, sign, video...) or by class name. Image names follow 'compare'. "
+                + "'wind' checks the wind particles feel there (see 'wind'), on its way (or up, with up) in percent of the weather's "
+                + "wind there in the open 2 m up; less than 0 where it eddies back (or goes down). "
+                + "'chips' checks how many chips the block there breaks into on average (see 'surface'): 64 for a whole block. "
+                + "'brighter' holds when the first image is brighter on average (the mean of its pixels' luma, 0-255) than the second by "
+                + "at least by= (2): in region= of the first, the whole picture without it, and in than= of the second, the same region "
+                + "without it; one image twice compares two places in it.",
             (h, a, out) -> {
                 String what = a.next("check").toLowerCase(Locale.ROOT);
                 switch (what) {
@@ -186,6 +194,26 @@ final class AssertCommands {
                         check(out, expect.test(light), (sky ? "sky" : blockOnly ? "block" : "combined") + " light at " + p[0] + " " + p[1] + " " + p[2] + " is " + light + ", expected " + expect);
                         break;
                     }
+                    case "chips": {
+                        int[] p = a.nextBlockPos();
+                        Expect expect = Expect.parse(a, a.next("chips"));
+                        a.end();
+                        float chips = h.mc.particleEngine.chipsFor(p[0], p[1], p[2]);
+                        check(out, expect.test(chips), "the block at " + p[0] + " " + p[1] + " " + p[2] + " breaks into " + TestHarness.f2(chips)
+                            + " chips on average, expected " + expect);
+                        break;
+                    }
+                    case "wind": {
+                        boolean up = a.flag("up");
+                        double[] p = a.nextPos();
+                        Expect expect = Expect.parse(a, a.next("percent"));
+                        a.end();
+                        LocalWind air = h.mc.particleEngine.air();
+                        float share = air == null ? 0.0F : air.share(h.level(), p[0], p[1], p[2], up);
+                        check(out, expect.test(share), "wind " + (up ? "up" : "on its way") + " at " + TestHarness.f2(p[0]) + " " + TestHarness.f2(p[1]) + " "
+                            + TestHarness.f2(p[2]) + " is " + TestHarness.f2(share) + "% of the open wind 2 m up, expected " + expect);
+                        break;
+                    }
                     case "screen": {
                         String expected = a.next("screen");
                         a.end();
@@ -234,6 +262,7 @@ final class AssertCommands {
                     case "image": {
                         int tolerance = a.optionInt("tolerance", 8);
                         double max = a.optionDouble("max", 0.5);
+                        int patch = a.optionInt("patch", Integer.MAX_VALUE);
                         String diffName = a.option("diff");
                         BufferedImage first = CaptureCommands.image(h, a.next("image"));
                         BufferedImage second = CaptureCommands.image(h, a.next("reference"));
@@ -241,6 +270,26 @@ final class AssertCommands {
                         Images.Difference d = Images.compare(first, second, tolerance);
                         CaptureCommands.reportDifference(h, d, diffName, out);
                         check(out, d.percent() <= max, String.format(Locale.ROOT, "%.3f%% of pixels differ, expected at most %.3f%%", d.percent(), max));
+                        if (patch != Integer.MAX_VALUE) {
+                            check(out, d.largestPatch <= patch, String.format(Locale.ROOT, "largest patch of differing pixels %d, expected at most %d",
+                                d.largestPatch, patch));
+                        }
+                        break;
+                    }
+                    case "brighter": {
+                        int by = a.optionInt("by", 2);
+                        String region = a.option("region");
+                        String than = a.option("than");
+                        String firstName = a.next("image");
+                        String secondName = a.next("image to compare with");
+                        a.end();
+                        int[] box = region != null ? CaptureCommands.parseBox(a, region) : null;
+                        int[] thanBox = than != null ? CaptureCommands.parseBox(a, than) : box;
+                        double first = Images.brightness(CaptureCommands.image(h, firstName), box);
+                        double second = Images.brightness(CaptureCommands.image(h, secondName), thanBox);
+                        check(out, first - second >= by, String.format(Locale.ROOT, "%s%s is %.1f bright and %s%s %.1f, brighter by %.1f, expected by at least %d",
+                            firstName, region != null ? " in " + region : "", first, secondName, thanBox != null ? " in " + (than != null ? than : region) : "", second,
+                            first - second, by));
                         break;
                     }
                     case "equals": {

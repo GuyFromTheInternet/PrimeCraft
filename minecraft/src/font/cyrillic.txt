@@ -1,0 +1,7 @@
+# PrimeCraft: the characters drawn in font/cyrillic.png, 16 to a row, in order.
+# Glyphs from Minecraft 26.1's font; this file NEEDS to be in UTF-8 format!
+АБВГДЕЖЗИЙКЛМНОП
+РСТУФХЦЧШЩЪЫЬЭЮЯ
+абвгдежзийклмноп
+рстуфхцчшщъыьэюя
+Ёё№—–„“”…

@@ -6,7 +6,7 @@ import java.io.IOException;
 import java.nio.ByteBuffer;
 import javax.imageio.ImageIO;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL11C;
 
 /** Reading the rendered frame back from OpenGL, and saving and comparing images. */
 final class Images {
@@ -16,8 +16,8 @@ final class Images {
     /** The current read buffer (the offscreen target, or the window's back buffer) as an image, top row first. */
     static BufferedImage readFrame(int width, int height) {
         ByteBuffer pixels = BufferUtils.createByteBuffer(width * height * 4);
-        GL11.glPixelStorei(GL11.GL_PACK_ALIGNMENT, 1);
-        GL11.glReadPixels(0, 0, width, height, GL11.GL_RGBA, GL11.GL_UNSIGNED_BYTE, pixels);
+        GL11C.glPixelStorei(GL11C.GL_PACK_ALIGNMENT, 1);
+        GL11C.glReadPixels(0, 0, width, height, GL11C.GL_RGBA, GL11C.GL_UNSIGNED_BYTE, pixels);
         int[] argb = new int[width * height];
         for (int y = 0; y < height; y++) {
             int row = (height - 1 - y) * width;
@@ -80,10 +80,44 @@ final class Images {
         return out;
     }
 
+    /**
+     * How bright the image is on average in a box (x, y, width, height, kept inside the image), or all over with none:
+     * the mean of each pixel's luma, 0.2126 red + 0.7152 green + 0.0722 blue, from 0 to 255.
+     */
+    static double brightness(BufferedImage image, int[] box) {
+        int x0 = 0;
+        int y0 = 0;
+        int x1 = image.getWidth();
+        int y1 = image.getHeight();
+        if (box != null) {
+            x0 = Math.max(0, Math.min(box[0], image.getWidth() - 1));
+            y0 = Math.max(0, Math.min(box[1], image.getHeight() - 1));
+            x1 = Math.max(x0 + 1, Math.min(box[0] + box[2], image.getWidth()));
+            y1 = Math.max(y0 + 1, Math.min(box[1] + box[3], image.getHeight()));
+        }
+
+        double sum = 0.0;
+        for (int y = y0; y < y1; y++) {
+            for (int x = x0; x < x1; x++) {
+                int rgb = image.getRGB(x, y);
+                sum += 0.2126 * (rgb >> 16 & 0xFF) + 0.7152 * (rgb >> 8 & 0xFF) + 0.0722 * (rgb & 0xFF);
+            }
+        }
+
+        return sum / ((double)(x1 - x0) * (y1 - y0));
+    }
+
     static final class Difference {
         int differing;
         int total;
         int maxDelta;
+        /**
+         * The biggest patch of differing pixels that touch (sides or corners), in pixels, and one pixel of it: a missing
+         * face or a wrong light shows as a patch, while two ways of drawing the same thing differ in scattered pixels.
+         */
+        int largestPatch;
+        int patchX = -1;
+        int patchY = -1;
         BufferedImage diffImage;
 
         double percent() {
@@ -125,6 +159,55 @@ final class Images {
             }
         }
 
+        findLargestPatch(d, w, h);
         return d;
+    }
+
+    /** Measures the biggest patch of differing pixels (red in the diff image), touching by sides or corners. */
+    private static void findLargestPatch(Difference d, int w, int h) {
+        if (d.differing == 0) {
+            return;
+        }
+
+        boolean[] differs = new boolean[w * h];
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                differs[y * w + x] = d.diffImage.getRGB(x, y) == (0xFF2020 | 0xFF000000);
+            }
+        }
+
+        int[] stack = new int[w * h];
+        for (int start = 0; start < w * h; start++) {
+            if (!differs[start]) {
+                continue;
+            }
+
+            int size = 0;
+            int top = 0;
+            stack[top++] = start;
+            differs[start] = false;
+            while (top > 0) {
+                int p = stack[--top];
+                size++;
+                int px = p % w;
+                int py = p / w;
+                for (int dy = -1; dy <= 1; dy++) {
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int nx = px + dx;
+                        int ny = py + dy;
+                        if (nx >= 0 && ny >= 0 && nx < w && ny < h && differs[ny * w + nx]) {
+                            differs[ny * w + nx] = false;
+                            stack[top++] = ny * w + nx;
+                        }
+                    }
+                }
+            }
+
+            if (size > d.largestPatch) {
+                d.largestPatch = size;
+                d.patchX = start % w;
+                d.patchY = start / w;
+            }
+        }
     }
 }

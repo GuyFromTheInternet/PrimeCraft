@@ -92,6 +92,10 @@ public class StairTile extends Tile {
         return this.base.getBrightness(level, x, y, z);
     }
 
+    public int getLightColor(LevelSource level, int x, int y, int z) {
+        return this.base.getLightColor(level, x, y, z);
+    }
+
     public float getExplosionResistance(Entity source) {
         return this.base.getExplosionResistance(source);
     }

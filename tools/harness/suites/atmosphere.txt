@@ -1,0 +1,72 @@
+# The renderer's light and weather. The checks compare places and moments in the same scene, never exact colours,
+# which follow every change to the tuning; each margin is about half of what the scene shows. The last shots are
+# for looking at. The player stands at 0.5 64 0.5 throughout; every scene is built away from it.
+reset
+weather clear
+spawning off
+resolution 480 270
+hud off
+clearinv
+tp 0.5 64 0.5
+
+# Day and night: the sky overhead at noon is far brighter than at midnight.
+time set noon
+camera set 0.5 66 0.5 0 -60
+screenshot atmo-noon-sky
+time set midnight
+screenshot atmo-midnight-sky
+assert brighter atmo-noon-sky atmo-midnight-sky by=80
+
+# A torch carried at night lights the ground round the player, who stands in the middle of the shot. Its light comes
+# on over a few ticks rather than at once.
+camera orbit 0.5 64.5 0.5 4 30 45
+wait 20
+screenshot atmo-dark
+hold torch
+wait 20
+screenshot atmo-torch
+assert brighter atmo-torch atmo-dark by=8
+hold none
+
+# The sun's shadow, looking straight down at a wall in the morning: the morning sun is in the north, so the ground
+# south of the wall (the top of the shot) is in its shadow and the ground north of it is lit. Both see the whole sky,
+# so only the sun's shadow tells them apart.
+time set 2000
+fill -4 64 -8 4 68 -8 stone
+camera set 0.5 80 -7.5 0 90
+wait 5
+screenshot atmo-shadow
+assert brighter atmo-shadow atmo-shadow region=190,150,100,40 than=190,75,100,40 by=12
+fill -4 64 -8 4 68 -8 air
+
+# The bloom: glowstone on a stone step at night glows, brighter with the bloom on than off.
+time set midnight
+fill -1 64 -7 1 64 -5 stone
+setblock 0 65 -6 lightgem
+camera set 0.5 67.5 -1.5 180 40
+wait 5
+option bloom off
+screenshot atmo-bloom-off
+option bloom on
+screenshot atmo-bloom-on
+assert brighter atmo-bloom-on atmo-bloom-off region=220,62,40,50 by=6
+fill -1 64 -7 1 65 -5 air
+
+# To look at: sunrise and sunset, and a tree in a storm, its leaves falling and blowing downwind in the rain. The sun
+# goes over in the y-z plane: it rises in the north (-z) and sets in the south.
+camera set 0.5 66 -3.5 180 -10
+time set sunrise
+screenshot atmo-sunrise
+camera set 0.5 66 4.5 0 -10
+# 'sunset' (12000) still has the sun 12 degrees up; 13000 mirrors 'sunrise' (23000), the sun on the horizon.
+time set 13000
+screenshot atmo-sunset
+fill 3 68 3 9 70 9 leaves
+fill 6 64 6 6 69 6 log
+time set noon
+weather thunder
+camera orbit 6 66 6 7 200 0
+wait 200
+particles
+screenshot atmo-storm-leaves
+weather clear

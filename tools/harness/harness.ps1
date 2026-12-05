@@ -14,19 +14,43 @@ param(
 $Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
 $Port = if ($env:HARNESS_PORT) { $env:HARNESS_PORT } else { '25599' }
 $Dir = if ($env:HARNESS_DIR) { $env:HARNESS_DIR } else { Join-Path $Root 'harness-run' }
-$Java = Join-Path $Root 'libraries\runtime\jre-legacy\bin\java.exe'
-if (-not (Test-Path $Java)) { $Java = 'java' }
+# The workspace is built for Java 25 and runs on it: on the JDK RetroMCP compiles with (javahome in options.cfg), else
+# on the java on the PATH. (The Java 8 runtime RetroMCP's setup puts in libraries\runtime cannot run it.) HARNESS_JAVA
+# runs the game on another Java; the harness client, from minecraft\bin, stays on the workspace's.
+$WorkspaceJava = 'java'
+$OptionsFile = Join-Path $Root 'options.cfg'
+if (Test-Path $OptionsFile) {
+    $Line = Get-Content $OptionsFile | Where-Object { $_.StartsWith('javahome=') } | Select-Object -First 1
+    $JavaHome = if ($Line) { $Line.Substring('javahome='.Length).Trim() } else { '' }
+    if ($JavaHome -and (Test-Path (Join-Path $JavaHome 'bin\java.exe'))) { $WorkspaceJava = Join-Path $JavaHome 'bin\java.exe' }
+}
+$Java = if ($env:HARNESS_JAVA) { $env:HARNESS_JAVA } else { $WorkspaceJava }
+# On Java 25, LWJGL 3.4 calls native code through the FFM API, and with jdk.internal.misc exported it reads and writes
+# memory through the JDK's own Unsafe (its Configuration.MEMORY_BACKEND "unsafe"). Without these it warns at start-up
+# and falls back to sun.misc.Unsafe, which Java 25 also warns about. HARNESS_JVM_FLAGS replaces them; "none" runs
+# without, for an older Java, such as Java 8 for a build made for it.
+$JvmFlags = @('--enable-native-access=ALL-UNNAMED', '--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED')
+if ($env:HARNESS_JVM_FLAGS -eq 'none') {
+    $JvmFlags = @()
+} elseif ($env:HARNESS_JVM_FLAGS) {
+    $JvmFlags = -split $env:HARNESS_JVM_FLAGS
+}
 
-$GameCp = @(
-    'minecraft\bin',
-    'minecraft\jars\deobfuscated.jar',
-    'libraries\org\lwjgl\lwjgl\lwjgl\2.9.0\lwjgl-2.9.0.jar',
-    'libraries\org\lwjgl\lwjgl\lwjgl_util\2.9.0\lwjgl_util-2.9.0.jar',
-    'libraries\net\java\jinput\jinput\2.0.5\jinput-2.0.5.jar',
-    'libraries\net\java\jutils\jutils\1.0.0\jutils-1.0.0.jar'
-) -join ';'
+# LWJGL 3 (tools\setup\lwjgl.tsv) finds its native libraries inside the natives jars on the class path.
+$LwjglVersion = '3.4.3'
+$Natives = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'natives-windows-arm64' } else { 'natives-windows' }
+$Libs = foreach ($module in 'lwjgl', 'lwjgl-glfw', 'lwjgl-opengl', 'lwjgl-openal', 'lwjgl-stb') {
+    "libraries\org\lwjgl\$module\$LwjglVersion\$module-$LwjglVersion.jar"
+    "libraries\org\lwjgl\$module\$LwjglVersion\$module-$LwjglVersion-$Natives.jar"
+}
+if ($env:HARNESS_GAME_JAR) {
+    # A packaged client, such as a release merged into vanilla by tools\release\Release.java --merge.
+    $GameCp = (@($env:HARNESS_GAME_JAR) + $Libs) -join ';'
+} else {
+    $GameCp = (@('minecraft\bin', 'minecraft\jars\deobfuscated.jar') + $Libs) -join ';'
+}
 $ClientCp = 'minecraft\bin'
-$GameArgs = @('-Xms512M', '-Xmx1G', '-Djava.library.path=libraries\natives', '-cp', $GameCp, 'net.minecraft.client.harness.HarnessMain')
+$GameArgs = @('-Xms512M', '-Xmx1G') + $JvmFlags + @('-cp', $GameCp, 'net.minecraft.client.harness.HarnessMain')
 
 function Show-Usage {
     @"
@@ -46,7 +70,10 @@ Usage: tools\harness\harness.ps1 <action> [arguments]
 
 Options go to the game, e.g. --window visible, --size 1280x720, --terrain normal, --seed 42, --keep-world.
 Files live in $Dir (saves, options, log; screenshots and report.txt under screenshots\).
-Environment: HARNESS_DIR (game folder), HARNESS_PORT (default 25599).
+Environment: HARNESS_DIR (game folder), HARNESS_PORT (default 25599),
+HARNESS_GAME_JAR (run this client jar instead of the workspace build, relative to the project root or absolute),
+HARNESS_JAVA (the java.exe the game runs on; by default javahome's in options.cfg, else the one on the PATH: Java 25+),
+HARNESS_JVM_FLAGS (replaces the flags LWJGL wants on Java 25; "none" for an older Java).
 Inside the game, 'help' lists every command: harness.ps1 cmd help
 "@
 }
@@ -56,9 +83,9 @@ function Invoke-Client {
     Push-Location $Root
     try {
         if ($null -ne $InputLines) {
-            $InputLines | & $Java -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port @ClientArgs
+            $InputLines | & $WorkspaceJava -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port @ClientArgs
         } else {
-            & $Java -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port @ClientArgs
+            & $WorkspaceJava -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port @ClientArgs
         }
     } finally {
         Pop-Location
@@ -134,7 +161,7 @@ switch ($Action) {
         Write-Output "Type commands ('help' lists them); end with Ctrl-Z then Enter."
         Push-Location $Root
         try {
-            & $Java -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port --wait 5
+            & $WorkspaceJava -cp $ClientCp net.minecraft.client.harness.HarnessClient --port $Port --wait 5
         } finally {
             Pop-Location
         }

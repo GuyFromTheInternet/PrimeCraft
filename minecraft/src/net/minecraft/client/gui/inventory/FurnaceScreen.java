@@ -1,10 +1,11 @@
 package net.minecraft.client.gui.inventory;
 
 import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.locale.I18n;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.FurnaceMenu;
 import net.minecraft.world.level.tile.entity.FurnaceTileEntity;
-import org.lwjgl.opengl.GL11;
 
 public class FurnaceScreen extends AbstractContainerScreen {
     private FurnaceTileEntity furnace;
@@ -15,12 +16,12 @@ public class FurnaceScreen extends AbstractContainerScreen {
     }
 
     protected void renderLabels() {
-        this.font.draw("Furnace", 60, 6, 4210752);
-        this.font.draw("Inventory", 8, this.imageHeight - 96 + 2, 4210752);
+        this.font.draw(I18n.get("container.furnace"), 60, 6, 4210752);
+        this.font.draw(I18n.get("container.inventory"), 8, this.imageHeight - 96 + 2, 4210752);
     }
 
     protected void renderBg(float a) {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         int xo = (this.width - this.imageWidth) / 2;
         int yo = (this.height - this.imageHeight) / 2;
         Textures textures = this.minecraft.textures;

@@ -26,6 +26,7 @@ public class NoteParticle extends Particle {
         this.lifetime = 6;
         this.noPhysics = false;
         this.sprite = ParticleSprites.note;
+        // A sign drawn over the note block, not a thing in the air: the wind leaves it be (see Particle#drift).
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {

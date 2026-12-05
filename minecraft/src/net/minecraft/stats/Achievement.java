@@ -9,7 +9,7 @@ public class Achievement extends Stat {
     public final int x;
     public final int y;
     public final Achievement parent;
-    private final String description;
+    private final String descriptionKey;
     private DescriptionFormatter descriptionFormatter;
     public final ItemInstance icon;
     private boolean otherFrame;
@@ -23,9 +23,9 @@ public class Achievement extends Stat {
     }
 
     public Achievement(int id, String name, int x, int y, ItemInstance icon, Achievement parent) {
-        super(5242880 + id, I18n.get("achievement." + name));
+        super(5242880 + id, Stat.translated("achievement." + name));
         this.icon = icon;
-        this.description = I18n.get("achievement." + name + ".desc");
+        this.descriptionKey = "achievement." + name + ".desc";
         this.x = x;
         this.y = y;
         if (x < Achievements.minX) {
@@ -68,7 +68,8 @@ public class Achievement extends Stat {
     }
 
     public String getDescription() {
-        return this.descriptionFormatter != null ? this.descriptionFormatter.format(this.description) : this.description;
+        String description = I18n.get(this.descriptionKey);
+        return this.descriptionFormatter != null ? this.descriptionFormatter.format(description) : description;
     }
 
     public Achievement setDescriptionFormatter(DescriptionFormatter descriptionFormatter) {

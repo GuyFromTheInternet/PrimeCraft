@@ -6,12 +6,12 @@ import net.minecraft.client.model.HumanoidModel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.TileRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ArmorItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.level.tile.Tile;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class PlayerRenderer extends MobRenderer<Player> {
@@ -21,7 +21,7 @@ public class PlayerRenderer extends MobRenderer<Player> {
     private static final String[] MATERIAL_NAMES = new String[]{"cloth", "chain", "iron", "diamond", "gold"};
 
     public PlayerRenderer() {
-        super(new HumanoidModel(0.0F), 0.5F);
+        super(new HumanoidModel(0.0F));
     }
 
     protected boolean prepareArmor(Player player, int layer, float a) {
@@ -77,19 +77,19 @@ public class PlayerRenderer extends MobRenderer<Player> {
                     }
                 } else {
                     Font font = this.getFont();
-                    GL11.glPushMatrix();
-                    GL11.glTranslatef((float)x + 0.0F, (float)y + 2.3F, (float)z);
-                    GL11.glNormal3f(0.0F, 1.0F, 0.0F);
-                    GL11.glRotatef(-this.entityRenderDispatcher.playerRotY, 0.0F, 1.0F, 0.0F);
-                    GL11.glRotatef(this.entityRenderDispatcher.playerRotX, 1.0F, 0.0F, 0.0F);
-                    GL11.glScalef(-s, -s, s);
-                    GL11.glDisable(2896);
-                    GL11.glTranslatef(0.0F, 0.25F / s, 0.0F);
-                    GL11.glDepthMask(false);
-                    GL11.glEnable(3042);
-                    GL11.glBlendFunc(770, 771);
+                    RenderSystem.pushMatrix();
+                    RenderSystem.translate((float)x + 0.0F, (float)y + 2.3F, (float)z);
+                    RenderSystem.normal(0.0F, 1.0F, 0.0F);
+                    RenderSystem.rotate(-this.entityRenderDispatcher.playerRotY, 0.0F, 1.0F, 0.0F);
+                    RenderSystem.rotate(this.entityRenderDispatcher.playerRotX, 1.0F, 0.0F, 0.0F);
+                    RenderSystem.scale(-s, -s, s);
+                    RenderSystem.disableLighting();
+                    RenderSystem.translate(0.0F, 0.25F / s, 0.0F);
+                    RenderSystem.depthMask(false);
+                    RenderSystem.enableBlend();
+                    RenderSystem.blendFunc(770, 771);
                     Tesselator t = Tesselator.instance;
-                    GL11.glDisable(3553);
+                    RenderSystem.disableTexture();
                     t.begin();
                     int w = font.width(name) / 2;
                     t.color(0.0F, 0.0F, 0.0F, 0.25F);
@@ -98,13 +98,13 @@ public class PlayerRenderer extends MobRenderer<Player> {
                     t.vertex(w + 1, 8.0, 0.0);
                     t.vertex(w + 1, -1.0, 0.0);
                     t.end();
-                    GL11.glEnable(3553);
-                    GL11.glDepthMask(true);
+                    RenderSystem.enableTexture();
+                    RenderSystem.depthMask(true);
                     font.draw(name, -font.width(name) / 2, 0, 553648127);
-                    GL11.glEnable(2896);
-                    GL11.glDisable(3042);
-                    GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                    GL11.glPopMatrix();
+                    RenderSystem.enableLighting();
+                    RenderSystem.disableBlend();
+                    RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
+                    RenderSystem.popMatrix();
                 }
             }
         }
@@ -113,40 +113,40 @@ public class PlayerRenderer extends MobRenderer<Player> {
     protected void additionalRendering(Player mob, float a) {
         ItemInstance headGear = mob.inventory.getArmor(3);
         if (headGear != null && headGear.getItem().id < 256) {
-            GL11.glPushMatrix();
+            RenderSystem.pushMatrix();
             this.humanoidModel.head.translateTo(0.0625F);
             if (TileRenderer.canRender(Tile.tiles[headGear.id].getRenderShape())) {
                 float s = 0.625F;
-                GL11.glTranslatef(0.0F, -0.25F, 0.0F);
-                GL11.glRotatef(180.0F, 0.0F, 1.0F, 0.0F);
-                GL11.glScalef(s, -s, s);
+                RenderSystem.translate(0.0F, -0.25F, 0.0F);
+                RenderSystem.rotate(180.0F, 0.0F, 1.0F, 0.0F);
+                RenderSystem.scale(s, -s, s);
             }
 
             this.entityRenderDispatcher.itemInHandRenderer.renderItem(mob, headGear);
-            GL11.glPopMatrix();
+            RenderSystem.popMatrix();
         }
 
         if (mob.name.equals("deadmau5") && this.bindTexture(mob.customTextureUrl, null)) {
             for (int i = 0; i < 2; i++) {
                 float yr = mob.yRotO + (mob.yRot - mob.yRotO) * a - (mob.yBodyRotO + (mob.yBodyRot - mob.yBodyRotO) * a);
                 float xr = mob.xRotO + (mob.xRot - mob.xRotO) * a;
-                GL11.glPushMatrix();
-                GL11.glRotatef(yr, 0.0F, 1.0F, 0.0F);
-                GL11.glRotatef(xr, 1.0F, 0.0F, 0.0F);
-                GL11.glTranslatef(0.375F * (i * 2 - 1), 0.0F, 0.0F);
-                GL11.glTranslatef(0.0F, -0.375F, 0.0F);
-                GL11.glRotatef(-xr, 1.0F, 0.0F, 0.0F);
-                GL11.glRotatef(-yr, 0.0F, 1.0F, 0.0F);
+                RenderSystem.pushMatrix();
+                RenderSystem.rotate(yr, 0.0F, 1.0F, 0.0F);
+                RenderSystem.rotate(xr, 1.0F, 0.0F, 0.0F);
+                RenderSystem.translate(0.375F * (i * 2 - 1), 0.0F, 0.0F);
+                RenderSystem.translate(0.0F, -0.375F, 0.0F);
+                RenderSystem.rotate(-xr, 1.0F, 0.0F, 0.0F);
+                RenderSystem.rotate(-yr, 0.0F, 1.0F, 0.0F);
                 float s = 1.3333334F;
-                GL11.glScalef(s, s, s);
+                RenderSystem.scale(s, s, s);
                 this.humanoidModel.renderEars(0.0625F);
-                GL11.glPopMatrix();
+                RenderSystem.popMatrix();
             }
         }
 
         if (this.bindTexture(mob.cloakTexture, null)) {
-            GL11.glPushMatrix();
-            GL11.glTranslatef(0.0F, 0.0F, 0.125F);
+            RenderSystem.pushMatrix();
+            RenderSystem.translate(0.0F, 0.0F, 0.125F);
             double xd = mob.xCloakO + (mob.xCloak - mob.xCloakO) * a - (mob.xo + (mob.x - mob.xo) * a);
             double yd = mob.yCloakO + (mob.yCloak - mob.yCloakO) * a - (mob.yo + (mob.y - mob.yo) * a);
             double zd = mob.zCloakO + (mob.zCloak - mob.zCloakO) * a - (mob.zo + (mob.z - mob.zo) * a);
@@ -174,58 +174,58 @@ public class PlayerRenderer extends MobRenderer<Player> {
                 flap += 25.0F;
             }
 
-            GL11.glRotatef(6.0F + lean / 2.0F + flap, 1.0F, 0.0F, 0.0F);
-            GL11.glRotatef(lean2 / 2.0F, 0.0F, 0.0F, 1.0F);
-            GL11.glRotatef(-lean2 / 2.0F, 0.0F, 1.0F, 0.0F);
-            GL11.glRotatef(180.0F, 0.0F, 1.0F, 0.0F);
+            RenderSystem.rotate(6.0F + lean / 2.0F + flap, 1.0F, 0.0F, 0.0F);
+            RenderSystem.rotate(lean2 / 2.0F, 0.0F, 0.0F, 1.0F);
+            RenderSystem.rotate(-lean2 / 2.0F, 0.0F, 1.0F, 0.0F);
+            RenderSystem.rotate(180.0F, 0.0F, 1.0F, 0.0F);
             this.humanoidModel.renderCloak(0.0625F);
-            GL11.glPopMatrix();
+            RenderSystem.popMatrix();
         }
 
         ItemInstance item = mob.inventory.getSelected();
         if (item != null) {
-            GL11.glPushMatrix();
+            RenderSystem.pushMatrix();
             this.humanoidModel.arm0.translateTo(0.0625F);
-            GL11.glTranslatef(-0.0625F, 0.4375F, 0.0625F);
+            RenderSystem.translate(-0.0625F, 0.4375F, 0.0625F);
             if (mob.fishing != null) {
                 item = new ItemInstance(Item.stick);
             }
 
             if (item.id < 256 && TileRenderer.canRender(Tile.tiles[item.id].getRenderShape())) {
                 float s = 0.5F;
-                GL11.glTranslatef(0.0F, 0.1875F, -0.3125F);
+                RenderSystem.translate(0.0F, 0.1875F, -0.3125F);
                 s *= 0.75F;
-                GL11.glRotatef(20.0F, 1.0F, 0.0F, 0.0F);
-                GL11.glRotatef(45.0F, 0.0F, 1.0F, 0.0F);
-                GL11.glScalef(s, -s, s);
+                RenderSystem.rotate(20.0F, 1.0F, 0.0F, 0.0F);
+                RenderSystem.rotate(45.0F, 0.0F, 1.0F, 0.0F);
+                RenderSystem.scale(s, -s, s);
             } else if (Item.items[item.id].isHandEquipped()) {
                 float s = 0.625F;
                 if (Item.items[item.id].isMirroredArt()) {
-                    GL11.glRotatef(180.0F, 0.0F, 0.0F, 1.0F);
-                    GL11.glTranslatef(0.0F, -0.125F, 0.0F);
+                    RenderSystem.rotate(180.0F, 0.0F, 0.0F, 1.0F);
+                    RenderSystem.translate(0.0F, -0.125F, 0.0F);
                 }
 
-                GL11.glTranslatef(0.0F, 0.1875F, 0.0F);
-                GL11.glScalef(s, -s, s);
-                GL11.glRotatef(-100.0F, 1.0F, 0.0F, 0.0F);
-                GL11.glRotatef(45.0F, 0.0F, 1.0F, 0.0F);
+                RenderSystem.translate(0.0F, 0.1875F, 0.0F);
+                RenderSystem.scale(s, -s, s);
+                RenderSystem.rotate(-100.0F, 1.0F, 0.0F, 0.0F);
+                RenderSystem.rotate(45.0F, 0.0F, 1.0F, 0.0F);
             } else {
                 float s = 0.375F;
-                GL11.glTranslatef(0.25F, 0.1875F, -0.1875F);
-                GL11.glScalef(s, s, s);
-                GL11.glRotatef(60.0F, 0.0F, 0.0F, 1.0F);
-                GL11.glRotatef(-90.0F, 1.0F, 0.0F, 0.0F);
-                GL11.glRotatef(20.0F, 0.0F, 0.0F, 1.0F);
+                RenderSystem.translate(0.25F, 0.1875F, -0.1875F);
+                RenderSystem.scale(s, s, s);
+                RenderSystem.rotate(60.0F, 0.0F, 0.0F, 1.0F);
+                RenderSystem.rotate(-90.0F, 1.0F, 0.0F, 0.0F);
+                RenderSystem.rotate(20.0F, 0.0F, 0.0F, 1.0F);
             }
 
             this.entityRenderDispatcher.itemInHandRenderer.renderItem(mob, item);
-            GL11.glPopMatrix();
+            RenderSystem.popMatrix();
         }
     }
 
     protected void scale(Player player, float a) {
         float s = 0.9375F;
-        GL11.glScalef(s, s, s);
+        RenderSystem.scale(s, s, s);
     }
 
     public void renderHand() {
@@ -244,9 +244,9 @@ public class PlayerRenderer extends MobRenderer<Player> {
 
     protected void setupRotations(Player mob, float bob, float bodyRot, float a) {
         if (mob.isAlive() && mob.isSleeping()) {
-            GL11.glRotatef(mob.getSleepRotation(), 0.0F, 1.0F, 0.0F);
-            GL11.glRotatef(this.getFlipDegrees(mob), 0.0F, 0.0F, 1.0F);
-            GL11.glRotatef(270.0F, 0.0F, 1.0F, 0.0F);
+            RenderSystem.rotate(mob.getSleepRotation(), 0.0F, 1.0F, 0.0F);
+            RenderSystem.rotate(this.getFlipDegrees(mob), 0.0F, 0.0F, 1.0F);
+            RenderSystem.rotate(270.0F, 0.0F, 1.0F, 0.0F);
         } else {
             super.setupRotations(mob, bob, bodyRot, a);
         }

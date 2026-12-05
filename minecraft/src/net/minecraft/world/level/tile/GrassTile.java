@@ -49,10 +49,7 @@ public class GrassTile extends Tile {
     }
 
     public int getColor(LevelSource level, int x, int y, int z) {
-        level.getBiomeSource().getBiomeBlock(x, z, 1, 1);
-        double temperature = level.getBiomeSource().temperatures[0];
-        double downfall = level.getBiomeSource().downfalls[0];
-        return GrassColor.get(temperature, downfall);
+        return level.getGrassColor(x, z);
     }
 
     public void tick(Level level, int x, int y, int z, Random random) {

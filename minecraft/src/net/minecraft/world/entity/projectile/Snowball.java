@@ -238,8 +238,4 @@ public class Snowball extends Entity {
             this.remove();
         }
     }
-
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
 }

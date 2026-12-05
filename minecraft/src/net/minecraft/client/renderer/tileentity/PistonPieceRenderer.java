@@ -4,11 +4,11 @@ import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.TileRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.PistonBaseTile;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.PistonPieceEntity;
-import org.lwjgl.opengl.GL11;
 
 public class PistonPieceRenderer extends TileEntityRenderer<PistonPieceEntity> {
     private TileRenderer tileRenderer;
@@ -19,15 +19,9 @@ public class PistonPieceRenderer extends TileEntityRenderer<PistonPieceEntity> {
             Tesselator t = Tesselator.instance;
             this.bindBlockAtlas();
             Lighting.turnOff();
-            GL11.glBlendFunc(770, 771);
-            GL11.glEnable(3042);
-            GL11.glDisable(2884);
-            if (Minecraft.useAmbientOcclusion()) {
-                GL11.glShadeModel(7425);
-            } else {
-                GL11.glShadeModel(7424);
-            }
-
+            RenderSystem.blendFunc(770, 771);
+            RenderSystem.enableBlend();
+            RenderSystem.disableCull();
             t.begin();
             t.offset(
                 (float)x - pistonPieceEntity.x + pistonPieceEntity.getXOffset(a),

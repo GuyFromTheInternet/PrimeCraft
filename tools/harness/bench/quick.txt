@@ -1,0 +1,4 @@
+# A short check that the benchmark commands work: the flat world, a few frames of each.
+reset
+bench quick-still path=still frames=60 warmup=30
+bench quick-spin path=spin frames=60 warmup=30

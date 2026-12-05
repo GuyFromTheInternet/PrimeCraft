@@ -1,6 +1,7 @@
 package net.minecraft.client.harness;
 
 import java.util.Locale;
+import net.minecraft.client.renderer.Atmosphere;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.storage.LevelData;
 
@@ -9,6 +10,11 @@ final class WorldCommands {
     private static final String[] DIFFICULTIES = {"peaceful", "easy", "normal", "hard"};
 
     private WorldCommands() {
+    }
+
+    /** A value of the atmosphere for "atmosphere info": as it stands, and whether the harness is holding it. */
+    private static String forced(float forced, float value) {
+        return forced >= 0.0F ? String.format(Locale.ROOT, "%.2f (held)", forced) : String.format(Locale.ROOT, "%.2f", value);
     }
 
     /** Ticks into the day for a named time of day. */
@@ -215,10 +221,105 @@ final class WorldCommands {
             out.line("weather " + (level.isThundering() ? "thunder" : level.isRaining() ? "rain" : "clear"));
             return null;
         });
+        r.add("atmosphere", "[mist|aurora|wetness <0-1|auto> | meteor [seed] [progress] | reset]",
+            "Show the weather and the sky, or hold part of it still for pictures: the morning mist, the aurora, how "
+                + "wet the world still is after rain (the rainbow comes out as it dries), or a shooting star stopped part of its way "
+                + "across the night sky (seed picks which, progress 0 to 1 how far along). 'reset' leaves them all to the weather.",
+            (h, a, out) -> {
+                Atmosphere atm = h.mc.gameRenderer.atmosphere;
+                String action = a.nextOr("info").toLowerCase(Locale.ROOT);
+                switch (action) {
+                    case "info":
+                        a.end();
+                        break;
+                    case "mist":
+                    case "aurora":
+                    case "wetness": {
+                        String v = a.next(action + " (0 to 1, or auto)");
+                        a.end();
+                        float value;
+                        if (v.equalsIgnoreCase("auto")) {
+                            value = -1.0F;
+                        } else {
+                            try {
+                                value = Float.parseFloat(v);
+                            } catch (NumberFormatException e) {
+                                throw a.bad(action + " (0 to 1, or auto)", v);
+                            }
+
+                            if (!(value >= 0.0F && value <= 1.0F)) {
+                                throw a.bad(action + " (0 to 1, or auto)", v);
+                            }
+                        }
+
+                        if (action.equals("mist")) {
+                            atm.forcedMist = value;
+                        } else if (action.equals("aurora")) {
+                            atm.forcedAurora = value;
+                        } else {
+                            atm.forcedWetness = value;
+                        }
+
+                        atm.applyForced();
+                        break;
+                    }
+                    case "meteor": {
+                        long seed = a.hasNext() ? a.nextInt("seed") : 1L;
+                        float progress = a.hasNext() ? a.nextFloat("progress") : 0.5F;
+                        a.end();
+                        if (!(progress >= 0.0F && progress <= 1.0F)) {
+                            throw new HarnessException("Progress runs from 0 to 1");
+                        }
+
+                        Atmosphere.ShootingStar star = atm.addShootingStar(seed, progress);
+                        // Where its head is, as a camera yaw and pitch, to point a picture at it.
+                        float x = star.x + star.dx * star.age;
+                        float y = star.y + star.dy * star.age;
+                        float z = star.z + star.dz * star.age;
+                        out.printf(
+                            "shooting star at yaw %.1f, pitch %.1f",
+                            Math.toDegrees(Math.atan2(-x, z)),
+                            -Math.toDegrees(Math.atan2(y, Math.sqrt(x * x + z * z)))
+                        );
+                        break;
+                    }
+                    case "reset":
+                        a.end();
+                        atm.clearForced();
+                        break;
+                    default:
+                        throw a.bad("atmosphere action (info, mist, aurora, wetness, meteor or reset)", action);
+                }
+
+                out.printf(
+                    "mist %s, aurora %s, wetness %s, rainbow %.2f, moon phase %d, wind %.2f, sky darkness %.1f, shooting stars %d",
+                    forced(atm.forcedMist, atm.mist),
+                    forced(atm.forcedAurora, atm.aurora),
+                    forced(atm.forcedWetness, atm.getWetness()),
+                    atm.rainbow,
+                    atm.moonPhase,
+                    atm.windStrength,
+                    atm.skyDarken,
+                    atm.getShootingStars().size()
+                );
+                return null;
+            });
         r.add("freeze", "<on|off>",
-            "Stop the world: no entity movement or AI, block ticks, fluids, fire or particles. Rendering, commands and 'step' still work.", (h, a, out) -> {
-                h.worldFrozen = a.nextBool("on/off");
+            "Stop the world: no entity movement or AI, block ticks, fluids, fire or particles. Rendering, commands and 'step' still work. "
+                + "Freezing starts the animated textures (water, lava, fire, portals) over from the same frame and settles the weather and "
+                + "light at once, so frozen pictures match between runs however long the world ran before.",
+            (h, a, out) -> {
+                boolean on = a.nextBool("on/off");
                 a.end();
+                if (on && !h.worldFrozen) {
+                    // What a frozen world shows must not hang on when it froze: the animated textures start over from
+                    // the same frame, and the weather and light settle now, as every frozen tick settles them, rather
+                    // than at the next tick (a picture taken before it would keep the torch flicker of the moment).
+                    h.restartAnimations();
+                    h.mc.gameRenderer.atmosphere.settle();
+                }
+
+                h.worldFrozen = on;
                 h.stepTicks = 0;
                 out.line("world " + (h.worldFrozen ? "frozen" : "running"));
                 return null;

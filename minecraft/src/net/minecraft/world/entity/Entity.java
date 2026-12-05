@@ -10,6 +10,7 @@ import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightColor;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.Tile;
@@ -614,6 +615,24 @@ public abstract class Entity {
         }
     }
 
+    /** The sky and block light the entity is drawn with, as a {@link LightColor}: taken where getBrightness takes it. */
+    public int getLightColor(float a) {
+        int xTile = Mth.floor(this.x);
+        double hh = (this.bb.y1 - this.bb.y0) * 0.66;
+        int yTile = Mth.floor(this.y - this.heightOffset + hh);
+        int zTile = Mth.floor(this.z);
+        if (this.minBrightness > 0.0F) {
+            return LightColor.FULL_BRIGHT;
+        } else {
+            return this.level
+                    .hasChunksAt(
+                        Mth.floor(this.bb.x0), Mth.floor(this.bb.y0), Mth.floor(this.bb.z0), Mth.floor(this.bb.x1), Mth.floor(this.bb.y1), Mth.floor(this.bb.z1)
+                    )
+                ? this.level.getLightColor(xTile, yTile, zTile, 0)
+                : 0;
+        }
+    }
+
     public void setLevel(Level level) {
         this.level = level;
     }
@@ -829,10 +848,6 @@ public abstract class Entity {
         }
 
         return listTag;
-    }
-
-    public float getShadowHeightOffs() {
-        return this.bbHeight / 2.0F;
     }
 
     public ItemEntity spawnAtLocation(int resource, int count) {

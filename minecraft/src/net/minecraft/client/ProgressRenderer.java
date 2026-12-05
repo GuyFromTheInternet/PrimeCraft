@@ -2,8 +2,7 @@ package net.minecraft.client;
 
 import net.minecraft.client.gui.ScreenSizeCalculator;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import util.ProgressListener;
 
 public class ProgressRenderer implements ProgressListener {
@@ -35,13 +34,13 @@ public class ProgressRenderer implements ProgressListener {
         } else {
             this.title = title;
             ScreenSizeCalculator ssc = new ScreenSizeCalculator(this.minecraft.options, this.minecraft.width, this.minecraft.height);
-            GL11.glClear(256);
-            GL11.glMatrixMode(5889);
-            GL11.glLoadIdentity();
-            GL11.glOrtho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 100.0, 300.0);
-            GL11.glMatrixMode(5888);
-            GL11.glLoadIdentity();
-            GL11.glTranslatef(0.0F, 0.0F, -200.0F);
+            RenderSystem.clear(256);
+            RenderSystem.matrixMode(RenderSystem.PROJECTION);
+            RenderSystem.loadIdentity();
+            RenderSystem.ortho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 100.0, 300.0);
+            RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+            RenderSystem.loadIdentity();
+            RenderSystem.translate(0.0F, 0.0F, -200.0F);
         }
     }
 
@@ -70,17 +69,17 @@ public class ProgressRenderer implements ProgressListener {
                 ScreenSizeCalculator ssc = new ScreenSizeCalculator(this.minecraft.options, this.minecraft.width, this.minecraft.height);
                 int screenWidth = ssc.getWidth();
                 int screenHeight = ssc.getHeight();
-                GL11.glClear(256);
-                GL11.glMatrixMode(5889);
-                GL11.glLoadIdentity();
-                GL11.glOrtho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 100.0, 300.0);
-                GL11.glMatrixMode(5888);
-                GL11.glLoadIdentity();
-                GL11.glTranslatef(0.0F, 0.0F, -200.0F);
-                GL11.glClear(16640);
+                RenderSystem.clear(256);
+                RenderSystem.matrixMode(RenderSystem.PROJECTION);
+                RenderSystem.loadIdentity();
+                RenderSystem.ortho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 100.0, 300.0);
+                RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+                RenderSystem.loadIdentity();
+                RenderSystem.translate(0.0F, 0.0F, -200.0F);
+                RenderSystem.clear(16640);
                 Tesselator t = Tesselator.instance;
                 int id = this.minecraft.textures.loadTexture("/gui/background.png");
-                GL11.glBindTexture(3553, id);
+                RenderSystem.bindTexture(id);
                 float s = 32.0F;
                 t.begin();
                 t.color(4210752);
@@ -94,7 +93,7 @@ public class ProgressRenderer implements ProgressListener {
                     byte h = 2;
                     int x = screenWidth / 2 - w / 2;
                     int y = screenHeight / 2 + 16;
-                    GL11.glDisable(3553);
+                    RenderSystem.disableTexture();
                     t.begin();
                     t.color(8421504);
                     t.vertex(x, y, 0.0);
@@ -107,12 +106,15 @@ public class ProgressRenderer implements ProgressListener {
                     t.vertex(x + i, y + h, 0.0);
                     t.vertex(x + i, y, 0.0);
                     t.end();
-                    GL11.glEnable(3553);
+                    RenderSystem.enableTexture();
                 }
 
                 this.minecraft.font.drawShadow(this.title, (screenWidth - this.minecraft.font.width(this.title)) / 2, screenHeight / 2 - 4 - 16, 16777215);
                 this.minecraft.font.drawShadow(this.status, (screenWidth - this.minecraft.font.width(this.status)) / 2, screenHeight / 2 - 4 + 8, 16777215);
-                Display.update();
+                // The world is made on this thread between these pictures, so they do not wait for the screen's refresh; the
+                // game's next frame waits again if VSync is on.
+                this.minecraft.window.setVsync(false);
+                this.minecraft.window.update();
 
                 try {
                     Thread.yield();

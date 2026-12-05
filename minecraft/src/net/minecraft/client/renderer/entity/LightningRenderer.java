@@ -2,16 +2,19 @@ package net.minecraft.client.renderer.entity;
 
 import java.util.Random;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Lightning;
-import org.lwjgl.opengl.GL11;
 
 public class LightningRenderer extends EntityRenderer<Lightning> {
     public void render(Lightning lightning, double x, double y, double z, float rot, float a) {
         Tesselator t = Tesselator.instance;
-        GL11.glDisable(3553);
-        GL11.glDisable(2896);
-        GL11.glEnable(3042);
-        GL11.glBlendFunc(770, 1);
+        // The bolt shines by itself.
+        boolean lit = WorldLight.suspend();
+        RenderSystem.disableTexture();
+        RenderSystem.disableLighting();
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(770, 1);
         double[] xOffs = new double[8];
         double[] zOffs = new double[8];
         double xOff = 0.0;
@@ -96,8 +99,9 @@ public class LightningRenderer extends EntityRenderer<Lightning> {
             }
         }
 
-        GL11.glDisable(3042);
-        GL11.glEnable(2896);
-        GL11.glEnable(3553);
+        RenderSystem.disableBlend();
+        RenderSystem.enableLighting();
+        RenderSystem.enableTexture();
+        WorldLight.resume(lit);
     }
 }

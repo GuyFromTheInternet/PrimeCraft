@@ -2,6 +2,7 @@ package net.minecraft.client.particle;
 
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightColor;
 
 public class FlameParticle extends Particle {
     private float oSize;
@@ -19,15 +20,17 @@ public class FlameParticle extends Particle {
         this.lifetime = (int)(8.0 / (Math.random() * 0.8 + 0.2)) + 4;
         this.noPhysics = true;
         this.sprite = ParticleSprites.flame;
+        // It stays on what burns, not a thing of its own in the air (see Particle#drift): the smoke from it goes with the wind.
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
-        float s = (this.age + a) / this.lifetime;
+        float s = Math.min((this.age + a) / this.lifetime, 1.0F);
         this.size = this.oSize * (1.0F - s * s * 0.5F);
         super.render(t, a, xa, ya, za, xa2, za2);
     }
 
-    public float getBrightness(float a) {
+    /** Shines with its own fire while young, and blooms, then fades into the light around it. */
+    public int getLightColor(float a) {
         float l = (this.age + a) / this.lifetime;
         if (l < 0.0F) {
             l = 0.0F;
@@ -37,8 +40,10 @@ public class FlameParticle extends Particle {
             l = 1.0F;
         }
 
-        float br = super.getBrightness(a);
-        return br * l + (1.0F - l);
+        int light = super.getLightColor(a);
+        int block = light & 0xFF;
+        block += (int)((240 - block) * (1.0F - l));
+        return LightColor.glowing(light & 0xFF0000 | block, Math.round(15.0F * (1.0F - l)));
     }
 
     public void tick() {

@@ -15,8 +15,8 @@ import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import javax.imageio.ImageIO;
-import org.lwjgl.Sys;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.Version;
+import org.lwjgl.opengl.GL11C;
 
 public class CrashInfoPanel extends Panel {
     public CrashInfoPanel(CrashReport report) {
@@ -42,9 +42,9 @@ public class CrashInfoPanel extends Panel {
                 + "), "
                 + System.getProperty("java.vm.vendor")
                 + "\n";
-            msg = msg + "LWJGL: " + Sys.getVersion() + "\n";
-            vendor = GL11.glGetString(7936);
-            msg = msg + "OpenGL: " + GL11.glGetString(7937) + " version " + GL11.glGetString(7938) + ", " + GL11.glGetString(7936) + "\n";
+            msg = msg + "LWJGL: " + Version.getVersion() + "\n";
+            vendor = GL11C.glGetString(7936);
+            msg = msg + "OpenGL: " + GL11C.glGetString(7937) + " version " + GL11C.glGetString(7938) + ", " + GL11C.glGetString(7936) + "\n";
         } catch (Throwable e) {
             msg = msg + "[failed to get system properties (" + e + ")]\n";
         }

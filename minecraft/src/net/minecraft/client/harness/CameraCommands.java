@@ -4,6 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import net.minecraft.client.Options;
+import net.minecraft.client.locale.Language;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.phys.HitResult;
@@ -165,8 +166,9 @@ final class CameraCommands {
         });
         r.add("option", "[<name> <value>]",
             "List the video/game options, or set one by name: music, sound, sensitivity, invertmouse, renderdistance (0 far .. 3 tiny), viewbobbing, "
-                + "anaglyph, advancedopengl, framerate (0 max, 1 balanced, 2 power saver), difficulty (0-3), graphics (fancy/fast), "
-                + "ao (smooth lighting), guiscale (0 auto, 1-3), smoothcamera.",
+                + "anaglyph, framerate (0 max, 1 balanced, 2 power saver), vsync, difficulty (0-3), graphics (fancy/fast), "
+                + "ao (smooth lighting), brightness (0 to 1), bloom, anisotropy (0 off, 2, 4 or 8), guiscale (0 auto, 1-3), smoothcamera, "
+                + "lightpollution (1 none .. 9 city centre, the Bortle scale; eased in), language (en_US, ru_RU).",
             (h, a, out) -> {
                 Options o = h.mc.options;
                 if (a.hasNext()) {
@@ -177,25 +179,29 @@ final class CameraCommands {
                 }
 
                 out.printf(
-                    "music %.2f, sound %.2f, sensitivity %.2f, invertmouse %s, renderdistance %d, viewbobbing %s, anaglyph %s, advancedopengl %s",
+                    "music %.2f, sound %.2f, sensitivity %.2f, invertmouse %s, renderdistance %d, viewbobbing %s, anaglyph %s",
                     o.music,
                     o.sound,
                     o.sensitivity,
                     o.invertYMouse,
                     o.viewDistance,
                     o.bobView,
-                    o.anaglyph3d,
-                    o.advancedOpengl
+                    o.anaglyph3d
                 );
                 out.printf(
-                    "framerate %d, difficulty %d, graphics %s, ao %s, guiscale %d, smoothcamera %s",
+                    "framerate %d, vsync %s, difficulty %d, graphics %s, ao %s, brightness %.2f, bloom %s, anisotropy %d, guiscale %d, smoothcamera %s",
                     o.fpsLimit,
+                    o.vsync,
                     o.difficulty,
                     o.fancyGraphics ? "fancy" : "fast",
                     o.ambientOcclusion,
+                    o.gamma,
+                    o.bloom,
+                    o.anisotropy == 0 ? 0 : 1 << o.anisotropy,
                     o.guiScale,
                     o.smoothCamera
                 );
+                out.printf("lightpollution %d", o.lightPollution);
                 return null;
             });
         r.add("target", "", "What the crosshair is on: a block (with the face) or an entity, as the game's own picking sees it.", (h, a, out) -> {
@@ -259,14 +265,48 @@ final class CameraCommands {
             case "anaglyph":
                 toggleTo(o, Options.Option.ANAGLYPH, a.parseBool(value, name));
                 return;
-            case "advancedopengl":
-                toggleTo(o, Options.Option.ADVANCED_OPENGL, a.parseBool(value, name));
-                return;
             case "ao":
             case "ambientocclusion":
             case "smoothlighting":
                 toggleTo(o, Options.Option.AMBIENT_OCCLUSION, a.parseBool(value, name));
                 return;
+            case "brightness":
+            case "gamma":
+                o.set(Options.Option.GAMMA, parseFloat(a, name, value));
+                return;
+            case "bloom":
+                toggleTo(o, Options.Option.BLOOM, a.parseBool(value, name));
+                return;
+            case "vsync":
+                toggleTo(o, Options.Option.VSYNC, a.parseBool(value, name));
+                return;
+            case "anisotropy":
+            case "anisotropicfiltering": {
+                int bit;
+                switch (value) {
+                    case "0":
+                    case "off":
+                        bit = 0;
+                        break;
+                    case "2":
+                        bit = 1;
+                        break;
+                    case "4":
+                        bit = 2;
+                        break;
+                    case "8":
+                        bit = 3;
+                        break;
+                    default:
+                        throw a.bad("anisotropy (0 or off, 2, 4 or 8)", value);
+                }
+
+                if (o.anisotropy != bit) {
+                    o.toggle(Options.Option.ANISOTROPY, (bit - o.anisotropy + 4) % 4);
+                }
+
+                return;
+            }
             case "graphics": {
                 boolean fancy;
                 if (value.equalsIgnoreCase("fancy")) {
@@ -313,6 +353,28 @@ final class CameraCommands {
             case "smoothcamera":
                 o.smoothCamera = a.parseBool(value, name);
                 return;
+            case "lightpollution":
+            case "bortle": {
+                int v = range(a, name, value, 1, 9);
+                o.set(Options.Option.LIGHT_POLLUTION, (v - 1) / 8.0F);
+                o.save();
+                return;
+            }
+            case "language": {
+                // As the language screen does it; the open screen is laid out again in the new language.
+                if (!Language.getInstance().getLanguages().containsKey(value)) {
+                    throw new HarnessException("Unknown language '" + value + "'; there are " + Language.getInstance().getLanguages().keySet());
+                }
+
+                Language.getInstance().setLanguage(value);
+                o.language = Language.getInstance().getLanguage();
+                o.save();
+                if (h.mc.screen != null) {
+                    h.mc.resize(h.mc.width, h.mc.height);
+                }
+
+                return;
+            }
             default:
                 throw new HarnessException("Unknown option '" + name + "'; 'help option' lists them");
         }
@@ -328,13 +390,18 @@ final class CameraCommands {
         values.put("renderdistance", Integer.toString(o.viewDistance));
         values.put("viewbobbing", Boolean.toString(o.bobView));
         values.put("anaglyph", Boolean.toString(o.anaglyph3d));
-        values.put("advancedopengl", Boolean.toString(o.advancedOpengl));
         values.put("framerate", Integer.toString(o.fpsLimit));
+        values.put("vsync", Boolean.toString(o.vsync));
         values.put("difficulty", Integer.toString(o.difficulty));
         values.put("graphics", o.fancyGraphics ? "fancy" : "fast");
         values.put("ao", Boolean.toString(o.ambientOcclusion));
+        values.put("brightness", Float.toString(o.gamma));
+        values.put("bloom", Boolean.toString(o.bloom));
+        values.put("anisotropy", Integer.toString(o.anisotropy == 0 ? 0 : 1 << o.anisotropy));
         values.put("guiscale", Integer.toString(o.guiScale));
         values.put("smoothcamera", Boolean.toString(o.smoothCamera));
+        values.put("lightpollution", Integer.toString(o.lightPollution));
+        values.put("language", o.language);
         return values;
     }
 

@@ -1,9 +1,10 @@
 package net.minecraft.world.level.tile;
 
-import net.minecraft.client.renderer.texture.IconRegister;
 import net.minecraft.client.renderer.texture.Icon;
+import net.minecraft.client.renderer.texture.IconRegister;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LevelSource;
 import net.minecraft.world.level.material.Material;
 import util.Mth;
 
@@ -18,6 +19,8 @@ public class PumpkinTile extends Tile {
         super(id, Material.vegetable);
         this.setTicking(true);
         this.lit = lit;
+        // A jack-o'-lantern's light comes out of its carved face only.
+        facedLight[id] = lit;
     }
 
     public void registerIcons(IconRegister register) {
@@ -47,6 +50,15 @@ public class PumpkinTile extends Tile {
         } else {
             return data == 1 && face == 4 ? t : this.iconSide;
         }
+    }
+
+    /** Only a jack-o'-lantern's carved face glows. */
+    public int getGlow(LevelSource level, int x, int y, int z, int face) {
+        return this.getItemGlow(face, level.getData(x, y, z));
+    }
+
+    public int getItemGlow(int face, int data) {
+        return this.lit && this.getTexture(face, data) == this.iconFace ? lightEmission[this.id] : 0;
     }
 
     public Icon getTexture(int face) {

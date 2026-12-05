@@ -3,10 +3,10 @@ package net.minecraft.client.renderer;
 import java.awt.image.BufferedImage;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.material.MaterialTint;
 import net.minecraft.world.level.storage.MapSavedData;
-import org.lwjgl.opengl.GL11;
 
 public class MapDrawer {
     /** Marker textures, /textures/map/decorations/<name>.png, by marker type. Other types are not drawn. */
@@ -64,28 +64,28 @@ public class MapDrawer {
         byte y = 0;
         Tesselator t = Tesselator.instance;
         float vo = 0.0F;
-        GL11.glBindTexture(3553, this.textureId);
-        GL11.glEnable(3042);
-        GL11.glDisable(3008);
+        RenderSystem.bindTexture(this.textureId);
+        RenderSystem.enableBlend();
+        RenderSystem.disableAlphaTest();
         t.begin();
         t.vertexUV(x + 0 + vo, y + 128 - vo, -0.01F, 0.0, 1.0);
         t.vertexUV(x + 128 - vo, y + 128 - vo, -0.01F, 1.0, 1.0);
         t.vertexUV(x + 128 - vo, y + 0 + vo, -0.01F, 1.0, 0.0);
         t.vertexUV(x + 0 + vo, y + 0 + vo, -0.01F, 0.0, 0.0);
         t.end();
-        GL11.glEnable(3008);
-        GL11.glDisable(3042);
+        RenderSystem.enableAlphaTest();
+        RenderSystem.disableBlend();
         for (MapSavedData.MapMarker marker : data.markers) {
             if (marker.type < 0 || marker.type >= MARKER_TEXTURES.length) {
                 continue;
             }
 
             textures.bind(textures.loadTexture("/textures/map/decorations/" + MARKER_TEXTURES[marker.type] + ".png"));
-            GL11.glPushMatrix();
-            GL11.glTranslatef(x + marker.x / 2.0F + 64.0F, y + marker.z / 2.0F + 64.0F, -0.02F);
-            GL11.glRotatef(marker.rotation * 360 / 16.0F, 0.0F, 0.0F, 1.0F);
-            GL11.glScalef(4.0F, 4.0F, 3.0F);
-            GL11.glTranslatef(-0.125F, 0.125F, 0.0F);
+            RenderSystem.pushMatrix();
+            RenderSystem.translate(x + marker.x / 2.0F + 64.0F, y + marker.z / 2.0F + 64.0F, -0.02F);
+            RenderSystem.rotate(marker.rotation * 360 / 16.0F, 0.0F, 0.0F, 1.0F);
+            RenderSystem.scale(4.0F, 4.0F, 3.0F);
+            RenderSystem.translate(-0.125F, 0.125F, 0.0F);
             float u = 0.0F;
             float v = 0.0F;
             float u1 = 1.0F;
@@ -96,13 +96,13 @@ public class MapDrawer {
             t.vertexUV(1.0, -1.0, 0.0, u1, v1);
             t.vertexUV(-1.0, -1.0, 0.0, u, v1);
             t.end();
-            GL11.glPopMatrix();
+            RenderSystem.popMatrix();
         }
 
-        GL11.glPushMatrix();
-        GL11.glTranslatef(0.0F, 0.0F, -0.04F);
-        GL11.glScalef(1.0F, 1.0F, 1.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(0.0F, 0.0F, -0.04F);
+        RenderSystem.scale(1.0F, 1.0F, 1.0F);
         this.font.draw(data.id, x, y, -16777216);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
     }
 }

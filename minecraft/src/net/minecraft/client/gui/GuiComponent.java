@@ -1,9 +1,9 @@
 package net.minecraft.client.gui;
 
-import net.minecraft.client.renderer.Textures;
-import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.texture.Icon;
 
 public class GuiComponent {
     protected float blitOffset = 0.0F;
@@ -46,18 +46,18 @@ public class GuiComponent {
         float g = (col >> 8 & 0xFF) / 255.0F;
         float b = (col & 0xFF) / 255.0F;
         Tesselator t = Tesselator.instance;
-        GL11.glEnable(3042);
-        GL11.glDisable(3553);
-        GL11.glBlendFunc(770, 771);
-        GL11.glColor4f(r, g, b, a);
+        RenderSystem.enableBlend();
+        RenderSystem.disableTexture();
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.color(r, g, b, a);
         t.begin();
         t.vertex(x0, y1, 0.0);
         t.vertex(x1, y1, 0.0);
         t.vertex(x1, y0, 0.0);
         t.vertex(x0, y0, 0.0);
         t.end();
-        GL11.glEnable(3553);
-        GL11.glDisable(3042);
+        RenderSystem.enableTexture();
+        RenderSystem.disableBlend();
     }
 
     protected void fillGradient(int x0, int y0, int x1, int y1, int col1, int col2) {
@@ -69,11 +69,10 @@ public class GuiComponent {
         float r2 = (col2 >> 16 & 0xFF) / 255.0F;
         float g2 = (col2 >> 8 & 0xFF) / 255.0F;
         float b2 = (col2 & 0xFF) / 255.0F;
-        GL11.glDisable(3553);
-        GL11.glEnable(3042);
-        GL11.glDisable(3008);
-        GL11.glBlendFunc(770, 771);
-        GL11.glShadeModel(7425);
+        RenderSystem.disableTexture();
+        RenderSystem.enableBlend();
+        RenderSystem.disableAlphaTest();
+        RenderSystem.blendFunc(770, 771);
         Tesselator t = Tesselator.instance;
         t.begin();
         t.color(r1, g1, b1, a1);
@@ -83,10 +82,9 @@ public class GuiComponent {
         t.vertex(x0, y1, 0.0);
         t.vertex(x1, y1, 0.0);
         t.end();
-        GL11.glShadeModel(7424);
-        GL11.glDisable(3042);
-        GL11.glEnable(3008);
-        GL11.glEnable(3553);
+        RenderSystem.disableBlend();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.enableTexture();
     }
 
     public void drawCenteredString(Font font, String str, int x, int y, int color) {

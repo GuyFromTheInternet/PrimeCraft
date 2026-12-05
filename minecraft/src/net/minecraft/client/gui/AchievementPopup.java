@@ -3,9 +3,9 @@ package net.minecraft.client.gui;
 import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.locale.I18n;
 import net.minecraft.stats.Achievement;
-import org.lwjgl.opengl.GL11;
 
 public class AchievementPopup extends GuiComponent {
     private Minecraft minecraft;
@@ -25,14 +25,14 @@ public class AchievementPopup extends GuiComponent {
 
     public void popup(Achievement achievement) {
         this.title = I18n.get("achievement.get");
-        this.text = achievement.name;
+        this.text = achievement.getName();
         this.startTime = System.currentTimeMillis();
         this.achievement = achievement;
         this.staysOpen = false;
     }
 
     public void popupDescription(Achievement achievement) {
-        this.title = achievement.name;
+        this.title = achievement.getName();
         this.text = achievement.getDescription();
         this.startTime = System.currentTimeMillis() - 2500L;
         this.achievement = achievement;
@@ -40,47 +40,47 @@ public class AchievementPopup extends GuiComponent {
     }
 
     private void setupView() {
-        GL11.glViewport(0, 0, this.minecraft.width, this.minecraft.height);
-        GL11.glMatrixMode(5889);
-        GL11.glLoadIdentity();
-        GL11.glMatrixMode(5888);
-        GL11.glLoadIdentity();
+        RenderSystem.viewport(0, 0, this.minecraft.width, this.minecraft.height);
+        RenderSystem.matrixMode(RenderSystem.PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+        RenderSystem.loadIdentity();
         this.width = this.minecraft.width;
         this.height = this.minecraft.height;
         ScreenSizeCalculator ssc = new ScreenSizeCalculator(this.minecraft.options, this.minecraft.width, this.minecraft.height);
         this.width = ssc.getWidth();
         this.height = ssc.getHeight();
-        GL11.glClear(256);
-        GL11.glMatrixMode(5889);
-        GL11.glLoadIdentity();
-        GL11.glOrtho(0.0, this.width, this.height, 0.0, 1000.0, 3000.0);
-        GL11.glMatrixMode(5888);
-        GL11.glLoadIdentity();
-        GL11.glTranslatef(0.0F, 0.0F, -2000.0F);
+        RenderSystem.clear(256);
+        RenderSystem.matrixMode(RenderSystem.PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.ortho(0.0, this.width, this.height, 0.0, 1000.0, 3000.0);
+        RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+        RenderSystem.loadIdentity();
+        RenderSystem.translate(0.0F, 0.0F, -2000.0F);
     }
 
     public void render() {
         if (Minecraft.unlicensedTime > 0L) {
-            GL11.glDisable(2929);
-            GL11.glDepthMask(false);
+            RenderSystem.disableDepthTest();
+            RenderSystem.depthMask(false);
             Lighting.turnOff();
             this.setupView();
-            String str = "Minecraft Beta 1.7.3   Unlicensed Copy :(";
-            String line2 = "(Or logged in from another location)";
-            String line3 = "Purchase at minecraft.net";
+            String str = I18n.get("unlicensed.line1");
+            String line2 = I18n.get("unlicensed.line2");
+            String line3 = I18n.get("unlicensed.line3");
             this.minecraft.font.drawShadow(str, 2, 2, 16777215);
             this.minecraft.font.drawShadow(line2, 2, 11, 16777215);
             this.minecraft.font.drawShadow(line3, 2, 20, 16777215);
-            GL11.glDepthMask(true);
-            GL11.glEnable(2929);
+            RenderSystem.depthMask(true);
+            RenderSystem.enableDepthTest();
         }
 
         if (this.achievement != null && this.startTime != 0L) {
             double time = (System.currentTimeMillis() - this.startTime) / 3000.0;
             if (this.staysOpen || this.staysOpen || !(time < 0.0) && !(time > 1.0)) {
                 this.setupView();
-                GL11.glDisable(2929);
-                GL11.glDepthMask(false);
+                RenderSystem.disableDepthTest();
+                RenderSystem.depthMask(false);
                 double offs = time * 2.0;
                 if (offs > 1.0) {
                     offs = 2.0 - offs;
@@ -96,9 +96,9 @@ public class AchievementPopup extends GuiComponent {
                 offs *= offs;
                 int x = this.width - 160;
                 int y = 0 - (int)(offs * 36.0);
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                GL11.glEnable(3553);
-                GL11.glDisable(2896);
+                RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
+                RenderSystem.enableTexture();
+                RenderSystem.disableLighting();
                 this.blitSprite(this.minecraft.textures, "achievement/toast", x, y, 160, 32);
                 if (this.staysOpen) {
                     this.minecraft.font.drawWordWrap(this.text, x + 30, y + 7, 120, -1);
@@ -107,18 +107,16 @@ public class AchievementPopup extends GuiComponent {
                     this.minecraft.font.draw(this.text, x + 30, y + 18, -1);
                 }
 
-                GL11.glPushMatrix();
-                GL11.glRotatef(180.0F, 1.0F, 0.0F, 0.0F);
+                RenderSystem.pushMatrix();
+                RenderSystem.rotate(180.0F, 1.0F, 0.0F, 0.0F);
                 Lighting.turnOn();
-                GL11.glPopMatrix();
-                GL11.glDisable(2896);
-                GL11.glEnable(32826);
-                GL11.glEnable(2903);
-                GL11.glEnable(2896);
+                RenderSystem.popMatrix();
+                RenderSystem.disableLighting();
+                RenderSystem.enableLighting();
                 this.itemRenderer.renderGuiItem(this.minecraft.font, this.minecraft.textures, this.achievement.icon, x + 8, y + 8);
-                GL11.glDisable(2896);
-                GL11.glDepthMask(true);
-                GL11.glEnable(2929);
+                RenderSystem.disableLighting();
+                RenderSystem.depthMask(true);
+                RenderSystem.enableDepthTest();
             } else {
                 this.startTime = 0L;
             }

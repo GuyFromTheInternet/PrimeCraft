@@ -4,13 +4,14 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.entity.MobSpawnerTileEntity;
 import net.minecraft.world.level.tile.entity.PistonPieceEntity;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
 import net.minecraft.world.level.tile.entity.TileEntity;
-import org.lwjgl.opengl.GL11;
 
 public class TileEntityRenderDispatcher {
     private Map<Class<? extends TileEntity>, TileEntityRenderer<? extends TileEntity>> renderers = new HashMap<>();
@@ -73,8 +74,9 @@ public class TileEntityRenderDispatcher {
 
     public void render(TileEntity e, float a) {
         if (e.distanceToSqr(this.xPlayer, this.yPlayer, this.zPlayer) < 4096.0) {
-            float br = this.level.getBrightness(e.x, e.y, e.z);
-            GL11.glColor3f(br, br, br);
+            int light = this.level.getLightColor(e.x, e.y, e.z, 0);
+            WorldLight.setLight(light);
+            RenderSystem.color(1.0F, 1.0F, 1.0F);
             this.render(e, e.x - xOff, e.y - yOff, e.z - zOff, a);
         }
     }

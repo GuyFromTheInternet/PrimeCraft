@@ -1,8 +1,8 @@
 package net.minecraft.client.model;
 
-import net.minecraft.client.MemoryTracker;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.Mesh;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 
 public class Cube {
     private Vertex[] vertices;
@@ -16,7 +16,8 @@ public class Cube {
     public float yRot;
     public float zRot;
     private boolean compiled = false;
-    private int list = 0;
+    /** The box built once and kept on the graphics card, as the display list was. */
+    private final Mesh mesh = new Mesh();
     public boolean mirror = false;
     public boolean visible = true;
     public boolean neverRender = false;
@@ -93,28 +94,32 @@ public class Cube {
                 }
 
                 if (this.xRot != 0.0F || this.yRot != 0.0F || this.zRot != 0.0F) {
-                    GL11.glPushMatrix();
-                    GL11.glTranslatef(this.x * scale, this.y * scale, this.z * scale);
+                    RenderSystem.pushMatrix();
+                    RenderSystem.translate(this.x * scale, this.y * scale, this.z * scale);
                     if (this.zRot != 0.0F) {
-                        GL11.glRotatef(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
+                        RenderSystem.rotate(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
                     }
 
                     if (this.yRot != 0.0F) {
-                        GL11.glRotatef(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
+                        RenderSystem.rotate(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
                     }
 
                     if (this.xRot != 0.0F) {
-                        GL11.glRotatef(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
+                        RenderSystem.rotate(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
                     }
 
-                    GL11.glCallList(this.list);
-                    GL11.glPopMatrix();
+                    this.mesh.draw();
+                    RenderSystem.popMatrix();
                 } else if (this.x == 0.0F && this.y == 0.0F && this.z == 0.0F) {
-                    GL11.glCallList(this.list);
+                    this.mesh.draw();
                 } else {
-                    GL11.glTranslatef(this.x * scale, this.y * scale, this.z * scale);
-                    GL11.glCallList(this.list);
-                    GL11.glTranslatef(-this.x * scale, -this.y * scale, -this.z * scale);
+                    // Kept and put back whole rather than moved there and back: the way back is not exact in floats, and
+                    // the overlays drawn over a mob after it (hurt, a creeper's flash) are drawn only where they meet it
+                    // at exactly the same depth.
+                    RenderSystem.pushMatrix();
+                    RenderSystem.translate(this.x * scale, this.y * scale, this.z * scale);
+                    this.mesh.draw();
+                    RenderSystem.popMatrix();
                 }
             }
         }
@@ -127,22 +132,22 @@ public class Cube {
                     this.compile(scale);
                 }
 
-                GL11.glPushMatrix();
-                GL11.glTranslatef(this.x * scale, this.y * scale, this.z * scale);
+                RenderSystem.pushMatrix();
+                RenderSystem.translate(this.x * scale, this.y * scale, this.z * scale);
                 if (this.yRot != 0.0F) {
-                    GL11.glRotatef(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
+                    RenderSystem.rotate(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
                 }
 
                 if (this.xRot != 0.0F) {
-                    GL11.glRotatef(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
+                    RenderSystem.rotate(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
                 }
 
                 if (this.zRot != 0.0F) {
-                    GL11.glRotatef(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
+                    RenderSystem.rotate(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
                 }
 
-                GL11.glCallList(this.list);
-                GL11.glPopMatrix();
+                this.mesh.draw();
+                RenderSystem.popMatrix();
             }
         }
     }
@@ -155,35 +160,34 @@ public class Cube {
                 }
 
                 if (this.xRot != 0.0F || this.yRot != 0.0F || this.zRot != 0.0F) {
-                    GL11.glTranslatef(this.x * scale, this.y * scale, this.z * scale);
+                    RenderSystem.translate(this.x * scale, this.y * scale, this.z * scale);
                     if (this.zRot != 0.0F) {
-                        GL11.glRotatef(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
+                        RenderSystem.rotate(this.zRot * (180.0F / (float)Math.PI), 0.0F, 0.0F, 1.0F);
                     }
 
                     if (this.yRot != 0.0F) {
-                        GL11.glRotatef(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
+                        RenderSystem.rotate(this.yRot * (180.0F / (float)Math.PI), 0.0F, 1.0F, 0.0F);
                     }
 
                     if (this.xRot != 0.0F) {
-                        GL11.glRotatef(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
+                        RenderSystem.rotate(this.xRot * (180.0F / (float)Math.PI), 1.0F, 0.0F, 0.0F);
                     }
                 } else if (this.x != 0.0F || this.y != 0.0F || this.z != 0.0F) {
-                    GL11.glTranslatef(this.x * scale, this.y * scale, this.z * scale);
+                    RenderSystem.translate(this.x * scale, this.y * scale, this.z * scale);
                 }
             }
         }
     }
 
     private void compile(float scale) {
-        this.list = MemoryTracker.genLists(1);
-        GL11.glNewList(this.list, 4864);
         Tesselator t = Tesselator.instance;
+        t.begin();
 
         for (int i = 0; i < this.polygons.length; i++) {
-            this.polygons[i].render(t, scale);
+            this.polygons[i].addTo(t, scale);
         }
 
-        GL11.glEndList();
+        t.end(this.mesh);
         this.compiled = true;
     }
 }

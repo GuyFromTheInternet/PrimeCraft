@@ -3,6 +3,8 @@ package net.minecraft.client.renderer.ptexture;
 import java.awt.image.BufferedImage;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
+import java.util.Random;
 import javax.imageio.ImageIO;
 import net.minecraft.client.renderer.texture.Icon;
 
@@ -19,6 +21,11 @@ public class DynamicTexture {
     public int replicate = 1;
     /** The atlas the target sprite is in: {@link #BLOCKS} or {@link #ITEMS}. */
     public final int atlas;
+    /**
+     * The randoms this animation draws on. {@link #restart(long)} seeds them, so that an animation started over plays
+     * out the same way every time.
+     */
+    protected final Random random = new Random();
 
     /** An animation for a block texture. */
     protected DynamicTexture() {
@@ -30,6 +37,22 @@ public class DynamicTexture {
     }
 
     public void tick() {
+    }
+
+    /**
+     * Starts the animation over from its first state, drawing from then on on randoms seeded with {@code seed}, so that it
+     * plays the same frames every time, as the test harness wants (see Textures.resetAnimations). An animation with
+     * state of its own clears that as well.
+     */
+    public void restart(long seed) {
+        this.random.setSeed(seed);
+    }
+
+    /** Sets every value in the given arrays back to 0, for {@link #restart(long)}. */
+    protected static void clear(float[]... arrays) {
+        for (float[] array : arrays) {
+            Arrays.fill(array, 0.0F);
+        }
     }
 
     /** The atlas sprite this animation draws into, or null while there is none yet. */

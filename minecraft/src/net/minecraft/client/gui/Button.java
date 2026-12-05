@@ -1,7 +1,8 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.client.Minecraft;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import org.lwjgl.opengl.GL11C;
 
 public class Button extends GuiComponent {
     protected int w = 200;
@@ -51,7 +52,7 @@ public class Button extends GuiComponent {
     public void render(Minecraft minecraft, int xm, int ym) {
         if (this.visible) {
             Font font = minecraft.font;
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
             boolean hovered = xm >= this.x && ym >= this.y && xm < this.x + this.w && ym < this.y + this.h;
             String sprite = SPRITES_BY_Y_IMAGE[this.getYImage(hovered)];
             // The left half of the button comes from the sprite's left edge and the right half from its right edge.
@@ -59,13 +60,45 @@ public class Button extends GuiComponent {
             this.blitSprite(minecraft.textures, sprite, 200, 20, 200 - this.w / 2, 0, this.x + this.w / 2, this.y, this.w / 2, this.h);
             this.renderBg(minecraft, xm, ym);
             if (!this.active) {
-                this.drawCenteredString(font, this.msg, this.x + this.w / 2, this.y + (this.h - 8) / 2, -6250336);
+                this.drawLabel(minecraft, font, -6250336);
             } else if (hovered) {
-                this.drawCenteredString(font, this.msg, this.x + this.w / 2, this.y + (this.h - 8) / 2, 16777120);
+                this.drawLabel(minecraft, font, 16777120);
             } else {
-                this.drawCenteredString(font, this.msg, this.x + this.w / 2, this.y + (this.h - 8) / 2, 14737632);
+                this.drawLabel(minecraft, font, 14737632);
             }
         }
+    }
+
+    /**
+     * The label, centred on the button. One too wide for it (a long name in Russian) is cut off at the button's edges and
+     * slides slowly from its end to its start and back, resting a moment at each, so that all of it can be read, as
+     * Minecraft 26.1 shows a long label (renderScrollingString). It slides a screen pixel at a time, so the letters keep
+     * their shape.
+     */
+    private void drawLabel(Minecraft minecraft, Font font, int color) {
+        int textY = this.y + (this.h - 8) / 2;
+        int left = this.x + 2;
+        int right = this.x + this.w - 2;
+        int width = font.width(this.msg);
+        if (width <= right - left) {
+            this.drawCenteredString(font, this.msg, this.x + this.w / 2, textY, color);
+            return;
+        }
+
+        int maxMove = width - (right - left);
+        double time = System.nanoTime() / 1.0E9;
+        double period = Math.max(maxMove * 0.5, 3.0);
+        double along = Math.sin(Math.PI / 2.0 * Math.cos(Math.PI * 2.0 * (time % period) / period)) / 2.0 + 0.5;
+        ScreenSizeCalculator size = new ScreenSizeCalculator(minecraft.options, minecraft.width, minecraft.height);
+        int scale = size.scale;
+        float shift = Math.round(along * maxMove * scale) / (float)scale;
+        GL11C.glEnable(GL11C.GL_SCISSOR_TEST);
+        GL11C.glScissor(left * scale, minecraft.height - (this.y + this.h) * scale, (right - left) * scale, this.h * scale);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(-shift, 0.0F, 0.0F);
+        this.drawString(font, this.msg, left, textY, color);
+        RenderSystem.popMatrix();
+        GL11C.glDisable(GL11C.GL_SCISSOR_TEST);
     }
 
     protected void renderBg(Minecraft minecraft, int xm, int ym) {

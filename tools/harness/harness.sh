@@ -12,18 +12,40 @@ case "$(uname -s)" in
     *) SEP=':' ;;
 esac
 
-if [ -x "$ROOT/libraries/runtime/jre-legacy/bin/java.exe" ]; then
-    JAVA="$ROOT/libraries/runtime/jre-legacy/bin/java.exe"
-elif [ -x "$ROOT/libraries/runtime/jre-legacy/bin/java" ]; then
-    JAVA="$ROOT/libraries/runtime/jre-legacy/bin/java"
-else
-    JAVA="java"
-fi
+# The workspace is built for Java 25 and runs on it: on the JDK RetroMCP compiles with (javahome in options.cfg), else
+# on the java on the PATH. (The Java 8 runtime RetroMCP's setup puts in libraries/runtime cannot run it.) HARNESS_JAVA
+# runs the game on another Java; the harness client, from minecraft/bin, stays on the workspace's.
+WORKSPACE_JAVA="java"
+javahome="$(sed -n 's/^javahome=//p' "$ROOT/options.cfg" 2> /dev/null | tr -d '\r')"
+for candidate in "$javahome/bin/java.exe" "$javahome/bin/java"; do
+    if [ -n "$javahome" ] && [ -x "$candidate" ]; then
+        WORKSPACE_JAVA="$candidate"
+        break
+    fi
+done
+JAVA="${HARNESS_JAVA:-$WORKSPACE_JAVA}"
+# On Java 25, LWJGL 3.4 calls native code through the FFM API, and with jdk.internal.misc exported it reads and writes
+# memory through the JDK's own Unsafe (its Configuration.MEMORY_BACKEND "unsafe"). Without these it warns at start-up
+# and falls back to sun.misc.Unsafe, which Java 25 also warns about. HARNESS_JVM_FLAGS replaces them; "none" runs
+# without, for an older Java, such as Java 8 for a build made for it.
+JVM_FLAGS="${HARNESS_JVM_FLAGS:-"--enable-native-access=ALL-UNNAMED --add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"}"
+[ "$JVM_FLAGS" = none ] && JVM_FLAGS=""
 
-LIBS="libraries/org/lwjgl/lwjgl/lwjgl/2.9.0/lwjgl-2.9.0.jar"
-LIBS="$LIBS${SEP}libraries/org/lwjgl/lwjgl/lwjgl_util/2.9.0/lwjgl_util-2.9.0.jar"
-LIBS="$LIBS${SEP}libraries/net/java/jinput/jinput/2.0.5/jinput-2.0.5.jar"
-LIBS="$LIBS${SEP}libraries/net/java/jutils/jutils/1.0.0/jutils-1.0.0.jar"
+# LWJGL 3 (tools/setup/lwjgl.tsv) finds its native libraries inside the natives jars on the class path.
+LWJGL_VERSION=3.4.3
+case "$(uname -s)" in
+    MINGW* | MSYS* | CYGWIN*) NATIVES=natives-windows ;;
+    Darwin) NATIVES=natives-macos ;;
+    *) NATIVES=natives-linux ;;
+esac
+case "$(uname -m)" in
+    aarch64 | arm64) NATIVES="$NATIVES-arm64" ;;
+esac
+LIBS=""
+for module in lwjgl lwjgl-glfw lwjgl-opengl lwjgl-openal lwjgl-stb; do
+    dir="libraries/org/lwjgl/$module/$LWJGL_VERSION"
+    LIBS="$LIBS${LIBS:+$SEP}$dir/$module-$LWJGL_VERSION.jar${SEP}$dir/$module-$LWJGL_VERSION-$NATIVES.jar"
+done
 if [ -n "${HARNESS_GAME_JAR:-}" ]; then
     # A packaged client, such as a release merged into vanilla by tools/release/Release.java --merge.
     GAME_CP="$HARNESS_GAME_JAR${SEP}$LIBS"
@@ -51,7 +73,10 @@ Usage: tools/harness/harness.sh <action> [arguments]
 Options go to the game, e.g. --window visible, --size 1280x720, --terrain normal, --seed 42, --keep-world.
 Files live in $DIR (saves, options, log; screenshots and report.txt under screenshots/).
 Environment: HARNESS_DIR (game folder), HARNESS_PORT (default 25599),
-HARNESS_GAME_JAR (run this client jar instead of the workspace build; relative to the project root, or absolute).
+HARNESS_GAME_JAR (run this client jar instead of the workspace build; relative to the project root, or absolute),
+HARNESS_JAVA (the java the game runs on; by default javahome's in options.cfg, else the one on the PATH: Java 25+),
+HARNESS_JVM_FLAGS (replaces the flags LWJGL wants on Java 25; "none" for an older Java),
+HARNESS_JAVA_OPTS (extra options for the game's JVM, e.g. -Dprimecraft.glDebug=1 for OpenGL's own error messages).
 Inside the game, 'help' lists every command: harness.sh cmd help
 EOF
 }
@@ -64,7 +89,7 @@ absolute() {
 }
 
 client() {
-    (cd "$ROOT" && "$JAVA" -cp "$CLIENT_CP" net.minecraft.client.harness.HarnessClient --port "$PORT" "$@")
+    (cd "$ROOT" && "$WORKSPACE_JAVA" -cp "$CLIENT_CP" net.minecraft.client.harness.HarnessClient --port "$PORT" "$@")
 }
 
 running() {
@@ -73,7 +98,9 @@ running() {
 
 game() {
     cd "$ROOT" || exit 2
-    exec "$JAVA" -Xms512M -Xmx1G -Djava.library.path=libraries/natives -cp "$GAME_CP" net.minecraft.client.harness.HarnessMain \
+    # JVM_FLAGS and HARNESS_JAVA_OPTS hold any number of options, so they are split into words on purpose.
+    # shellcheck disable=SC2086
+    exec "$JAVA" -Xms512M -Xmx1G $JVM_FLAGS ${HARNESS_JAVA_OPTS:-} -cp "$GAME_CP" net.minecraft.client.harness.HarnessMain \
         --dir "$DIR" --port "$PORT" "$@"
 }
 

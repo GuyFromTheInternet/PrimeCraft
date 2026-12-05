@@ -227,8 +227,4 @@ public class Fireball extends Entity {
             return false;
         }
     }
-
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
 }

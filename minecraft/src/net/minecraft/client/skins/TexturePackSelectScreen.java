@@ -1,5 +1,6 @@
 package net.minecraft.client.skins;
 
+import java.awt.Desktop;
 import java.io.File;
 import java.util.List;
 import net.minecraft.client.Minecraft;
@@ -9,8 +10,8 @@ import net.minecraft.client.gui.ScrolledSelectionList;
 import net.minecraft.client.gui.SmallButton;
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.Sys;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.locale.I18n;
 
 public class TexturePackSelectScreen extends Screen {
     protected Screen lastScreen;
@@ -35,7 +36,13 @@ public class TexturePackSelectScreen extends Screen {
     protected void buttonClicked(Button button) {
         if (button.active) {
             if (button.id == 5) {
-                Sys.openURL("file://" + this.instructions);
+                try {
+                    File folder = new File(this.instructions);
+                    folder.mkdirs();
+                    Desktop.getDesktop().open(folder);
+                } catch (Exception e) {
+                    System.out.println("Cannot open " + this.instructions + ": " + e);
+                }
             } else if (button.id == 6) {
                 this.minecraft.textures.reloadAll();
                 this.minecraft.setScreen(this.lastScreen);
@@ -110,7 +117,7 @@ public class TexturePackSelectScreen extends Screen {
         protected void renderItem(int i, int x, int y, int h, Tesselator t) {
             TexturePack skin = TexturePackSelectScreen.this.minecraft.skins.getAll().get(i);
             skin.bindTexture(TexturePackSelectScreen.this.minecraft);
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
             t.begin();
             t.color(16777215);
             t.vertexUV(x, y + h, 0.0, 0.0, 1.0);
@@ -118,8 +125,12 @@ public class TexturePackSelectScreen extends Screen {
             t.vertexUV(x + 32, y, 0.0, 1.0, 0.0);
             t.vertexUV(x, y, 0.0, 0.0, 0.0);
             t.end();
-            TexturePackSelectScreen.this.drawString(TexturePackSelectScreen.this.font, skin.name, x + 32 + 2, y + 1, 16777215);
-            TexturePackSelectScreen.this.drawString(TexturePackSelectScreen.this.font, skin.desc1, x + 32 + 2, y + 12, 8421504);
+            // The built-in pack's name and description are the game's own text, so they follow the language.
+            boolean builtIn = skin instanceof DefaultTexturePack;
+            String name = builtIn ? I18n.get("texturePack.default.name") : skin.name;
+            String desc1 = builtIn ? I18n.get("texturePack.default.desc") : skin.desc1;
+            TexturePackSelectScreen.this.drawString(TexturePackSelectScreen.this.font, name, x + 32 + 2, y + 1, 16777215);
+            TexturePackSelectScreen.this.drawString(TexturePackSelectScreen.this.font, desc1, x + 32 + 2, y + 12, 8421504);
             TexturePackSelectScreen.this.drawString(TexturePackSelectScreen.this.font, skin.desc2, x + 32 + 2, y + 12 + 10, 8421504);
         }
     }

@@ -1,9 +1,12 @@
 package net.minecraft.client.harness;
 
 import java.io.BufferedReader;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintStream;
 import java.io.PrintWriter;
 import java.net.ConnectException;
 import java.net.InetAddress;
@@ -28,6 +31,9 @@ import java.util.List;
  */
 public class HarnessClient {
     public static void main(String[] args) throws IOException {
+        // Replies arrive as UTF-8 and may hold any language's text; print them as UTF-8 too, not in the console's codepage.
+        System.setOut(new PrintStream(new FileOutputStream(FileDescriptor.out), true, "UTF-8"));
+        System.setErr(new PrintStream(new FileOutputStream(FileDescriptor.err), true, "UTF-8"));
         int port = 25599;
         int waitSeconds = 0;
         String file = null;

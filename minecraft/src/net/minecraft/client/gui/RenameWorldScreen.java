@@ -1,9 +1,9 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import org.lwjgl.input.Keyboard;
 
 public class RenameWorldScreen extends Screen {
     private Screen lastScreen;

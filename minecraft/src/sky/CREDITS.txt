@@ -1,0 +1,30 @@
+The night sky's data, made by tools/SkyData.java (stars.dat, milky_way.png) and tools/DeepSky.java (deep_sky.*):
+
+stars.dat
+    The stars, from the Hipparcos Main Catalogue (I/239/hip_main): The Hipparcos and Tycho Catalogues, ESA 1997.
+    Retrieved from VizieR, CDS, Strasbourg, France (https://vizier.cds.unistra.fr), doi:10.26093/cds/vizier.
+    Only each star's position, V magnitude and B-V colour index are kept, for the stars to magnitude 8.
+
+milky_way.png
+    The Milky Way, from "The Milky Way panorama" (eso0932a), credit: ESO/S. Brunier.
+    https://www.eso.org/public/images/eso0932a/
+    Licensed under the Creative Commons Attribution 4.0 International licence:
+    https://creativecommons.org/licenses/by/4.0/
+    Changed: turned into true galactic coordinates, shrunk to a quarter of a degree a pixel, the stars and Jupiter
+    taken out, and the dark sky between the stars subtracted.
+    The galaxies, clusters and nebulae drawn on their own (see deep_sky.dat) are taken out of it too.
+
+deep_sky.dat
+    The galaxies, star clusters and nebulae: positions, sizes, magnitudes, types and names from OpenNGC, by Mattia
+    Verga, https://github.com/mattiaverga/OpenNGC, licensed under the Creative Commons Attribution-ShareAlike 4.0
+    International licence: https://creativecommons.org/licenses/by-sa/4.0/
+    The Caldwell numbers from the Caldwell catalogue (Patrick Moore, 1995), as listed by Wikipedia's "Caldwell catalogue".
+
+deep_sky_small.png, deep_sky_large.png
+    Each object's picture is cut from the Milky Way Panorama by Axel Mellinger (Mellinger, A. 2009, "A Color
+    All-Sky Panorama Image of the Milky Way", PASP 121, 1180), as the HiPS survey CDS/P/Mellinger/color served by the
+    hips2fits service of CDS, Strasbourg, France (https://alasky.cds.unistra.fr/hips-image-services/hips2fits).
+    Changed: shrunk, the stars and the sky round each object taken out, star clusters smoothed into a glow.
+
+The Light Pollution option's sky brightness and faintest stars for each class follow the Bortle scale (J. E. Bortle,
+"Introducing the Bortle Dark-Sky Scale", Sky & Telescope, February 2001).

@@ -1,7 +1,5 @@
 package net.minecraft.client.gui;
 
-import net.minecraft.client.renderer.Textures;
-import net.minecraft.client.renderer.texture.Icon;
 import java.awt.Color;
 import java.util.ArrayList;
 import java.util.List;
@@ -11,12 +9,16 @@ import net.minecraft.client.Lighting;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.WorldLight;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.texture.Icon;
+import net.minecraft.locale.I18n;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.Tile;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class Gui extends GuiComponent {
@@ -42,9 +44,9 @@ public class Gui extends GuiComponent {
         int screenHeight = ssc.getHeight();
         Font font = this.minecraft.font;
         this.minecraft.gameRenderer.setupGuiScreen();
-        GL11.glEnable(3042);
+        RenderSystem.enableBlend();
         if (Minecraft.isFancyGraphics()) {
-            this.renderVignette(this.minecraft.player.getBrightness(a), w, screenHeight);
+            this.renderVignette(WorldLight.luminance(this.minecraft.player.getLightColor(a)), w, screenHeight);
         }
 
         // The pumpkin and portal overlays are what the player's own eyes see, so a view from elsewhere goes without them.
@@ -59,17 +61,17 @@ public class Gui extends GuiComponent {
             this.renderTp(br, w, screenHeight);
         }
 
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         Textures textures = this.minecraft.textures;
         Inventory inventory = this.minecraft.player.inventory;
         this.blitOffset = -90.0F;
         this.blitSprite(textures, "hud/hotbar", w / 2 - 91, screenHeight - 22, 182, 22);
         // The selection frame is 24x24 but only its top 22 rows are drawn.
         this.blitSprite(textures, "hud/hotbar_selection", 24, 24, 0, 0, w / 2 - 91 - 1 + inventory.selected * 20, screenHeight - 22 - 1, 24, 22);
-        GL11.glEnable(3042);
-        GL11.glBlendFunc(775, 769);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(775, 769);
         this.blitSprite(textures, "hud/crosshair", w / 2 - 7, screenHeight / 2 - 7, 16, 16);
-        GL11.glDisable(3042);
+        RenderSystem.disableBlend();
         boolean blink = this.minecraft.player.invulnerableTime / 3 % 2 == 1;
         if (this.minecraft.player.invulnerableTime < 10) {
             blink = false;
@@ -137,12 +139,11 @@ public class Gui extends GuiComponent {
             }
         }
 
-        GL11.glDisable(3042);
-        GL11.glEnable(32826);
-        GL11.glPushMatrix();
-        GL11.glRotatef(120.0F, 1.0F, 0.0F, 0.0F);
+        RenderSystem.disableBlend();
+        RenderSystem.pushMatrix();
+        RenderSystem.rotate(120.0F, 1.0F, 0.0F, 0.0F);
         Lighting.turnOn();
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
 
         for (int slot = 0; slot < 9; slot++) {
             int x = w / 2 - 90 + slot * 20 + 2;
@@ -151,10 +152,9 @@ public class Gui extends GuiComponent {
         }
 
         Lighting.turnOff();
-        GL11.glDisable(32826);
         if (this.minecraft.player.getSleepTimer() > 0) {
-            GL11.glDisable(2929);
-            GL11.glDisable(3008);
+            RenderSystem.disableDepthTest();
+            RenderSystem.disableAlphaTest();
             int sleepTimer = this.minecraft.player.getSleepTimer();
             float amount = sleepTimer / 100.0F;
             if (amount > 1.0F) {
@@ -163,14 +163,14 @@ public class Gui extends GuiComponent {
 
             int col = (int)(220.0F * amount) << 24 | 1052704;
             this.fill(0, 0, w, screenHeight, col);
-            GL11.glEnable(3008);
-            GL11.glEnable(2929);
+            RenderSystem.enableAlphaTest();
+            RenderSystem.enableDepthTest();
         }
 
         if (this.minecraft.options.renderDebug) {
-            GL11.glPushMatrix();
+            RenderSystem.pushMatrix();
             if (Minecraft.unlicensedTime > 0L) {
-                GL11.glTranslatef(0.0F, 32.0F, 0.0F);
+                RenderSystem.translate(0.0F, 32.0F, 0.0F);
             }
 
             font.drawShadow("Minecraft Beta 1.7.3 (" + this.minecraft.fpsString + ")", 2, 2, 16777215);
@@ -178,6 +178,8 @@ public class Gui extends GuiComponent {
             font.drawShadow(this.minecraft.gatherStats2(), 2, 22, 16777215);
             font.drawShadow(this.minecraft.gatherStats3(), 2, 32, 16777215);
             font.drawShadow(this.minecraft.gatherStats4(), 2, 42, 16777215);
+            font.drawShadow(this.minecraft.levelRenderer.lightVolume.gatherStats(), 2, 52, 16777215);
+            font.drawShadow(this.minecraft.levelRenderer.sunShadow.gatherStats(), 2, 62, 16777215);
             long max = Runtime.getRuntime().maxMemory();
             long total = Runtime.getRuntime().totalMemory();
             long free = Runtime.getRuntime().freeMemory();
@@ -186,11 +188,11 @@ public class Gui extends GuiComponent {
             this.drawString(font, str, w - font.width(str) - 2, 2, 14737632);
             str = "Allocated memory: " + total * 100L / max + "% (" + total / 1024L / 1024L + "MB)";
             this.drawString(font, str, w - font.width(str) - 2, 12, 14737632);
-            this.drawString(font, "x: " + this.minecraft.player.x, 2, 64, 14737632);
-            this.drawString(font, "y: " + this.minecraft.player.y, 2, 72, 14737632);
-            this.drawString(font, "z: " + this.minecraft.player.z, 2, 80, 14737632);
-            this.drawString(font, "f: " + (Mth.floor(this.minecraft.player.yRot * 4.0F / 360.0F + 0.5) & 3), 2, 88, 14737632);
-            GL11.glPopMatrix();
+            this.drawString(font, "x: " + this.minecraft.player.x, 2, 72, 14737632);
+            this.drawString(font, "y: " + this.minecraft.player.y, 2, 80, 14737632);
+            this.drawString(font, "z: " + this.minecraft.player.z, 2, 88, 14737632);
+            this.drawString(font, "f: " + (Mth.floor(this.minecraft.player.yRot * 4.0F / 360.0F + 0.5) & 3), 2, 96, 14737632);
+            RenderSystem.popMatrix();
         }
 
         if (this.nowPlayingTime > 0) {
@@ -201,18 +203,18 @@ public class Gui extends GuiComponent {
             }
 
             if (alpha > 0) {
-                GL11.glPushMatrix();
-                GL11.glTranslatef(w / 2, screenHeight - 48, 0.0F);
-                GL11.glEnable(3042);
-                GL11.glBlendFunc(770, 771);
+                RenderSystem.pushMatrix();
+                RenderSystem.translate(w / 2, screenHeight - 48, 0.0F);
+                RenderSystem.enableBlend();
+                RenderSystem.blendFunc(770, 771);
                 int col = 16777215;
                 if (this.animateOverlayMessageColor) {
                     col = Color.HSBtoRGB(time / 50.0F, 0.7F, 0.6F) & 16777215;
                 }
 
                 font.draw(this.nowPlayingString, -font.width(this.nowPlayingString) / 2, -4, col + (alpha << 24));
-                GL11.glDisable(3042);
-                GL11.glPopMatrix();
+                RenderSystem.disableBlend();
+                RenderSystem.popMatrix();
             }
         }
 
@@ -223,11 +225,11 @@ public class Gui extends GuiComponent {
             isChatting = true;
         }
 
-        GL11.glEnable(3042);
-        GL11.glBlendFunc(770, 771);
-        GL11.glDisable(3008);
-        GL11.glPushMatrix();
-        GL11.glTranslatef(0.0F, screenHeight - 48, 0.0F);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.disableAlphaTest();
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(0.0F, screenHeight - 48, 0.0F);
 
         for (int i = 0; i < this.guiMessages.size() && i < max; i++) {
             if (this.guiMessages.get(i).ticks < 200 || isChatting) {
@@ -253,24 +255,24 @@ public class Gui extends GuiComponent {
                     int y = -i * 9;
                     String str = this.guiMessages.get(i).string;
                     this.fill(xx, y - 1, xx + 320, y + 8, alpha / 2 << 24);
-                    GL11.glEnable(3042);
+                    RenderSystem.enableBlend();
                     font.drawShadow(str, xx, y, 16777215 + (alpha << 24));
                 }
             }
         }
 
-        GL11.glPopMatrix();
-        GL11.glEnable(3008);
-        GL11.glDisable(3042);
+        RenderSystem.popMatrix();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.disableBlend();
     }
 
     private void renderPumpkin(int w, int h) {
-        GL11.glDisable(2929);
-        GL11.glDepthMask(false);
-        GL11.glBlendFunc(770, 771);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glDisable(3008);
-        GL11.glBindTexture(3553, this.minecraft.textures.loadTexture("%blur%/misc/pumpkinblur.png"));
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.disableAlphaTest();
+        RenderSystem.bindTexture(this.minecraft.textures.loadTexture("%blur%/misc/pumpkinblur.png"));
         Tesselator t = Tesselator.instance;
         t.begin();
         t.vertexUV(0.0, h, -90.0, 0.0, 1.0);
@@ -278,15 +280,15 @@ public class Gui extends GuiComponent {
         t.vertexUV(w, 0.0, -90.0, 1.0, 0.0);
         t.vertexUV(0.0, 0.0, -90.0, 0.0, 0.0);
         t.end();
-        GL11.glDepthMask(true);
-        GL11.glEnable(2929);
-        GL11.glEnable(3008);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     /** Brings the vignette straight to the darkness it eases towards for the light around the player. */
     public void settleVignette() {
-        float br = 1.0F - this.minecraft.player.getBrightness(1.0F);
+        float br = 1.0F - WorldLight.luminance(this.minecraft.player.getLightColor(1.0F));
         this.tbr = br < 0.0F ? 0.0F : br > 1.0F ? 1.0F : br;
     }
 
@@ -301,11 +303,11 @@ public class Gui extends GuiComponent {
         }
 
         this.tbr = (float)(this.tbr + (br - this.tbr) * 0.01);
-        GL11.glDisable(2929);
-        GL11.glDepthMask(false);
-        GL11.glBlendFunc(0, 769);
-        GL11.glColor4f(this.tbr, this.tbr, this.tbr, 1.0F);
-        GL11.glBindTexture(3553, this.minecraft.textures.loadTexture("%blur%/misc/vignette.png"));
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.blendFunc(0, 769);
+        RenderSystem.color(this.tbr, this.tbr, this.tbr, 1.0F);
+        RenderSystem.bindTexture(this.minecraft.textures.loadTexture("%blur%/misc/vignette.png"));
         Tesselator t = Tesselator.instance;
         t.begin();
         t.vertexUV(0.0, h, -90.0, 0.0, 1.0);
@@ -313,10 +315,10 @@ public class Gui extends GuiComponent {
         t.vertexUV(w, 0.0, -90.0, 1.0, 0.0);
         t.vertexUV(0.0, 0.0, -90.0, 0.0, 0.0);
         t.end();
-        GL11.glDepthMask(true);
-        GL11.glEnable(2929);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-        GL11.glBlendFunc(770, 771);
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.blendFunc(770, 771);
     }
 
     private void renderTp(float br, int w, int h) {
@@ -326,11 +328,11 @@ public class Gui extends GuiComponent {
             br = br * 0.8F + 0.2F;
         }
 
-        GL11.glDisable(3008);
-        GL11.glDisable(2929);
-        GL11.glDepthMask(false);
-        GL11.glBlendFunc(770, 771);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, br);
+        RenderSystem.disableAlphaTest();
+        RenderSystem.disableDepthTest();
+        RenderSystem.depthMask(false);
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, br);
         this.minecraft.textures.bindBlockAtlas();
         Icon portal = Tile.portalTile.getTexture(1);
         float u0 = portal.getU0();
@@ -344,10 +346,10 @@ public class Gui extends GuiComponent {
         t.vertexUV(w, 0.0, -90.0, u, v);
         t.vertexUV(0.0, 0.0, -90.0, u0, v);
         t.end();
-        GL11.glDepthMask(true);
-        GL11.glEnable(2929);
-        GL11.glEnable(3008);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.depthMask(true);
+        RenderSystem.enableDepthTest();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
     }
 
     private void renderSlot(int slot, int x, int y, float a) {
@@ -355,16 +357,16 @@ public class Gui extends GuiComponent {
         if (item != null) {
             float time = item.popTime - a;
             if (time > 0.0F) {
-                GL11.glPushMatrix();
+                RenderSystem.pushMatrix();
                 float ss = 1.0F + time / 5.0F;
-                GL11.glTranslatef(x + 8, y + 12, 0.0F);
-                GL11.glScalef(1.0F / ss, (ss + 1.0F) / 2.0F, 1.0F);
-                GL11.glTranslatef(-(x + 8), -(y + 12), 0.0F);
+                RenderSystem.translate(x + 8, y + 12, 0.0F);
+                RenderSystem.scale(1.0F / ss, (ss + 1.0F) / 2.0F, 1.0F);
+                RenderSystem.translate(-(x + 8), -(y + 12), 0.0F);
             }
 
             itemRenderer.renderGuiItem(this.minecraft.font, this.minecraft.textures, item, x, y);
             if (time > 0.0F) {
-                GL11.glPopMatrix();
+                RenderSystem.popMatrix();
             }
 
             itemRenderer.renderGuiItemDecorations(this.minecraft.font, this.minecraft.textures, item, x, y);
@@ -407,7 +409,7 @@ public class Gui extends GuiComponent {
     }
 
     public void setNowPlaying(String string) {
-        this.nowPlayingString = "Now playing: " + string;
+        this.nowPlayingString = I18n.get("record.nowPlaying", string);
         this.nowPlayingTime = 60;
         this.animateOverlayMessageColor = true;
     }

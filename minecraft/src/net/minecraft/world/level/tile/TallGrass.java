@@ -44,10 +44,7 @@ public class TallGrass extends Bush {
         x = (int)(x + (seed >> 14 & 31L));
         y = (int)(y + (seed >> 19 & 31L));
         z = (int)(z + (seed >> 24 & 31L));
-        level.getBiomeSource().getBiomeBlock(x, z, 1, 1);
-        double temperature = level.getBiomeSource().temperatures[0];
-        double downfall = level.getBiomeSource().downfalls[0];
-        return GrassColor.get(temperature, downfall);
+        return level.getGrassColor(x, z);
     }
 
     public int getResource(int data, Random random) {

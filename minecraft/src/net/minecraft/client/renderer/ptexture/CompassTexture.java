@@ -21,6 +21,12 @@ public class CompassTexture extends DynamicTexture {
         return Item.compass.getIcon(0);
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        this.rot = 0.0;
+        this.rota = 0.0;
+    }
+
     public void tick() {
         for (int i = 0; i < 256; i++) {
             int a = this.raw[i] >> 24 & 0xFF;
@@ -49,7 +55,7 @@ public class CompassTexture extends DynamicTexture {
             double za = sharedSpawnPos.z - this.mc.player.z;
             rott = (this.mc.player.yRot - 90.0F) * Math.PI / 180.0 - Math.atan2(za, xa);
             if (this.mc.level.dimension.foggy) {
-                rott = Math.random() * (float) Math.PI * 2.0;
+                rott = this.random.nextDouble() * (float) Math.PI * 2.0;
             }
         }
 

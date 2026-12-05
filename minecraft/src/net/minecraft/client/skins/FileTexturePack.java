@@ -10,7 +10,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 import javax.imageio.ImageIO;
 import net.minecraft.client.Minecraft;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 
 public class FileTexturePack extends TexturePack {
     private ZipFile zf;
@@ -87,7 +87,7 @@ public class FileTexturePack extends TexturePack {
         if (this.icon != null) {
             minecraft.textures.bind(this.texture);
         } else {
-            GL11.glBindTexture(3553, minecraft.textures.loadTexture("/gui/unknown_pack.png"));
+            RenderSystem.bindTexture(minecraft.textures.loadTexture("/gui/unknown_pack.png"));
         }
     }
 
@@ -117,5 +117,13 @@ public class FileTexturePack extends TexturePack {
         }
 
         return TexturePack.class.getResourceAsStream(name);
+    }
+
+    public boolean replaces(String name) {
+        try {
+            return this.zf != null && this.zf.getEntry(name.substring(1)) != null;
+        } catch (Exception e) {
+            return false;
+        }
     }
 }

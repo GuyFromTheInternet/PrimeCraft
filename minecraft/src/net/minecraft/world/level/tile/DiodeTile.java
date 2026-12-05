@@ -67,6 +67,11 @@ public class DiodeTile extends Tile {
         return face != 0 && face != 1;
     }
 
+    /** Only the torches of a powered repeater glow, not its base. */
+    public int getGlow(LevelSource level, int x, int y, int z, int face) {
+        return 0;
+    }
+
     public int getRenderShape() {
         return 15;
     }

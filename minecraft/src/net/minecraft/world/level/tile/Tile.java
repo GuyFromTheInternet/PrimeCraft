@@ -27,7 +27,7 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
-public class Tile {
+public class Tile implements Cloneable {
     public static final Tile.SoundType SOUND_NORMAL = new Tile.SoundType("stone", 1.0F, 1.0F);
     public static final Tile.SoundType SOUND_WOOD = new Tile.SoundType("wood", 1.0F, 1.0F);
     public static final Tile.SoundType SOUND_GRAVEL = new Tile.SoundType("gravel", 1.0F, 1.0F);
@@ -52,6 +52,14 @@ public class Tile {
     public static final int[] lightBlock = new int[256];
     public static final boolean[] transculent = new boolean[256];
     public static final int[] lightEmission = new int[256];
+    /**
+     * Blocks that give off their light only through the faces that glow ({@link #getGlow}): a jack-o'-lantern through
+     * its carved face, a lit furnace through its fire. The light engine starts their light in the place in front of each
+     * glowing face rather than in their own (see LightUpdate), so it reaches round their sides and back only as far as
+     * it spreads from there, none comes out of a covered face, and their other faces are lit only by the light round
+     * them.
+     */
+    public static final boolean[] facedLight = new boolean[256];
     public static final boolean[] sendTileData = new boolean[256];
     public static final Tile rock = new StoneTile(1).setTextureName("stone").setDestroyTime(1.5F).setExplodeable(10.0F).setSoundType(SOUND_STONE).setDescriptionId("stone");
     public static final GrassTile grass = (GrassTile)new GrassTile(2).setTextureName("grass").setDestroyTime(0.6F).setSoundType(SOUND_GRASS).setDescriptionId("grass");
@@ -458,6 +466,20 @@ public class Tile {
     public float friction = 0.6F;
     private String descriptionId;
 
+    /**
+     * A copy of this block for drawing it on another thread: the same in every respect, sharing everything but its
+     * shape. Drawing a block sets its shape (setShape, updateShape), and the game thread, which draws and collides with
+     * the block itself, must not see another thread's shapes, nor that thread its. The copy is not registered anywhere;
+     * only what it is given to draw sees it.
+     */
+    public Tile copyForThread() {
+        try {
+            return (Tile)super.clone();
+        } catch (CloneNotSupportedException e) {
+            throw new AssertionError(e);
+        }
+    }
+
     protected Tile(int id, Material material) {
         if (tiles[id] != null) {
             throw new IllegalArgumentException("Slot " + id + " is already occupied by " + tiles[id] + " when adding " + this);
@@ -572,7 +594,38 @@ public class Tile {
     }
 
     public float getBrightness(LevelSource level, int x, int y, int z) {
-        return level.getBrightness(x, y, z, lightEmission[this.id]);
+        return level.getBrightness(x, y, z, ownEmission(this.id));
+    }
+
+    /**
+     * The light a block gives off from its own place, 0 to 15, as the light engine has it: all of its light, but none for
+     * a block whose light comes out of its glowing faces only ({@link #facedLight}).
+     */
+    public static int ownEmission(int id) {
+        return facedLight[id] ? 0 : lightEmission[id];
+    }
+
+    /**
+     * How strongly a face of this block, at x, y, z, shines by itself, 0 to 15: it is drawn fully lit whatever the light
+     * around it, and blooms. A block that gives off light glows all over, as far as the emission maps of its textures
+     * let it (see TextureAtlas): a torch only in its flame.
+     */
+    public int getGlow(LevelSource level, int x, int y, int z, int face) {
+        return lightEmission[this.id];
+    }
+
+    /** As {@link #getGlow}, for a face of this block drawn as an item of this data: held, dropped or in a minecart. */
+    public int getItemGlow(int face, int data) {
+        return lightEmission[this.id];
+    }
+
+    /**
+     * The light this block is drawn with where it faces the block at x, y, z, as a {@link LightColor}. A block that
+     * gives off light from its own place is lit by at least its own; one whose light comes out of a face only, by the
+     * light round it ({@link #facedLight}).
+     */
+    public int getLightColor(LevelSource level, int x, int y, int z) {
+        return level.getLightColor(x, y, z, ownEmission(this.id));
     }
 
     public boolean shouldRenderFace(LevelSource level, int x, int y, int z, int face) {

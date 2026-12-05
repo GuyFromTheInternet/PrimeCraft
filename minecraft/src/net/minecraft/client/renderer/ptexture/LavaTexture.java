@@ -18,6 +18,11 @@ public class LavaTexture extends DynamicTexture {
         return ((LiquidTile)Tile.lava).getStillIcon();
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        clear(this.current, this.next, this.heat, this.heata);
+    }
+
     public void tick() {
         for (int x = 0; x < 16; x++) {
             for (int y = 0; y < 16; y++) {
@@ -48,7 +53,7 @@ public class LavaTexture extends DynamicTexture {
                 }
 
                 this.heata[x + y * 16] = this.heata[x + y * 16] - 0.06F;
-                if (Math.random() < 0.005) {
+                if (this.random.nextDouble() < 0.005) {
                     this.heata[x + y * 16] = 1.5F;
                 }
             }

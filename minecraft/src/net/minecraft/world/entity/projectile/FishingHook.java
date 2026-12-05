@@ -336,10 +336,6 @@ public class FishingHook extends Entity {
         this.inGround = tag.getByte("inGround") == 1;
     }
 
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
-
     public int retrieve() {
         byte dmg = 0;
         if (this.hookedIn != null) {

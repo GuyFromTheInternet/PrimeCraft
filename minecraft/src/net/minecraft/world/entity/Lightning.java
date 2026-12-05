@@ -38,6 +38,11 @@ public class Lightning extends LevelEntity {
         }
     }
 
+    /** Whether the bolt is striking now; between its flashes it is gone for a moment. */
+    public boolean isFlashing() {
+        return this.life >= 0;
+    }
+
     public void tick() {
         super.tick();
         if (this.life == 2) {

@@ -4,8 +4,8 @@ import net.minecraft.client.model.Model;
 import net.minecraft.world.entity.animal.Wolf;
 
 public class WolfRenderer extends MobRenderer<Wolf> {
-    public WolfRenderer(Model model, float shadow) {
-        super(model, shadow);
+    public WolfRenderer(Model model) {
+        super(model);
     }
 
     public void render(Wolf mob, double x, double y, double z, float rot, float a) {

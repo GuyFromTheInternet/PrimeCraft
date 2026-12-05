@@ -279,6 +279,7 @@ public class LevelChunk {
         }
 
         this.level.updateLight(LightLayer.Block, xOffs, y, zOffs, xOffs, y, zOffs);
+        this.relightFacedLight(old, tile2 & 0xFF, xOffs, y, zOffs);
         this.lightGaps(x, z);
         this.data.set(x, y, z, data);
         if (tile != 0) {
@@ -322,6 +323,7 @@ public class LevelChunk {
 
         this.level.updateLight(LightLayer.Sky, xOffs, y, zOffs, xOffs, y, zOffs);
         this.level.updateLight(LightLayer.Block, xOffs, y, zOffs, xOffs, y, zOffs);
+        this.relightFacedLight(old, tile2 & 0xFF, xOffs, y, zOffs);
         this.lightGaps(x, z);
         if (tile != 0 && !this.level.isOnline) {
             Tile.tiles[tile].onPlace(this.level, xOffs, y, zOffs);
@@ -337,7 +339,46 @@ public class LevelChunk {
 
     public void setData(int x, int y, int z, int val) {
         this.unsaved = true;
+        int old = this.data.get(x, y, z);
         this.data.set(x, y, z, val);
+        int tile = this.blocks[x << 11 | z << 7 | y] & 255;
+        if (old != val && Tile.facedLight[tile]) {
+            // Turned to face another way: its light comes out somewhere else.
+            this.relightFacedLight(tile, tile, this.x * 16 + x, y, this.z * 16 + z);
+        }
+    }
+
+    /**
+     * Lights the places round a block again when a block whose light comes out of a face only (Tile.facedLight) has
+     * come, gone or turned there: its light starts in the place in front of its glowing face, not in its own, so the
+     * block's own place being lit again does not reach it.
+     */
+    private void relightFacedLight(int oldTile, int newTile, int x, int y, int z) {
+        if (Tile.facedLight[oldTile] || Tile.facedLight[newTile]) {
+            this.level.updateLight(LightLayer.Block, x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
+        }
+    }
+
+    /**
+     * Lights the places round each block in this chunk whose light comes out of a face only (Tile.facedLight), as the
+     * chunk is read in: a world saved before such blocks lit only through their glowing faces has them lighting all
+     * round, and this puts that right. Where it is right already, nothing changes.
+     */
+    public void relightFacedLights() {
+        if (this.isEmpty()) {
+            return;
+        }
+
+        for (int i = 0; i < this.blocks.length; i++) {
+            if (Tile.facedLight[this.blocks[i] & 255]) {
+                int x = i >> 11;
+                int z = i >> 7 & 15;
+                int y = i & 127;
+                int wx = this.x * 16 + x;
+                int wz = this.z * 16 + z;
+                this.level.updateLight(LightLayer.Block, wx - 1, y - 1, wz - 1, wx + 1, y + 1, wz + 1);
+            }
+        }
     }
 
     public int getBrightness(LightLayer layer, int x, int y, int z) {
@@ -554,10 +595,10 @@ public class LevelChunk {
         }
 
         if (force) {
-            if (this.lastSaveHadEntities && this.level.getTime() != this.lastSaveTime) {
+            if (this.lastSaveHadEntities && this.level.getTickTime() != this.lastSaveTime) {
                 return true;
             }
-        } else if (this.lastSaveHadEntities && this.level.getTime() >= this.lastSaveTime + 600L) {
+        } else if (this.lastSaveHadEntities && this.level.getTickTime() >= this.lastSaveTime + 600L) {
             return true;
         }
 

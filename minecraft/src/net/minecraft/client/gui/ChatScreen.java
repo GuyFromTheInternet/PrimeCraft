@@ -1,7 +1,8 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.SharedConstants;
-import org.lwjgl.input.Keyboard;
+import net.minecraft.client.platform.Keyboard;
+import org.lwjgl.glfw.GLFW;
 
 public class ChatScreen extends Screen {
     protected String message = "";
@@ -26,9 +27,9 @@ public class ChatScreen extends Screen {
     }
 
     protected void keyPressed(char ch, int eventKey) {
-        if (eventKey == 1) {
+        if (eventKey == GLFW.GLFW_KEY_ESCAPE) {
             this.minecraft.setScreen(null);
-        } else if (eventKey == 28) {
+        } else if (eventKey == GLFW.GLFW_KEY_ENTER || eventKey == GLFW.GLFW_KEY_KP_ENTER) {
             String msg = this.message.trim();
             if (msg.length() > 0) {
                 String message = this.message.trim();
@@ -39,7 +40,7 @@ public class ChatScreen extends Screen {
 
             this.minecraft.setScreen(null);
         } else {
-            if (eventKey == 14 && this.message.length() > 0) {
+            if (eventKey == GLFW.GLFW_KEY_BACKSPACE && this.message.length() > 0) {
                 this.message = this.message.substring(0, this.message.length() - 1);
             }
 

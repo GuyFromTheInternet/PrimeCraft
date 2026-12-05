@@ -22,13 +22,19 @@ public class ClockTexture extends DynamicTexture {
         return Item.clock.getIcon(0);
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        this.rot = 0.0;
+        this.rota = 0.0;
+    }
+
     public void tick() {
         double rott = 0.0;
         if (this.mc.level != null && this.mc.player != null) {
             float time = this.mc.level.getTimeOfDay(1.0F);
             rott = -time * (float) Math.PI * 2.0F;
             if (this.mc.level.dimension.foggy) {
-                rott = Math.random() * (float) Math.PI * 2.0;
+                rott = this.random.nextDouble() * (float) Math.PI * 2.0;
             }
         }
 

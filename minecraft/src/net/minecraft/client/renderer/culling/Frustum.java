@@ -1,16 +1,11 @@
 package net.minecraft.client.renderer.culling;
 
-import java.nio.Buffer;
-import java.nio.FloatBuffer;
-import net.minecraft.client.MemoryTracker;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import util.Mth;
 
+/** The planes of the camera's view, worked out from the current projection and model-view matrices. */
 public class Frustum extends FrustumData {
     private static Frustum frustum = new Frustum();
-    private FloatBuffer _proj = MemoryTracker.createFloatBuffer(16);
-    private FloatBuffer _modl = MemoryTracker.createFloatBuffer(16);
-    private FloatBuffer _clip = MemoryTracker.createFloatBuffer(16);
 
     public static FrustumData getFrustum() {
         frustum.calculateFrustum();
@@ -26,15 +21,8 @@ public class Frustum extends FrustumData {
     }
 
     private void calculateFrustum() {
-        ((Buffer)this._proj).clear();
-        ((Buffer)this._modl).clear();
-        ((Buffer)this._clip).clear();
-        GL11.glGetFloat(2983, this._proj);
-        GL11.glGetFloat(2982, this._modl);
-        ((Buffer)this._proj).flip().limit(16);
-        this._proj.get(this.proj);
-        ((Buffer)this._modl).flip().limit(16);
-        this._modl.get(this.modl);
+        RenderSystem.getProjection().store(this.proj, 0);
+        RenderSystem.getModelView().store(this.modl, 0);
         this.clip[0] = this.modl[0] * this.proj[0] + this.modl[1] * this.proj[4] + this.modl[2] * this.proj[8] + this.modl[3] * this.proj[12];
         this.clip[1] = this.modl[0] * this.proj[1] + this.modl[1] * this.proj[5] + this.modl[2] * this.proj[9] + this.modl[3] * this.proj[13];
         this.clip[2] = this.modl[0] * this.proj[2] + this.modl[1] * this.proj[6] + this.modl[2] * this.proj[10] + this.modl[3] * this.proj[14];

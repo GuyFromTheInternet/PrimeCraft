@@ -1,0 +1,15 @@
+# The rendering benchmark: normal terrain from seed 4242 at the far view distance, the camera above spawn.
+# Run it against two builds and compare the BENCH lines (tools/harness/bench/README.md).
+reset
+world new benchworld 4242 normal
+# A fixed place: the game picks the spawn at random, and the view from it would differ run by run.
+tp 8.5 ground 8.5
+origin here
+# A fixed time of day: the shadow map's work turns on where the sun stands.
+time set 3000
+camera set ~ ~25 ~ 0 15
+bench terrain-still path=still frames=300 warmup=120 settle=6000
+bench terrain-spin path=spin frames=720 warmup=120
+bench terrain-orbit path=orbit radius=40 frames=600 warmup=60
+bench terrain-fly path=fly distance=96 frames=600 warmup=60
+bench-remesh terrain-remesh

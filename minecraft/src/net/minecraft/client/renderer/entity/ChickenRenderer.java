@@ -5,8 +5,8 @@ import net.minecraft.world.entity.animal.Chicken;
 import util.Mth;
 
 public class ChickenRenderer extends MobRenderer<Chicken> {
-    public ChickenRenderer(Model model, float shadow) {
-        super(model, shadow);
+    public ChickenRenderer(Model model) {
+        super(model);
     }
 
     public void render(Chicken mob, double x, double y, double z, float rot, float a) {

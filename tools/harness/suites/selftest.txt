@@ -1,0 +1,30 @@
+# The renderer's own machinery against the plain old way, on worlds that exercise it. Each test fails on the first
+# difference and names the block that differs.
+reset
+# The flat world: grass, dirt and stone.
+selftest biomes radius=4
+selftest mesher radius=3 threads=4 repeat=2
+selftest slices radius=3
+# Every kind of block in every state the game draws the same every time, at random, five times over, with light
+# worked out; built on the game thread, then on six threads at once, three times each, while the game keeps drawing.
+selftest scramble ~-24 ~-4 ~-24 32 seed=1
+selftest scramble ~8 ~-4 ~8 24 seed=2
+selftest scramble ~-40 ~10 ~16 20 seed=3
+selftest scramble ~20 ~20 ~-40 24 seed=4
+selftest scramble ~-8 ~40 ~-8 16 seed=5
+settle 2000
+selftest mesher radius=4 threads=6 repeat=3
+selftest slices radius=4
+# Real terrain: forest, water, sand, a mountain with caves (the benchmark's world, generated if it is not there yet).
+world new benchworld 4242 normal keep
+origin here
+camera set ~ ~25 ~ 0 15
+settle 4000
+selftest biomes radius=10
+selftest mesher radius=8 threads=6 repeat=2
+selftest slices radius=8
+# Fast graphics: leaves are solid cubes then.
+option graphics fast
+settle 4000
+selftest slices radius=6
+option graphics fancy

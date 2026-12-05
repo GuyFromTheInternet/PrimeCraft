@@ -22,6 +22,8 @@ public class FurnaceTile extends EntityTile {
     protected FurnaceTile(int id, boolean lit) {
         super(id, Material.stone);
         this.lit = lit;
+        // A lit furnace's light comes out of the fire in its front only.
+        facedLight[id] = lit;
     }
 
     private Icon iconTop;
@@ -84,6 +86,16 @@ public class FurnaceTile extends EntityTile {
                 return this.iconFront;
             }
         }
+    }
+
+    /** Only the fire in a lit furnace's front glows. */
+    public int getGlow(LevelSource level, int x, int y, int z, int face) {
+        return this.lit && this.getTexture(level, x, y, z, face) == this.iconFront ? lightEmission[this.id] : 0;
+    }
+
+    /** A furnace drawn as an item shows its cold front, so nothing of it glows. */
+    public int getItemGlow(int face, int data) {
+        return 0;
     }
 
     public void animateTick(Level level, int xt, int yt, int zt, Random random) {

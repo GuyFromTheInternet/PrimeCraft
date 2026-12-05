@@ -1,19 +1,18 @@
 package net.minecraft.client.renderer.entity;
 
 import net.minecraft.client.particle.ParticleSprites;
-import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.world.entity.projectile.FishingHook;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class FishingHookRenderer extends EntityRenderer<FishingHook> {
     public void render(FishingHook hook, double x, double y, double z, float rot, float a) {
-        GL11.glPushMatrix();
-        GL11.glTranslatef((float)x, (float)y, (float)z);
-        GL11.glEnable(32826);
-        GL11.glScalef(0.5F, 0.5F, 0.5F);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate((float)x, (float)y, (float)z);
+        RenderSystem.scale(0.5F, 0.5F, 0.5F);
         this.bindParticleAtlas();
         Tesselator t = Tesselator.instance;
         Icon hookSprite = ParticleSprites.fishingHook;
@@ -24,8 +23,8 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook> {
         float r = 1.0F;
         float xo = 0.5F;
         float yo = 0.5F;
-        GL11.glRotatef(180.0F - this.entityRenderDispatcher.playerRotY, 0.0F, 1.0F, 0.0F);
-        GL11.glRotatef(-this.entityRenderDispatcher.playerRotX, 1.0F, 0.0F, 0.0F);
+        RenderSystem.rotate(180.0F - this.entityRenderDispatcher.playerRotY, 0.0F, 1.0F, 0.0F);
+        RenderSystem.rotate(-this.entityRenderDispatcher.playerRotX, 1.0F, 0.0F, 0.0F);
         t.begin();
         t.normal(0.0F, 1.0F, 0.0F);
         t.vertexUV(0.0F - xo, 0.0F - yo, 0.0, u0, v1);
@@ -33,8 +32,7 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook> {
         t.vertexUV(r - xo, 1.0F - yo, 0.0, u1, v0);
         t.vertexUV(0.0F - xo, 1.0F - yo, 0.0, u0, v0);
         t.end();
-        GL11.glDisable(32826);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         if (hook.owner != null) {
             float rr = (hook.owner.yRotO + (hook.owner.yRot - hook.owner.yRotO) * a) * (float) Math.PI / 180.0F;
             double ss = Mth.sin(rr);
@@ -64,8 +62,8 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook> {
             double xa = (float)(xp - xh);
             double ya = (float)(yp - yh);
             double za = (float)(zp - zh);
-            GL11.glDisable(3553);
-            GL11.glDisable(2896);
+            RenderSystem.disableTexture();
+            RenderSystem.disableLighting();
             t.begin(3);
             t.color(0);
             byte steps = 16;
@@ -76,8 +74,8 @@ public class FishingHookRenderer extends EntityRenderer<FishingHook> {
             }
 
             t.end();
-            GL11.glEnable(2896);
-            GL11.glEnable(3553);
+            RenderSystem.enableLighting();
+            RenderSystem.enableTexture();
         }
     }
 }

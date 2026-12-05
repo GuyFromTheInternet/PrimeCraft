@@ -23,6 +23,10 @@ public class WaterDropParticle extends Particle {
         this.setSize(0.01F, 0.01F);
         this.gravity = 0.06F;
         this.lifetime = (int)(8.0 / (Math.random() * 0.8 + 0.2));
+        // The drops a splash throws up, a millimetre and a half across: the air slows them (Particle#drift).
+        this.ballOf(1000.0F, 0.0015F);
+        // Gone into the water or the ground quickly.
+        this.endTicks = 2;
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -34,21 +38,14 @@ public class WaterDropParticle extends Particle {
         this.yo = this.y;
         this.zo = this.z;
         this.yd = this.yd - this.gravity;
-        this.move(this.xd, this.yd, this.zd);
-        this.xd *= 0.98F;
-        this.yd *= 0.98F;
-        this.zd *= 0.98F;
+        // It wets what it lands on, which holds it as it spreads (Particle#moveTouching), and soon soaks it up.
+        this.moveTouching();
         if (this.lifetime-- <= 0) {
             this.remove();
         }
 
-        if (this.onGround) {
-            if (Math.random() < 0.5) {
-                this.remove();
-            }
-
-            this.xd *= 0.7F;
-            this.zd *= 0.7F;
+        if (this.onGround && Math.random() < 0.5) {
+            this.remove();
         }
 
         Material m = this.level.getMaterial(Mth.floor(this.x), Mth.floor(this.y), Mth.floor(this.z));

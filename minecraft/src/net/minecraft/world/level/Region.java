@@ -67,6 +67,48 @@ public class Region implements LevelSource {
         return this.getRawBrightness(x, y, z, true);
     }
 
+    public int getLightColor(int x, int y, int z, int minBlock) {
+        int sky;
+        int block;
+        if (x < -32000000 || z < -32000000 || x >= 32000000 || z > 32000000) {
+            sky = 15;
+            block = 15;
+        } else if (LightColor.takesNeighbourLight(this.getTile(x, y, z))) {
+            sky = Math.max(this.getRenderLight(LightLayer.Sky, x, y + 1, z), this.getRenderLight(LightLayer.Sky, x + 1, y, z));
+            sky = Math.max(sky, Math.max(this.getRenderLight(LightLayer.Sky, x - 1, y, z), this.getRenderLight(LightLayer.Sky, x, y, z + 1)));
+            sky = Math.max(sky, this.getRenderLight(LightLayer.Sky, x, y, z - 1));
+            block = Math.max(this.getRenderLight(LightLayer.Block, x, y + 1, z), this.getRenderLight(LightLayer.Block, x + 1, y, z));
+            block = Math.max(block, Math.max(this.getRenderLight(LightLayer.Block, x - 1, y, z), this.getRenderLight(LightLayer.Block, x, y, z + 1)));
+            block = Math.max(block, this.getRenderLight(LightLayer.Block, x, y, z - 1));
+        } else {
+            sky = this.getRenderLight(LightLayer.Sky, x, y, z);
+            block = this.getRenderLight(LightLayer.Block, x, y, z);
+        }
+
+        return LightColor.pack(sky, Math.max(block, minBlock));
+    }
+
+    /** One layer of light at a block as it is drawn: none below the world, and open sky above it. */
+    private int getRenderLight(LightLayer layer, int x, int y, int z) {
+        if (y < 0) {
+            return 0;
+        }
+
+        if (y >= 128) {
+            return layer == LightLayer.Sky ? 15 : 0;
+        }
+
+        int xc = (x >> 4) - this.xc1;
+        int zc = (z >> 4) - this.zc1;
+        int light = this.chunks[xc][zc].getBrightness(layer, x & 15, y, z & 15);
+        if (layer == LightLayer.Sky && light > 0) {
+            // As getRawBrightness does: a chunk that reads sky light is built again when the sky darkens.
+            LevelChunk.touchedSky = true;
+        }
+
+        return light;
+    }
+
     public int getRawBrightness(int x, int y, int z, boolean propagate) {
         if (x >= -32000000 && z >= -32000000 && x < 32000000 && z <= 32000000) {
             if (propagate) {

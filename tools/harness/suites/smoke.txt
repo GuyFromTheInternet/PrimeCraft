@@ -19,3 +19,25 @@ camera orbit ~0.5 ~1 ~3.5 6 200 25
 screenshot smoke-scene
 screenshot smoke-again
 assert image smoke-again smoke-scene max=0
+
+# However long the world ran before it froze, it looks the same frozen: freezing starts the animated textures over
+# from the same frame and settles the torch flicker at once. Still water, lava, fire and a portal, 40 blocks from the
+# player, where no block sends up particles.
+freeze off
+setblock ~40 ~-1 ~ water raw
+setblock ~40 ~-1 ~2 lava raw
+setblock ~40 ~-1 ~4 hellrock raw
+setblock ~40 ~ ~4 fire raw
+fill ~42 ~-1 ~ ~42 ~3 ~3 obsidian
+fill ~42 ~ ~1 ~42 ~2 ~2 air
+setblock ~42 ~ ~1 fire
+assert block ~42 ~1 ~2 portal
+camera set ~36.5 ~3 ~2 -90 25
+wait 5
+freeze on
+screenshot smoke-animated nohud
+freeze off
+wait 37
+freeze on
+screenshot smoke-animated-again nohud
+assert image smoke-animated-again smoke-animated tolerance=0 max=0 diff=smoke-animated-diff

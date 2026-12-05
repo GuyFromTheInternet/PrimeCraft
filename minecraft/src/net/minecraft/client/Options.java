@@ -6,8 +6,9 @@ import java.io.FileReader;
 import java.io.FileWriter;
 import java.io.PrintWriter;
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.locale.I18n;
-import org.lwjgl.input.Keyboard;
+import org.lwjgl.glfw.GLFW;
 
 public class Options {
     private static final String[] RENDER_DISTANCE_NAMES = new String[]{
@@ -27,23 +28,45 @@ public class Options {
     public int viewDistance = 0;
     public boolean bobView = true;
     public boolean anaglyph3d = false;
-    public boolean advancedOpengl = false;
     public int fpsLimit = 1;
     public boolean fancyGraphics = true;
     public boolean ambientOcclusion = true;
+    /** The Brightness option: 0 is the game's own light, 1 lifts the dark as far as it goes. */
+    public float gamma = 0.0F;
+    /** The Bloom option: whether bright light sources (torches, lava, glowstone, the sun) glow softly into the air. */
+    public boolean bloom = true;
+    /**
+     * The Anisotropic Filtering option: 0 off, the blocks drawn texel for texel as the game always drew them; 1 to 3
+     * for 2x, 4x and 8x, the blocks read smoothly at a distance and along a slant, sharp up close (see Textures).
+     */
+    public int anisotropy = 0;
+    /**
+     * The Light Pollution option: how much the light of towns brightens the night sky, as the Bortle scale has it, from
+     * 1 (the darkest sky there is, every star and the whole Milky Way out) to 9 (the middle of a city). See
+     * LightPollution.
+     */
+    public int lightPollution = 1;
+    /**
+     * The VSync option: each frame waits for the screen's next refresh to be shown, so the picture never tears and no
+     * frame is drawn that the screen cannot show (Window#setVsync). On by default, as in later versions.
+     */
+    public boolean vsync = true;
     public String skin = "Default";
-    public KeyMapping keyUp = new KeyMapping("key.forward", 17);
-    public KeyMapping keyLeft = new KeyMapping("key.left", 30);
-    public KeyMapping keyDown = new KeyMapping("key.back", 31);
-    public KeyMapping keyRight = new KeyMapping("key.right", 32);
-    public KeyMapping keyJump = new KeyMapping("key.jump", 57);
-    public KeyMapping keyInventory = new KeyMapping("key.inventory", 18);
-    public KeyMapping keyDrop = new KeyMapping("key.drop", 16);
-    public KeyMapping keyChat = new KeyMapping("key.chat", 20);
-    public KeyMapping keyFog = new KeyMapping("key.fog", 33);
-    public KeyMapping keySneak = new KeyMapping("key.sneak", 42);
+    public KeyMapping keyUp = new KeyMapping("key.forward", GLFW.GLFW_KEY_W);
+    public KeyMapping keyLeft = new KeyMapping("key.left", GLFW.GLFW_KEY_A);
+    public KeyMapping keyDown = new KeyMapping("key.back", GLFW.GLFW_KEY_S);
+    public KeyMapping keyRight = new KeyMapping("key.right", GLFW.GLFW_KEY_D);
+    public KeyMapping keyJump = new KeyMapping("key.jump", GLFW.GLFW_KEY_SPACE);
+    public KeyMapping keyInventory = new KeyMapping("key.inventory", GLFW.GLFW_KEY_E);
+    public KeyMapping keyDrop = new KeyMapping("key.drop", GLFW.GLFW_KEY_Q);
+    public KeyMapping keyChat = new KeyMapping("key.chat", GLFW.GLFW_KEY_T);
+    public KeyMapping keyFog = new KeyMapping("key.fog", GLFW.GLFW_KEY_F);
+    public KeyMapping keySneak = new KeyMapping("key.sneak", GLFW.GLFW_KEY_LEFT_SHIFT);
+    /** Opens the effects screen, for trying out the weather and the light and taking any item (EffectsScreen). */
+    public KeyMapping keyEffects = new KeyMapping("key.effects", GLFW.GLFW_KEY_P);
     public KeyMapping[] keyMappings = new KeyMapping[]{
-        this.keyUp, this.keyLeft, this.keyDown, this.keyRight, this.keyJump, this.keySneak, this.keyDrop, this.keyInventory, this.keyChat, this.keyFog
+        this.keyUp, this.keyLeft, this.keyDown, this.keyRight, this.keyJump, this.keySneak, this.keyDrop, this.keyInventory, this.keyChat, this.keyFog,
+        this.keyEffects
     };
     protected Minecraft minecraft;
     private File optionsFile;
@@ -52,6 +75,8 @@ public class Options {
     public boolean thirdPersonView = false;
     public boolean renderDebug = false;
     public String lastMpIp = "";
+    /** The language code, one of {@link Language#getLanguages()}. */
+    public String language = Language.DEFAULT;
     public boolean isFlying = false;
     public boolean smoothCamera = false;
     public boolean fixedCamera = false;
@@ -74,7 +99,10 @@ public class Options {
     }
 
     public String getKeyMessage(int i) {
-        return Keyboard.getKeyName(this.keyMappings[i].key);
+        // LWJGL names keys in English capitals; a language may give a key its own name as key.lwjgl.<NAME>.
+        String name = Keyboard.getKeyName(this.keyMappings[i].key);
+        Language language = Language.getInstance();
+        return name != null && language.has("key.lwjgl." + name) ? language.getElement("key.lwjgl." + name) : name;
     }
 
     public void setKey(int i, int key) {
@@ -96,6 +124,14 @@ public class Options {
         if (item == Options.Option.SENSITIVITY) {
             this.sensitivity = value;
         }
+
+        if (item == Options.Option.GAMMA) {
+            this.gamma = value;
+        }
+
+        if (item == Options.Option.LIGHT_POLLUTION) {
+            this.lightPollution = 1 + Math.round(Math.max(0.0F, Math.min(value, 1.0F)) * 8.0F);
+        }
     }
 
     public void toggle(Options.Option option, int dir) {
@@ -113,11 +149,6 @@ public class Options {
 
         if (option == Options.Option.VIEW_BOBBING) {
             this.bobView = !this.bobView;
-        }
-
-        if (option == Options.Option.ADVANCED_OPENGL) {
-            this.advancedOpengl = !this.advancedOpengl;
-            this.minecraft.levelRenderer.allChanged();
         }
 
         if (option == Options.Option.ANAGLYPH) {
@@ -143,6 +174,19 @@ public class Options {
             this.minecraft.levelRenderer.allChanged();
         }
 
+        if (option == Options.Option.BLOOM) {
+            this.bloom = !this.bloom;
+        }
+
+        if (option == Options.Option.ANISOTROPY) {
+            this.anisotropy = (this.anisotropy + dir + 4) % 4;
+            this.minecraft.textures.reloadBlockAtlas();
+        }
+
+        if (option == Options.Option.VSYNC) {
+            this.vsync = !this.vsync;
+        }
+
         this.save();
     }
 
@@ -152,7 +196,13 @@ public class Options {
         } else if (item == Options.Option.SOUND) {
             return this.sound;
         } else {
-            return item == Options.Option.SENSITIVITY ? this.sensitivity : 0.0F;
+            if (item == Options.Option.SENSITIVITY) {
+                return this.sensitivity;
+            } else if (item == Options.Option.LIGHT_POLLUTION) {
+                return (this.lightPollution - 1) / 8.0F;
+            } else {
+                return item == Options.Option.GAMMA ? this.gamma : 0.0F;
+            }
         }
     }
 
@@ -164,10 +214,12 @@ public class Options {
                 return this.bobView;
             case ANAGLYPH:
                 return this.anaglyph3d;
-            case ADVANCED_OPENGL:
-                return this.advancedOpengl;
+            case BLOOM:
+                return this.bloom;
             case AMBIENT_OCCLUSION:
                 return this.ambientOcclusion;
+            case VSYNC:
+                return this.vsync;
             default:
                 return false;
         }
@@ -183,6 +235,14 @@ public class Options {
                     return caption + language.getElement("options.sensitivity.min");
                 } else {
                     return value == 1.0F ? caption + language.getElement("options.sensitivity.max") : caption + (int)(value * 200.0F) + "%";
+                }
+            } else if (item == Options.Option.LIGHT_POLLUTION) {
+                return caption + language.getElement("options.lightPollution." + this.lightPollution);
+            } else if (item == Options.Option.GAMMA) {
+                if (value == 0.0F) {
+                    return caption + language.getElement("options.gamma.min");
+                } else {
+                    return value == 1.0F ? caption + language.getElement("options.gamma.max") : caption + "+" + (int)(value * 100.0F) + "%";
                 }
             } else {
                 return value == 0.0F ? caption + language.getElement("options.off") : caption + (int)(value * 100.0F) + "%";
@@ -200,6 +260,10 @@ public class Options {
             return caption + I18n.get(FRAMERATE_LIMIT_NAMES[this.fpsLimit]);
         } else if (item == Options.Option.GRAPHICS) {
             return this.fancyGraphics ? caption + language.getElement("options.graphics.fancy") : caption + language.getElement("options.graphics.fast");
+        } else if (item == Options.Option.ANISOTROPY) {
+            return this.anisotropy == 0
+                ? caption + language.getElement("options.off")
+                : caption + String.format(language.getElement("options.multiplier"), Integer.toString(1 << this.anisotropy));
         } else {
             return caption;
         }
@@ -213,6 +277,8 @@ public class Options {
 
             BufferedReader br = new BufferedReader(new FileReader(this.optionsFile));
             String s = "";
+            // Files from before LWJGL 3 hold LWJGL 2 key codes; "keyCodes:glfw" comes before the keys in newer ones.
+            boolean glfwKeyCodes = false;
 
             while ((s = br.readLine()) != null) {
                 try {
@@ -249,10 +315,6 @@ public class Options {
                         this.anaglyph3d = parts[1].equals("true");
                     }
 
-                    if (parts[0].equals("advancedOpengl")) {
-                        this.advancedOpengl = parts[1].equals("true");
-                    }
-
                     if (parts[0].equals("fpsLimit")) {
                         this.fpsLimit = Integer.parseInt(parts[1]);
                     }
@@ -269,6 +331,26 @@ public class Options {
                         this.ambientOcclusion = parts[1].equals("true");
                     }
 
+                    if (parts[0].equals("gamma")) {
+                        this.gamma = Math.max(0.0F, Math.min(this.readFloat(parts[1]), 1.0F));
+                    }
+
+                    if (parts[0].equals("bloom")) {
+                        this.bloom = parts[1].equals("true");
+                    }
+
+                    if (parts[0].equals("anisotropy")) {
+                        this.anisotropy = Math.max(0, Math.min(Integer.parseInt(parts[1]), 3));
+                    }
+
+                    if (parts[0].equals("lightPollution")) {
+                        this.lightPollution = Math.max(1, Math.min(Integer.parseInt(parts[1]), 9));
+                    }
+
+                    if (parts[0].equals("enableVsync")) {
+                        this.vsync = parts[1].equals("true");
+                    }
+
                     if (parts[0].equals("skin")) {
                         this.skin = parts[1];
                     }
@@ -277,9 +359,24 @@ public class Options {
                         this.lastMpIp = parts[1];
                     }
 
+                    if (parts[0].equals("lang")) {
+                        this.language = parts[1];
+                    }
+
+                    if (parts[0].equals("keyCodes")) {
+                        glfwKeyCodes = parts[1].equals("glfw");
+                    }
+
                     for (int i = 0; i < this.keyMappings.length; i++) {
                         if (parts[0].equals("key_" + this.keyMappings[i].name)) {
-                            this.keyMappings[i].key = Integer.parseInt(parts[1]);
+                            int key = Integer.parseInt(parts[1]);
+                            if (!glfwKeyCodes) {
+                                key = Keyboard.fromLwjgl2(key);
+                            }
+
+                            if (key != Keyboard.KEY_NONE) {
+                                this.keyMappings[i].key = key;
+                            }
                         }
                     }
                 } catch (Exception e) {
@@ -292,6 +389,9 @@ public class Options {
             System.out.println("Failed to load options");
             e.printStackTrace();
         }
+
+        Language.getInstance().setLanguage(this.language);
+        this.language = Language.getInstance().getLanguage();
     }
 
     private float readFloat(String value) {
@@ -313,13 +413,19 @@ public class Options {
             printWriter.println("guiScale:" + this.guiScale);
             printWriter.println("bobView:" + this.bobView);
             printWriter.println("anaglyph3d:" + this.anaglyph3d);
-            printWriter.println("advancedOpengl:" + this.advancedOpengl);
             printWriter.println("fpsLimit:" + this.fpsLimit);
             printWriter.println("difficulty:" + this.difficulty);
             printWriter.println("fancyGraphics:" + this.fancyGraphics);
             printWriter.println("ao:" + this.ambientOcclusion);
+            printWriter.println("gamma:" + this.gamma);
+            printWriter.println("bloom:" + this.bloom);
+            printWriter.println("anisotropy:" + this.anisotropy);
+            printWriter.println("lightPollution:" + this.lightPollution);
+            printWriter.println("enableVsync:" + this.vsync);
             printWriter.println("skin:" + this.skin);
             printWriter.println("lastServer:" + this.lastMpIp);
+            printWriter.println("lang:" + this.language);
+            printWriter.println("keyCodes:glfw");
 
             for (int i = 0; i < this.keyMappings.length; i++) {
                 printWriter.println("key_" + this.keyMappings[i].name + ":" + this.keyMappings[i].key);
@@ -340,12 +446,16 @@ public class Options {
         RENDER_DISTANCE("options.renderDistance", false, false),
         VIEW_BOBBING("options.viewBobbing", false, true),
         ANAGLYPH("options.anaglyph", false, true),
-        ADVANCED_OPENGL("options.advancedOpengl", false, true),
         FRAMERATE_LIMIT("options.framerateLimit", false, false),
         DIFFICULTY("options.difficulty", false, false),
         GRAPHICS("options.graphics", false, false),
         AMBIENT_OCCLUSION("options.ao", false, true),
-        GUI_SCALE("options.guiScale", false, false);
+        GUI_SCALE("options.guiScale", false, false),
+        GAMMA("options.gamma", true, false),
+        BLOOM("options.bloom", false, true),
+        ANISOTROPY("options.maxAnisotropy", false, false),
+        LIGHT_POLLUTION("options.lightPollution", true, false),
+        VSYNC("options.vsync", false, true);
 
         private final boolean isProgress;
         private final boolean isBoolean;

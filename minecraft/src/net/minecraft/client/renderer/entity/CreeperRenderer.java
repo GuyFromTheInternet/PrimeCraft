@@ -2,15 +2,15 @@ package net.minecraft.client.renderer.entity;
 
 import net.minecraft.client.model.CreeperModel;
 import net.minecraft.client.model.Model;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.monster.Creeper;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class CreeperRenderer extends MobRenderer<Creeper> {
     private Model armorModel = new CreeperModel(2.0F);
 
     public CreeperRenderer() {
-        super(new CreeperModel(), 0.5F);
+        super(new CreeperModel());
     }
 
     protected void scale(Creeper mob, float a) {
@@ -29,17 +29,14 @@ public class CreeperRenderer extends MobRenderer<Creeper> {
         g *= g;
         float s = (1.0F + g * 0.4F) * wobble;
         float hs = (1.0F + g * 0.1F) / wobble;
-        GL11.glScalef(s, hs, s);
+        RenderSystem.scale(s, hs, s);
     }
 
-    protected int getOverlayColor(Creeper mob, float br, float a) {
+    protected int getOverlayColor(Creeper mob, float a) {
         Creeper creeper = mob;
         float step = creeper.getSwelling(a);
-        if ((int)(step * 10.0F) % 2 == 0) {
-            return 0;
-        }
-
-        int _a = (int)(step * 0.2F * 255.0F);
+        // White every other moment as it swells, coming on and going off quickly (Creeper.getFlash).
+        int _a = (int)(step * 0.2F * creeper.getFlash(a) * 255.0F);
         if (_a < 0) {
             _a = 0;
         }
@@ -59,27 +56,27 @@ public class CreeperRenderer extends MobRenderer<Creeper> {
             if (layer == 1) {
                 float time = mob.tickCount + a;
                 this.bindTexture("/armor/power.png");
-                GL11.glMatrixMode(5890);
-                GL11.glLoadIdentity();
+                RenderSystem.matrixMode(RenderSystem.TEXTURE);
+                RenderSystem.loadIdentity();
                 float uo = time * 0.01F;
                 float vo = time * 0.01F;
-                GL11.glTranslatef(uo, vo, 0.0F);
+                RenderSystem.translate(uo, vo, 0.0F);
                 this.setArmor(this.armorModel);
-                GL11.glMatrixMode(5888);
-                GL11.glEnable(3042);
+                RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+                RenderSystem.enableBlend();
                 float br = 0.5F;
-                GL11.glColor4f(br, br, br, 1.0F);
-                GL11.glDisable(2896);
-                GL11.glBlendFunc(1, 1);
+                RenderSystem.color(br, br, br, 1.0F);
+                RenderSystem.disableLighting();
+                RenderSystem.blendFunc(1, 1);
                 return true;
             }
 
             if (layer == 2) {
-                GL11.glMatrixMode(5890);
-                GL11.glLoadIdentity();
-                GL11.glMatrixMode(5888);
-                GL11.glEnable(2896);
-                GL11.glDisable(3042);
+                RenderSystem.matrixMode(RenderSystem.TEXTURE);
+                RenderSystem.loadIdentity();
+                RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+                RenderSystem.enableLighting();
+                RenderSystem.disableBlend();
             }
         }
 

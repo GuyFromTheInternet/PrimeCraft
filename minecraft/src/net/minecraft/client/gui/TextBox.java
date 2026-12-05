@@ -1,6 +1,7 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.SharedConstants;
+import org.lwjgl.glfw.GLFW;
 
 public class TextBox extends GuiComponent {
     private final Font font;
@@ -59,7 +60,7 @@ public class TextBox extends GuiComponent {
                 }
             }
 
-            if (eventKey == 14 && this.text.length() > 0) {
+            if (eventKey == GLFW.GLFW_KEY_BACKSPACE && this.text.length() > 0) {
                 this.text = this.text.substring(0, this.text.length() - 1);
             }
 

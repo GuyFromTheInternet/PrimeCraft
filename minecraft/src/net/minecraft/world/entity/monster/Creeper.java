@@ -5,6 +5,7 @@ import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Lightning;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
+import util.Mth;
 
 public class Creeper extends Monster {
     int swell;
@@ -125,6 +126,26 @@ public class Creeper extends Monster {
 
     public float getSwelling(float a) {
         return (this.oldSwell + (this.swell - this.oldSwell) * a) / 28.0F;
+    }
+
+    /**
+     * How white it flashes as it swells, 0 to 1: on for every other tenth of the swelling as in b1.7.3, but coming on and
+     * going off in a moment (about a tick up and a tick down) rather than at once.
+     */
+    public float getFlash(float a) {
+        float step = this.getSwelling(a) * 10.0F;
+        // Within each two tenths of the swelling, the flash is on in the second.
+        float within = step - 2.0F * Mth.floor(step / 2.0F);
+        if (within < 0.5F) {
+            within += 2.0F;
+        }
+
+        return smooth(0.85F, 1.15F, within) * (1.0F - smooth(1.8F, 2.2F, within));
+    }
+
+    private static float smooth(float from, float to, float x) {
+        float t = Math.max(0.0F, Math.min(1.0F, (x - from) / (to - from)));
+        return t * t * (3.0F - 2.0F * t);
     }
 
     protected int getDeathLoot() {

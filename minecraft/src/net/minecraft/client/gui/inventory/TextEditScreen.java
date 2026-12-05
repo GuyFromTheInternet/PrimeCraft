@@ -3,15 +3,17 @@ package net.minecraft.client.gui.inventory;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.Button;
 import net.minecraft.client.gui.Screen;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.client.renderer.tileentity.TileEntityRenderDispatcher;
+import net.minecraft.locale.I18n;
 import net.minecraft.network.packet.SignUpdatePacket;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.glfw.GLFW;
 
 public class TextEditScreen extends Screen {
-    protected String title = "Edit sign message:";
+    protected String title = I18n.get("sign.edit");
     private SignTileEntity sign;
     private int frame;
     private int line = 0;
@@ -24,7 +26,7 @@ public class TextEditScreen extends Screen {
     public void init() {
         this.buttons.clear();
         Keyboard.enableRepeatEvents(true);
-        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 120, "Done"));
+        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 120, I18n.get("gui.done")));
     }
 
     public void removed() {
@@ -48,15 +50,15 @@ public class TextEditScreen extends Screen {
     }
 
     protected void keyPressed(char ch, int eventKey) {
-        if (eventKey == 200) {
+        if (eventKey == GLFW.GLFW_KEY_UP) {
             this.line = this.line - 1 & 3;
         }
 
-        if (eventKey == 208 || eventKey == 28) {
+        if (eventKey == GLFW.GLFW_KEY_DOWN || eventKey == GLFW.GLFW_KEY_ENTER || eventKey == GLFW.GLFW_KEY_KP_ENTER) {
             this.line = this.line + 1 & 3;
         }
 
-        if (eventKey == 14 && this.sign.messages[this.line].length() > 0) {
+        if (eventKey == GLFW.GLFW_KEY_BACKSPACE && this.sign.messages[this.line].length() > 0) {
             this.sign.messages[this.line] = this.sign.messages[this.line].substring(0, this.sign.messages[this.line].length() - 1);
         }
 
@@ -68,16 +70,16 @@ public class TextEditScreen extends Screen {
     public void render(int xm, int ym, float a) {
         this.renderBackground();
         this.drawCenteredString(this.font, this.title, this.width / 2, 40, 16777215);
-        GL11.glPushMatrix();
-        GL11.glTranslatef(this.width / 2, 0.0F, 50.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(this.width / 2, 0.0F, 50.0F);
         float ss = 93.75F;
-        GL11.glScalef(-ss, -ss, -ss);
-        GL11.glRotatef(180.0F, 0.0F, 1.0F, 0.0F);
+        RenderSystem.scale(-ss, -ss, -ss);
+        RenderSystem.rotate(180.0F, 0.0F, 1.0F, 0.0F);
         Tile tile = this.sign.getTile();
         if (tile == Tile.sign) {
             float rot = this.sign.getData() * 360 / 16.0F;
-            GL11.glRotatef(rot, 0.0F, 1.0F, 0.0F);
-            GL11.glTranslatef(0.0F, -1.0625F, 0.0F);
+            RenderSystem.rotate(rot, 0.0F, 1.0F, 0.0F);
+            RenderSystem.translate(0.0F, -1.0625F, 0.0F);
         } else {
             int face = this.sign.getData();
             float rot = 0.0F;
@@ -93,8 +95,8 @@ public class TextEditScreen extends Screen {
                 rot = -90.0F;
             }
 
-            GL11.glRotatef(rot, 0.0F, 1.0F, 0.0F);
-            GL11.glTranslatef(0.0F, -1.0625F, 0.0F);
+            RenderSystem.rotate(rot, 0.0F, 1.0F, 0.0F);
+            RenderSystem.translate(0.0F, -1.0625F, 0.0F);
         }
 
         if (this.frame / 6 % 2 == 0) {
@@ -103,7 +105,7 @@ public class TextEditScreen extends Screen {
 
         TileEntityRenderDispatcher.instance.render(this.sign, -0.5, -0.75, -0.5, 0.0F);
         this.sign.selectedLine = -1;
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         super.render(xm, ym, a);
     }
 }

@@ -8,8 +8,9 @@ import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import javax.imageio.ImageIO;
+import net.minecraft.locale.I18n;
 import org.lwjgl.BufferUtils;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL11C;
 
 public class Screenshot {
     private static DateFormat df = new SimpleDateFormat("yyyy-MM-dd_HH.mm.ss");
@@ -30,10 +31,10 @@ public class Screenshot {
                 pixelBuffer = new int[width * height];
             }
 
-            GL11.glPixelStorei(3333, 1);
-            GL11.glPixelStorei(3317, 1);
+            GL11C.glPixelStorei(3333, 1);
+            GL11C.glPixelStorei(3317, 1);
             ((Buffer)pixels).clear();
-            GL11.glReadPixels(0, 0, width, height, 6407, 5121, pixels);
+            GL11C.glReadPixels(0, 0, width, height, 6407, 5121, pixels);
             ((Buffer)pixels).clear();
             String picName = "" + df.format(new Date());
             int count = 1;
@@ -59,10 +60,10 @@ public class Screenshot {
             BufferedImage image = new BufferedImage(width, height, 1);
             image.setRGB(0, 0, width, height, pixelBuffer, 0, width);
             ImageIO.write(image, "png", file);
-            return "Saved screenshot as " + file.getName();
+            return I18n.get("screenshot.success", file.getName());
         } catch (Exception e) {
             e.printStackTrace();
-            return "Failed to save: " + e;
+            return I18n.get("screenshot.failure", e);
         }
     }
 }

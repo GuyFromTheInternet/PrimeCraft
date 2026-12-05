@@ -17,6 +17,11 @@ public class FireTexture extends DynamicTexture {
         return Tile.fire.getLayerIcon(this.layer);
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        clear(this.current, this.next);
+    }
+
     public void tick() {
         for (int x = 0; x < 16; x++) {
             for (int y = 0; y < 20; y++) {
@@ -37,7 +42,7 @@ public class FireTexture extends DynamicTexture {
 
                 this.next[x + y * 16] = pow / (count * 1.06F);
                 if (y >= 19) {
-                    this.next[x + y * 16] = (float)(Math.random() * Math.random() * Math.random() * 4.0 + Math.random() * 0.1F + 0.2F);
+                    this.next[x + y * 16] = (float)(this.random.nextDouble() * this.random.nextDouble() * this.random.nextDouble() * 4.0 + this.random.nextDouble() * 0.1F + 0.2F);
                 }
             }
         }

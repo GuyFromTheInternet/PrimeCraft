@@ -22,6 +22,7 @@ public class HeartParticle extends Particle {
         this.lifetime = 16;
         this.noPhysics = false;
         this.sprite = ParticleSprites.heart;
+        // A sign drawn over the mob, not a thing in the air: the wind leaves it be (see Particle#drift).
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {

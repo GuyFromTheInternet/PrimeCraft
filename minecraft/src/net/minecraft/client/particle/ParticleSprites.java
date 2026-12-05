@@ -21,6 +21,8 @@ public final class ParticleSprites {
     public static Icon note;
     public static Icon heart;
     public static Icon fishingHook;
+    /** Falling leaves (FallingLeafParticle), grey to be tinted as the leaves are: two broad ones, a round one, a sprig of needles. */
+    public static final Icon[] LEAF = new Icon[4];
 
     private ParticleSprites() {
     }
@@ -49,5 +51,8 @@ public final class ParticleSprites {
         note = register.registerIcon("note");
         heart = register.registerIcon("heart");
         fishingHook = register.registerIcon("fishing_hook");
+        for (int i = 0; i < LEAF.length; i++) {
+            LEAF[i] = register.registerIcon("leaf_" + i);
+        }
     }
 }

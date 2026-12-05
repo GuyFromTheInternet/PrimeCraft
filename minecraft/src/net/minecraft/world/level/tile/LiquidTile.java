@@ -6,9 +6,11 @@ import java.util.Random;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
+import net.minecraft.world.level.LightColor;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
+import util.Mth;
 
 public abstract class LiquidTile extends Tile {
     protected LiquidTile(int id, Material material) {
@@ -123,7 +125,21 @@ public abstract class LiquidTile extends Tile {
     }
 
     private Vec3 getFlow(LevelSource level, int x, int y, int z) {
-        Vec3 flow = Vec3.newTemp(0.0, 0.0, 0.0);
+        double[] flow = new double[3];
+        this.flow(level, x, y, z, flow);
+        return Vec3.newTemp(flow[0], flow[1], flow[2]);
+    }
+
+    /**
+     * The way the liquid at x, y, z flows, a unit vector (or none) into out: the pull of the levels of the liquid round
+     * it, and down where it falls. Worked out in plain numbers rather than the shared pool of temporary vectors, which
+     * only the game thread may use, so that chunks can be built on other threads; the arithmetic is the vectors' own,
+     * step for step, so the answer is the same to the last bit.
+     */
+    private void flow(LevelSource level, int x, int y, int z, double[] out) {
+        double fx = 0.0;
+        double fy = 0.0;
+        double fz = 0.0;
         int mid = this.getRenderedDepth(level, x, y, z);
 
         for (int d = 0; d < 4; d++) {
@@ -152,12 +168,16 @@ public abstract class LiquidTile extends Tile {
                     t = this.getRenderedDepth(level, xt, yt - 1, zt);
                     if (t >= 0) {
                         int dir = t - (mid - 8);
-                        flow = flow.add((xt - x) * dir, (yt - y) * dir, (zt - z) * dir);
+                        fx += (xt - x) * dir;
+                        fy += (yt - y) * dir;
+                        fz += (zt - z) * dir;
                     }
                 }
             } else if (t >= 0) {
                 int dir = t - mid;
-                flow = flow.add((xt - x) * dir, (yt - y) * dir, (zt - z) * dir);
+                fx += (xt - x) * dir;
+                fy += (yt - y) * dir;
+                fz += (zt - z) * dir;
             }
         }
 
@@ -196,11 +216,34 @@ public abstract class LiquidTile extends Tile {
             }
 
             if (ok) {
-                flow = flow.normalize().add(0.0, -6.0, 0.0);
+                // As Vec3.normalize().add(0, -6, 0): a float length, and no length below 1.0E-4.
+                double dist = Mth.sqrt(fx * fx + fy * fy + fz * fz);
+                if (dist < 1.0E-4) {
+                    fx = 0.0;
+                    fy = 0.0;
+                    fz = 0.0;
+                } else {
+                    fx /= dist;
+                    fy /= dist;
+                    fz /= dist;
+                }
+
+                fx += 0.0;
+                fy += -6.0;
+                fz += 0.0;
             }
         }
 
-        return flow.normalize();
+        double dist = Mth.sqrt(fx * fx + fy * fy + fz * fz);
+        if (dist < 1.0E-4) {
+            out[0] = 0.0;
+            out[1] = 0.0;
+            out[2] = 0.0;
+        } else {
+            out[0] = fx / dist;
+            out[1] = fy / dist;
+            out[2] = fz / dist;
+        }
     }
 
     public void handleEntityInside(Level level, int x, int y, int z, Entity e, Vec3 current) {
@@ -222,6 +265,10 @@ public abstract class LiquidTile extends Tile {
         float a = level.getBrightness(x, y, z);
         float b = level.getBrightness(x, y + 1, z);
         return a > b ? a : b;
+    }
+
+    public int getLightColor(LevelSource level, int x, int y, int z) {
+        return LightColor.max(level.getLightColor(x, y, z, 0), level.getLightColor(x, y + 1, z, 0));
     }
 
     public void tick(Level level, int x, int y, int z, Random random) {
@@ -251,17 +298,23 @@ public abstract class LiquidTile extends Tile {
         }
     }
 
+    /**
+     * The angle the liquid's surface texture flows at x, y, z, or -1000 where it lies still. Safe on any thread: it reads
+     * only what it is given (see {@link #flow}).
+     */
     public static double getSlopeAngle(LevelSource level, int x, int y, int z, Material m) {
-        Vec3 flow = null;
+        LiquidTile liquid = null;
         if (m == Material.water) {
-            flow = ((LiquidTile)Tile.water).getFlow(level, x, y, z);
+            liquid = (LiquidTile)Tile.water;
         }
 
         if (m == Material.lava) {
-            flow = ((LiquidTile)Tile.lava).getFlow(level, x, y, z);
+            liquid = (LiquidTile)Tile.lava;
         }
 
-        return flow.x == 0.0 && flow.z == 0.0 ? -1000.0 : Math.atan2(flow.z, flow.x) - (Math.PI / 2);
+        double[] flow = new double[3];
+        liquid.flow(level, x, y, z, flow);
+        return flow[0] == 0.0 && flow[2] == 0.0 ? -1000.0 : Math.atan2(flow[2], flow[0]) - (Math.PI / 2);
     }
 
     public void onPlace(Level level, int x, int y, int z) {

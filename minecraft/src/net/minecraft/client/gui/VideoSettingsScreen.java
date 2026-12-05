@@ -11,11 +11,15 @@ public class VideoSettingsScreen extends Screen {
         Options.Option.GRAPHICS,
         Options.Option.RENDER_DISTANCE,
         Options.Option.AMBIENT_OCCLUSION,
+        Options.Option.GAMMA,
+        Options.Option.BLOOM,
         Options.Option.FRAMERATE_LIMIT,
         Options.Option.ANAGLYPH,
         Options.Option.VIEW_BOBBING,
         Options.Option.GUI_SCALE,
-        Options.Option.ADVANCED_OPENGL
+        Options.Option.ANISOTROPY,
+        Options.Option.LIGHT_POLLUTION,
+        Options.Option.VSYNC
     };
 
     public VideoSettingsScreen(Screen lastScreen, Options options) {

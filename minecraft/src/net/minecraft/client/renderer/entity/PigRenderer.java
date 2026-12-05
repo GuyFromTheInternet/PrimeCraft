@@ -4,8 +4,8 @@ import net.minecraft.client.model.Model;
 import net.minecraft.world.entity.animal.Pig;
 
 public class PigRenderer extends MobRenderer<Pig> {
-    public PigRenderer(Model model, Model armor, float shadow) {
-        super(model, shadow);
+    public PigRenderer(Model model, Model armor) {
+        super(model);
         this.setArmor(armor);
     }
 

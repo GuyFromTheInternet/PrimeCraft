@@ -1,46 +1,26 @@
 package net.minecraft.client;
 
-import java.awt.Component;
-import java.nio.Buffer;
-import java.nio.IntBuffer;
-import org.lwjgl.LWJGLException;
-import org.lwjgl.input.Cursor;
-import org.lwjgl.input.Mouse;
+import net.minecraft.client.platform.Mouse;
 
+/** Steers the camera with the mouse: holds the cursor while playing and reads how far it moved each frame. */
 public class MouseHandler {
-    private Component parent;
-    private Cursor invisibleCursor;
-    public int xd;
-    public int yd;
-    private int toSkip = 10;
-
-    public MouseHandler(Component parent) {
-        this.parent = parent;
-        IntBuffer delays = MemoryTracker.createIntBuffer(1);
-        delays.put(0);
-        ((Buffer)delays).flip();
-        IntBuffer images = MemoryTracker.createIntBuffer(1024);
-
-        try {
-            this.invisibleCursor = new Cursor(32, 32, 16, 16, 1, images, delays);
-        } catch (LWJGLException e) {
-            e.printStackTrace();
-        }
-    }
+    /** Movement since the last poll in pixels, positive to the right. */
+    public float xd;
+    /** Movement since the last poll in pixels, positive upwards. */
+    public float yd;
 
     public void grab() {
         Mouse.setGrabbed(true);
-        this.xd = 0;
-        this.yd = 0;
+        this.xd = 0.0F;
+        this.yd = 0.0F;
     }
 
     public void release() {
-        Mouse.setCursorPosition(this.parent.getWidth() / 2, this.parent.getHeight() / 2);
         Mouse.setGrabbed(false);
     }
 
     public void poll() {
         this.xd = Mouse.getDX();
-        this.yd = Mouse.getDY();
+        this.yd = -Mouse.getDY();
     }
 }

@@ -1,8 +1,9 @@
 package net.minecraft.client.model;
 
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.animal.Wolf;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class WolfModel extends Model {
@@ -120,8 +121,9 @@ public class WolfModel extends Model {
         this.body.zRot = wolf.getShakeAngle(a, -0.16F);
         this.tail.zRot = wolf.getShakeAngle(a, -0.2F);
         if (wolf.isFurWet()) {
-            float br = wolf.getBrightness(a) * wolf.getWetBrightness(a);
-            GL11.glColor3f(br, br, br);
+            WorldLight.forEntity(wolf, a);
+            float br = wolf.getWetBrightness(a);
+            RenderSystem.color(br, br, br);
         }
     }
 

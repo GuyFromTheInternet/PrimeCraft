@@ -208,22 +208,19 @@ public class Connection {
             this.disconnected = true;
             this.disconnectReason = disconnectReason;
             this.disconnectReasonObjects = disconnectReasonObjects;
+            // The read and write threads end by themselves once running is false and the socket is closed, as it is
+            // below: a read or write blocked on the socket then fails. Five seconds on, any still there is woken.
+            // (b1.7.3 killed them with Thread.stop, which throws on Java 20 and later.)
             (new Thread() {
                 public void run() {
                     try {
                         Thread.sleep(5000L);
                         if (Connection.this.readThread.isAlive()) {
-                            try {
-                                Connection.this.readThread.stop();
-                            } catch (Throwable e) {
-                            }
+                            Connection.this.readThread.interrupt();
                         }
 
                         if (Connection.this.writeThread.isAlive()) {
-                            try {
-                                Connection.this.writeThread.stop();
-                            } catch (Throwable e) {
-                            }
+                            Connection.this.writeThread.interrupt();
                         }
                     } catch (InterruptedException e) {
                         e.printStackTrace();

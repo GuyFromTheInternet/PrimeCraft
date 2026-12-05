@@ -29,6 +29,15 @@ public class RedDustParticle extends Particle {
         this.lifetime = (int)(8.0 / (Math.random() * 0.8 + 0.2));
         this.lifetime = (int)(this.lifetime * rCol);
         this.noPhysics = false;
+        this.soft = true;
+        // Dust too fine to settle: it hangs in the air and goes as the air goes.
+        this.ofTheAir();
+        this.endTicks = 0;
+    }
+
+    /** Thins away over the last half of its life, as the dust settles out of sight. */
+    protected float alpha(float a) {
+        return super.alpha(a) * this.thinning(a, 0.5F);
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -60,9 +69,7 @@ public class RedDustParticle extends Particle {
             this.zd *= 1.1;
         }
 
-        this.xd *= 0.96F;
-        this.yd *= 0.96F;
-        this.zd *= 0.96F;
+        this.slowInAir(0.96F);
         if (this.onGround) {
             this.xd *= 0.7F;
             this.zd *= 0.7F;

@@ -7,6 +7,7 @@ import net.minecraft.client.gui.Button;
 import net.minecraft.client.gui.Screen;
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.title.TitleScreen;
+import net.minecraft.locale.I18n;
 import net.minecraft.network.packet.PreLoginPacket;
 
 public class ConnectScreen extends Screen {
@@ -30,7 +31,7 @@ public class ConnectScreen extends Screen {
                         return;
                     }
 
-                    minecraft.setScreen(new DisconnectedScreen("connect.failed", "disconnect.genericReason", "Unknown host '" + ip + "'"));
+                    minecraft.setScreen(new DisconnectedScreen("connect.failed", "disconnect.genericReason", I18n.get("connect.unknownHost", ip)));
                 } catch (ConnectException e) {
                     if (ConnectScreen.this.aborted) {
                         return;

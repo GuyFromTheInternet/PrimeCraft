@@ -80,18 +80,20 @@ public class LightUpdate {
                                     emit = 15;
                                 }
                             } else if (this.layer == LightLayer.Block) {
-                                emit = Tile.lightEmission[tile];
+                                emit = Tile.ownEmission(tile);
                             }
 
                             if (block >= 15 && emit == 0) {
                                 target = 0;
                             } else {
-                                int d0 = level.getBrightness(this.layer, x - 1, y, z);
-                                int d1 = level.getBrightness(this.layer, x + 1, y, z);
-                                int d2 = level.getBrightness(this.layer, x, y - 1, z);
-                                int d3 = level.getBrightness(this.layer, x, y + 1, z);
-                                int d4 = level.getBrightness(this.layer, x, y, z - 1);
-                                int d5 = level.getBrightness(this.layer, x, y, z + 1);
+                                // Each neighbour by the face of it that looks this way: 5 is its east face, 4 its west,
+                                // 1 its top, 0 its bottom, 3 its south and 2 its north.
+                                int d0 = this.lightFrom(level, x - 1, y, z, 5);
+                                int d1 = this.lightFrom(level, x + 1, y, z, 4);
+                                int d2 = this.lightFrom(level, x, y - 1, z, 1);
+                                int d3 = this.lightFrom(level, x, y + 1, z, 0);
+                                int d4 = this.lightFrom(level, x, y, z - 1, 3);
+                                int d5 = this.lightFrom(level, x, y, z + 1, 2);
                                 target = d0;
                                 if (d1 > target) {
                                     target = d1;
@@ -150,6 +152,23 @@ public class LightUpdate {
                 }
             }
         }
+    }
+
+    /**
+     * The light that comes into a place from the one beside it at x, y, z, whose face towards it is face: the light
+     * there, or for block light the light a block there gives off through that face, if its light comes out of its
+     * glowing faces only (Tile.facedLight) and that face glows.
+     */
+    private int lightFrom(Level level, int x, int y, int z, int face) {
+        int light = level.getBrightness(this.layer, x, y, z);
+        if (this.layer == LightLayer.Block && light < 15) {
+            int tile = level.getTile(x, y, z);
+            if (Tile.facedLight[tile]) {
+                light = Math.max(light, Tile.tiles[tile].getGlow(level, x, y, z, face));
+            }
+        }
+
+        return light;
     }
 
     public boolean expandToContain(int x0, int y0, int z0, int x1, int y1, int z1) {

@@ -61,10 +61,6 @@ public class RemotePlayer extends Player {
         this.walkAnimPos = this.walkAnimPos + this.walkAnimSpeed;
     }
 
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
-
     public void aiStep() {
         super.updateAi();
         if (this.lSteps > 0) {

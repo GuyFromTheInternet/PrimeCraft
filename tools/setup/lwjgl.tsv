@@ -1,0 +1,43 @@
+# LWJGL as PrimeCraft uses it: its core, GLFW, OpenGL, OpenAL and stb, as Maven Central has them
+# (https://repo1.maven.org/maven2/org/lwjgl/), each module's classes and its natives for every system LWJGL is built
+# for. tools/setup/Setup.java puts them in a RetroMCP workspace; tools/release/Release.java lists them in the Prism
+# Launcher instance. macOS has the natives but cannot run PrimeCraft, which needs OpenGL 4.6 (macOS stops at 4.1).
+#
+# Columns: the module; the classifier, or - for the classes; the system the natives are for, as Prism Launcher names
+# it in a library's rules, or - for every system; the jar's SHA-1; its size in bytes.
+version	3.4.3
+lwjgl	-	-	7ab5265a73d8a959ed62332d546536ae6be2f0d5	1255440
+lwjgl	natives-windows	windows	27e3d2f08b2bcf4fb56a58b836d9437419b980d7	178848
+lwjgl	natives-windows-arm64	windows-arm64	cedd8fc68a4955a26e9ffdf3dc7d4d31c35e5194	152235
+lwjgl	natives-linux	linux	2800e134537db1a175eba41c430b1018eddc48f0	137717
+lwjgl	natives-linux-arm64	linux-arm64	101c753b129dbdeed565798d259b2b9544ef3878	126343
+lwjgl	natives-macos	osx	ca43c26e86ed9805f3b3e2ffdb9ccb965aabd083	84421
+lwjgl	natives-macos-arm64	osx-arm64	9e41227b9e0aca9510f3196d45b3c6dd4048bd78	54330
+lwjgl-glfw	-	-	06ef4a0ab443924a1efb5dd6afdaa7bb25d36b44	152633
+lwjgl-glfw	natives-windows	windows	c01f7ecbbe1b7cfa8b867c18006c19301967dcec	173421
+lwjgl-glfw	natives-windows-arm64	windows-arm64	9fbbac6a6f57b530271d620eaa0c08e16a0da647	154282
+lwjgl-glfw	natives-linux	linux	1f1f2686de3fa8daf190b91ed6ef4acacc1547ed	142186
+lwjgl-glfw	natives-linux-arm64	linux-arm64	e2f84903e71f7f2c5fe11a0f6de9576da270c503	144552
+lwjgl-glfw	natives-macos	osx	17f77075b1323f632e31662201da5457ac04c950	153909
+lwjgl-glfw	natives-macos-arm64	osx-arm64	e1fceba2af4b5e993dfd774ad68903ea0f7e25df	148045
+lwjgl-opengl	-	-	b81769ee48050f8c71e70839505f350bf9219d90	953649
+lwjgl-opengl	natives-windows	windows	8f46f873190aa1d89f0f59818afcf125bd88adde	98282
+lwjgl-opengl	natives-windows-arm64	windows-arm64	f49d3b795fb4ea9b33c2b8403411eab8620879a1	84838
+lwjgl-opengl	natives-linux	linux	ec6fb42167943e94f7f0b14707c1737653c4044b	82244
+lwjgl-opengl	natives-linux-arm64	linux-arm64	84f229d793388be57ae5555b0cfee09b5990fa20	80850
+lwjgl-opengl	natives-macos	osx	fa2d57d9983c89503ee63d6d508f87c25e40a1cd	54960
+lwjgl-opengl	natives-macos-arm64	osx-arm64	102115f47189fbdaecce4f6e1bbff60f0435284b	43491
+lwjgl-openal	-	-	32b52cda5af6937a4e4bd321bdb83082025cb332	154573
+lwjgl-openal	natives-windows	windows	097c14cc0c264d64e4200fc319d86f559f8a6931	992735
+lwjgl-openal	natives-windows-arm64	windows-arm64	6198ef79d4c7a220fb65689b584e8e3a148c81b7	897409
+lwjgl-openal	natives-linux	linux	7daa62f9f7b38b30e8a3d3bc7069e9b2e3cd52f0	1159799
+lwjgl-openal	natives-linux-arm64	linux-arm64	f2083556a7d8a02e4abeb2b933642250ef06c61d	866036
+lwjgl-openal	natives-macos	osx	7aaf1d333ee024867c7a55790d568f1435d9c3f2	689297
+lwjgl-openal	natives-macos-arm64	osx-arm64	12ab2b7de803ea315a56f39aebfcf148823ffe01	646627
+lwjgl-stb	-	-	cdce54785bd3758e44a81f345d6260774d921c78	143041
+lwjgl-stb	natives-windows	windows	0ada47b3ce6917bd113759f5caad20f2cca06d4c	293076
+lwjgl-stb	natives-windows-arm64	windows-arm64	094ff1f4b128a8224fbef93d4b8b9b503c65b402	241161
+lwjgl-stb	natives-linux	linux	3878e44ce27c12791e570b5c8754ef3b68401dd3	286507
+lwjgl-stb	natives-linux-arm64	linux-arm64	74f1cd22ccf4fd7432b982372b8a34c93cd9aacf	258996
+lwjgl-stb	natives-macos	osx	3b4a6438e19f79f4a065f231731fcd37263e7296	221810
+lwjgl-stb	natives-macos-arm64	osx-arm64	fbbcc42d384898287f92689e65c35e8969d820c0	191327

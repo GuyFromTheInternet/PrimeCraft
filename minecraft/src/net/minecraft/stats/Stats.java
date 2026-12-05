@@ -5,7 +5,6 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import net.minecraft.locale.I18n;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.item.crafting.FurnaceRecipes;
@@ -19,29 +18,29 @@ public class Stats {
     public static List<Stat> general = new ArrayList<>();
     public static List<ItemStat> itemStats = new ArrayList<>();
     public static List<ItemStat> blockStats = new ArrayList<>();
-    public static Stat startGame = new GeneralStat(1000, I18n.get("stat.startGame")).setLocalOnly().register();
-    public static Stat createWorld = new GeneralStat(1001, I18n.get("stat.createWorld")).setLocalOnly().register();
-    public static Stat loadWorld = new GeneralStat(1002, I18n.get("stat.loadWorld")).setLocalOnly().register();
-    public static Stat joinMultiplayer = new GeneralStat(1003, I18n.get("stat.joinMultiplayer")).setLocalOnly().register();
-    public static Stat leaveGame = new GeneralStat(1004, I18n.get("stat.leaveGame")).setLocalOnly().register();
-    public static Stat playOneMinute = new GeneralStat(1100, I18n.get("stat.playOneMinute"), Stat.timeFormat).setLocalOnly().register();
-    public static Stat walkOneCm = new GeneralStat(2000, I18n.get("stat.walkOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat swimOneCm = new GeneralStat(2001, I18n.get("stat.swimOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat fallOneCm = new GeneralStat(2002, I18n.get("stat.fallOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat climbOneCm = new GeneralStat(2003, I18n.get("stat.climbOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat flyOneCm = new GeneralStat(2004, I18n.get("stat.flyOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat diveOneCm = new GeneralStat(2005, I18n.get("stat.diveOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat minecartOneCm = new GeneralStat(2006, I18n.get("stat.minecartOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat boatOneCm = new GeneralStat(2007, I18n.get("stat.boatOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat pigOneCm = new GeneralStat(2008, I18n.get("stat.pigOneCm"), Stat.distanceFormat).setLocalOnly().register();
-    public static Stat jump = new GeneralStat(2010, I18n.get("stat.jump")).setLocalOnly().register();
-    public static Stat drop = new GeneralStat(2011, I18n.get("stat.drop")).setLocalOnly().register();
-    public static Stat damageDealt = new GeneralStat(2020, I18n.get("stat.damageDealt")).register();
-    public static Stat damageTaken = new GeneralStat(2021, I18n.get("stat.damageTaken")).register();
-    public static Stat deaths = new GeneralStat(2022, I18n.get("stat.deaths")).register();
-    public static Stat mobKills = new GeneralStat(2023, I18n.get("stat.mobKills")).register();
-    public static Stat playerKills = new GeneralStat(2024, I18n.get("stat.playerKills")).register();
-    public static Stat fishCaught = new GeneralStat(2025, I18n.get("stat.fishCaught")).register();
+    public static Stat startGame = new GeneralStat(1000, Stat.translated("stat.startGame")).setLocalOnly().register();
+    public static Stat createWorld = new GeneralStat(1001, Stat.translated("stat.createWorld")).setLocalOnly().register();
+    public static Stat loadWorld = new GeneralStat(1002, Stat.translated("stat.loadWorld")).setLocalOnly().register();
+    public static Stat joinMultiplayer = new GeneralStat(1003, Stat.translated("stat.joinMultiplayer")).setLocalOnly().register();
+    public static Stat leaveGame = new GeneralStat(1004, Stat.translated("stat.leaveGame")).setLocalOnly().register();
+    public static Stat playOneMinute = new GeneralStat(1100, Stat.translated("stat.playOneMinute"), Stat.timeFormat).setLocalOnly().register();
+    public static Stat walkOneCm = new GeneralStat(2000, Stat.translated("stat.walkOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat swimOneCm = new GeneralStat(2001, Stat.translated("stat.swimOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat fallOneCm = new GeneralStat(2002, Stat.translated("stat.fallOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat climbOneCm = new GeneralStat(2003, Stat.translated("stat.climbOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat flyOneCm = new GeneralStat(2004, Stat.translated("stat.flyOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat diveOneCm = new GeneralStat(2005, Stat.translated("stat.diveOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat minecartOneCm = new GeneralStat(2006, Stat.translated("stat.minecartOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat boatOneCm = new GeneralStat(2007, Stat.translated("stat.boatOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat pigOneCm = new GeneralStat(2008, Stat.translated("stat.pigOneCm"), Stat.distanceFormat).setLocalOnly().register();
+    public static Stat jump = new GeneralStat(2010, Stat.translated("stat.jump")).setLocalOnly().register();
+    public static Stat drop = new GeneralStat(2011, Stat.translated("stat.drop")).setLocalOnly().register();
+    public static Stat damageDealt = new GeneralStat(2020, Stat.translated("stat.damageDealt")).register();
+    public static Stat damageTaken = new GeneralStat(2021, Stat.translated("stat.damageTaken")).register();
+    public static Stat deaths = new GeneralStat(2022, Stat.translated("stat.deaths")).register();
+    public static Stat mobKills = new GeneralStat(2023, Stat.translated("stat.mobKills")).register();
+    public static Stat playerKills = new GeneralStat(2024, Stat.translated("stat.playerKills")).register();
+    public static Stat fishCaught = new GeneralStat(2025, Stat.translated("stat.fishCaught")).register();
     public static Stat[] blockMined = createMinedStats("stat.mineBlock", 16777216);
     public static Stat[] itemCrafted;
     public static Stat[] itemUsed;
@@ -82,8 +81,7 @@ public class Stats {
 
             for (Integer id : integers) {
                 if (Item.items[id] != null) {
-                    String name = I18n.get("stat.craftItem", Item.items[id].getName());
-                    itemCrafted[id] = new ItemStat(16842752 + id, name, id).register();
+                    itemCrafted[id] = new ItemStat(16842752 + id, Stat.translated("stat.craftItem", Item.items[id]), id).register();
                 }
             }
 
@@ -96,8 +94,7 @@ public class Stats {
 
         for (int i = 0; i < 256; i++) {
             if (Tile.tiles[i] != null && Tile.tiles[i].hasMinedStat()) {
-                String name = I18n.get(id, Tile.tiles[i].getName());
-                stats[i] = new ItemStat(baseId + i, name, i).register();
+                stats[i] = new ItemStat(baseId + i, Stat.translated(id, Tile.tiles[i]), i).register();
                 blockStats.add((ItemStat)stats[i]);
             }
         }
@@ -113,8 +110,7 @@ public class Stats {
 
         for (int i = from; i < to; i++) {
             if (Item.items[i] != null) {
-                String name = I18n.get(id, Item.items[i].getName());
-                stats[i] = new ItemStat(baseId + i, name, i).register();
+                stats[i] = new ItemStat(baseId + i, Stat.translated(id, Item.items[i]), i).register();
                 if (i >= Tile.tiles.length) {
                     itemStats.add((ItemStat)stats[i]);
                 }
@@ -132,8 +128,7 @@ public class Stats {
 
         for (int i = from; i < to; i++) {
             if (Item.items[i] != null && Item.items[i].canBeDepleted()) {
-                String name = I18n.get(id, Item.items[i].getName());
-                stats[i] = new ItemStat(baseId + i, name, i).register();
+                stats[i] = new ItemStat(baseId + i, Stat.translated(id, Item.items[i]), i).register();
             }
         }
 

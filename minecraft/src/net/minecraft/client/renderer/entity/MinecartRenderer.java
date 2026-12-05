@@ -3,22 +3,22 @@ package net.minecraft.client.renderer.entity;
 import net.minecraft.client.model.MinecartModel;
 import net.minecraft.client.model.Model;
 import net.minecraft.client.renderer.TileRenderer;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.item.Minecart;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class MinecartRenderer extends EntityRenderer<Minecart> {
     protected Model model;
 
     public MinecartRenderer() {
-        this.shadowRadius = 0.5F;
         this.model = new MinecartModel();
     }
 
     public void render(Minecart cart, double x, double y, double z, float rot, float a) {
-        GL11.glPushMatrix();
+        RenderSystem.pushMatrix();
         double xx = cart.xOld + (cart.x - cart.xOld) * a;
         double yy = cart.yOld + (cart.y - cart.yOld) * a;
         double zz = cart.zOld + (cart.z - cart.zOld) * a;
@@ -47,9 +47,9 @@ public class MinecartRenderer extends EntityRenderer<Minecart> {
             }
         }
 
-        GL11.glTranslatef((float)x, (float)y, (float)z);
-        GL11.glRotatef(180.0F - rot, 0.0F, 1.0F, 0.0F);
-        GL11.glRotatef(-xRot, 0.0F, 0.0F, 1.0F);
+        RenderSystem.translate((float)x, (float)y, (float)z);
+        RenderSystem.rotate(180.0F - rot, 0.0F, 1.0F, 0.0F);
+        RenderSystem.rotate(-xRot, 0.0F, 0.0F, 1.0F);
         float hurt = cart.hurtTime - a;
         float dmg = cart.damage - a;
         if (dmg < 0.0F) {
@@ -57,29 +57,30 @@ public class MinecartRenderer extends EntityRenderer<Minecart> {
         }
 
         if (hurt > 0.0F) {
-            GL11.glRotatef(Mth.sin(hurt) * hurt * dmg / 10.0F * cart.hurtDir, 1.0F, 0.0F, 0.0F);
+            RenderSystem.rotate(Mth.sin(hurt) * hurt * dmg / 10.0F * cart.hurtDir, 1.0F, 0.0F, 0.0F);
         }
 
         if (cart.type != 0) {
             this.bindBlockAtlas();
             float ss = 0.75F;
-            GL11.glScalef(ss, ss, ss);
-            GL11.glTranslatef(0.0F, 0.3125F, 0.0F);
-            GL11.glRotatef(90.0F, 0.0F, 1.0F, 0.0F);
+            RenderSystem.scale(ss, ss, ss);
+            RenderSystem.translate(0.0F, 0.3125F, 0.0F);
+            RenderSystem.rotate(90.0F, 0.0F, 1.0F, 0.0F);
+            WorldLight.forEntity(cart, a);
             if (cart.type == 1) {
-                new TileRenderer().renderTile(Tile.chest, 0, cart.getBrightness(a));
+                new TileRenderer().renderTile(Tile.chest, 0);
             } else if (cart.type == 2) {
-                new TileRenderer().renderTile(Tile.furnace, 0, cart.getBrightness(a));
+                new TileRenderer().renderTile(Tile.furnace, 0);
             }
 
-            GL11.glRotatef(-90.0F, 0.0F, 1.0F, 0.0F);
-            GL11.glTranslatef(0.0F, -0.3125F, 0.0F);
-            GL11.glScalef(1.0F / ss, 1.0F / ss, 1.0F / ss);
+            RenderSystem.rotate(-90.0F, 0.0F, 1.0F, 0.0F);
+            RenderSystem.translate(0.0F, -0.3125F, 0.0F);
+            RenderSystem.scale(1.0F / ss, 1.0F / ss, 1.0F / ss);
         }
 
         this.bindTexture("/item/cart.png");
-        GL11.glScalef(-1.0F, -1.0F, 1.0F);
+        RenderSystem.scale(-1.0F, -1.0F, 1.0F);
         this.model.render(0.0F, 0.0F, -0.1F, 0.0F, 0.0F, 0.0625F);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
     }
 }

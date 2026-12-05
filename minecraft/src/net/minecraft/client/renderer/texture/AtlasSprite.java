@@ -16,6 +16,10 @@ public class AtlasSprite implements Icon {
     private float u1 = 1.0F;
     private float v0;
     private float v1 = 1.0F;
+    /** The texels round it in the atlas that repeat its edges: 1 in an atlas without mipmaps, more in one with them. */
+    private int padding;
+    /** How its mipmaps are made, for an atlas with them: the same for each frame of an animated one. */
+    private SpriteMipmaps.Strategy strategy = SpriteMipmaps.Strategy.MEAN;
 
     AtlasSprite(String name) {
         this.name = name;
@@ -26,9 +30,10 @@ public class AtlasSprite implements Icon {
         this.height = height;
     }
 
-    void place(int x, int y, int atlasWidth, int atlasHeight) {
+    void place(int x, int y, int atlasWidth, int atlasHeight, int padding) {
         this.x = x;
         this.y = y;
+        this.padding = padding;
         this.u0 = (float)x / atlasWidth;
         this.u1 = (float)(x + this.width) / atlasWidth;
         this.v0 = (float)y / atlasHeight;
@@ -48,6 +53,19 @@ public class AtlasSprite implements Icon {
     /** Top edge of the sprite in atlas pixels. */
     public int getY() {
         return this.y;
+    }
+
+    /** How many texels round the sprite in the atlas repeat its edges (see {@link Stitcher}). */
+    public int getPadding() {
+        return this.padding;
+    }
+
+    SpriteMipmaps.Strategy getStrategy() {
+        return this.strategy;
+    }
+
+    void setStrategy(SpriteMipmaps.Strategy strategy) {
+        this.strategy = strategy;
     }
 
     @Override

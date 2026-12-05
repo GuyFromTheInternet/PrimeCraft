@@ -2,14 +2,14 @@ package net.minecraft.client.gui;
 
 import java.util.Random;
 import net.minecraft.client.Lighting;
+import net.minecraft.client.platform.Mouse;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.locale.I18n;
 import net.minecraft.stats.Achievement;
 import net.minecraft.stats.Achievements;
 import net.minecraft.stats.PlayerStats;
 import net.minecraft.world.level.tile.Tile;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class AchievementScreen extends Screen {
@@ -102,11 +102,11 @@ public class AchievementScreen extends Screen {
 
         this.renderBackground();
         this.renderMap(xm, ym, a);
-        GL11.glDisable(2896);
-        GL11.glDisable(2929);
+        RenderSystem.disableLighting();
+        RenderSystem.disableDepthTest();
         this.renderLabels();
-        GL11.glEnable(2896);
-        GL11.glEnable(2929);
+        RenderSystem.enableLighting();
+        RenderSystem.enableDepthTest();
     }
 
     public void tick() {
@@ -126,7 +126,7 @@ public class AchievementScreen extends Screen {
     protected void renderLabels() {
         int xo = (this.width - this.imageWidth) / 2;
         int yo = (this.height - this.imageHeight) / 2;
-        this.font.draw("Achievements", xo + 15, yo + 5, 4210752);
+        this.font.draw(I18n.get("gui.achievements"), xo + 15, yo + 5, 4210752);
     }
 
     protected void renderMap(int xm, int ym, float a) {
@@ -153,13 +153,11 @@ public class AchievementScreen extends Screen {
         int xMap = x + 16;
         int yMap = y + 17;
         this.blitOffset = 0.0F;
-        GL11.glDepthFunc(518);
-        GL11.glPushMatrix();
-        GL11.glTranslatef(0.0F, 0.0F, -200.0F);
-        GL11.glEnable(3553);
-        GL11.glDisable(2896);
-        GL11.glEnable(32826);
-        GL11.glEnable(2903);
+        RenderSystem.depthFunc(518);
+        RenderSystem.pushMatrix();
+        RenderSystem.translate(0.0F, 0.0F, -200.0F);
+        RenderSystem.enableTexture();
+        RenderSystem.disableLighting();
         this.minecraft.textures.bindBlockAtlas();
         int xTile = xs + 288 >> 4;
         int yTile = ys + 288 >> 4;
@@ -169,7 +167,7 @@ public class AchievementScreen extends Screen {
 
         for (int i = 0; i * 16 - yTileOffs < 155; i++) {
             float br = 0.6F - (yTile + i) / 25.0F * 0.3F;
-            GL11.glColor4f(br, br, br, 1.0F);
+            RenderSystem.color(br, br, br, 1.0F);
 
             for (int j = 0; j * 16 - xTileOffs < 224; j++) {
                 random.setSeed(1234 + xTile + j);
@@ -198,9 +196,9 @@ public class AchievementScreen extends Screen {
             }
         }
 
-        GL11.glEnable(2929);
-        GL11.glDepthFunc(515);
-        GL11.glDisable(3553);
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(515);
+        RenderSystem.disableTexture();
 
         for (int i = 0; i < Achievements.achievements.size(); i++) {
             Achievement achievement = Achievements.achievements.get(i);
@@ -228,13 +226,11 @@ public class AchievementScreen extends Screen {
 
         Achievement achievement = null;
         ItemRenderer itemRenderer = new ItemRenderer();
-        GL11.glPushMatrix();
-        GL11.glRotatef(180.0F, 1.0F, 0.0F, 0.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.rotate(180.0F, 1.0F, 0.0F, 0.0F);
         Lighting.turnOn();
-        GL11.glPopMatrix();
-        GL11.glDisable(2896);
-        GL11.glEnable(32826);
-        GL11.glEnable(2903);
+        RenderSystem.popMatrix();
+        RenderSystem.disableLighting();
 
         for (int i = 0; i < Achievements.achievements.size(); i++) {
             Achievement ach = Achievements.achievements.get(i);
@@ -243,13 +239,13 @@ public class AchievementScreen extends Screen {
             if (xx >= -24 && yy >= -24 && xx <= 224 && yy <= 155) {
                 if (this.stats.hasAchievement(ach)) {
                     float br = 1.0F;
-                    GL11.glColor4f(br, br, br, 1.0F);
+                    RenderSystem.color(br, br, br, 1.0F);
                 } else if (this.stats.hasParent(ach)) {
                     float br = Math.sin(System.currentTimeMillis() % 600L / 600.0 * Math.PI * 2.0) < 0.6 ? 0.6F : 0.8F;
-                    GL11.glColor4f(br, br, br, 1.0F);
+                    RenderSystem.color(br, br, br, 1.0F);
                 } else {
                     float br = 0.3F;
-                    GL11.glColor4f(br, br, br, 1.0F);
+                    RenderSystem.color(br, br, br, 1.0F);
                 }
 
                 int xIcon = xMap + xx;
@@ -258,38 +254,38 @@ public class AchievementScreen extends Screen {
 
                 if (!this.stats.hasParent(ach)) {
                     float br = 0.1F;
-                    GL11.glColor4f(br, br, br, 1.0F);
+                    RenderSystem.color(br, br, br, 1.0F);
                     itemRenderer.useColor = false;
                 }
 
-                GL11.glEnable(2896);
-                GL11.glEnable(2884);
+                RenderSystem.enableLighting();
+                RenderSystem.enableCull();
                 itemRenderer.renderGuiItem(this.minecraft.font, this.minecraft.textures, ach.icon, xIcon + 3, yIcon + 3);
-                GL11.glDisable(2896);
+                RenderSystem.disableLighting();
                 if (!this.stats.hasParent(ach)) {
                     itemRenderer.useColor = true;
                 }
 
-                GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+                RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
                 if (xm >= xMap && ym >= yMap && xm < xMap + 224 && ym < yMap + 155 && xm >= xIcon && xm <= xIcon + 22 && ym >= yIcon && ym <= yIcon + 22) {
                     achievement = ach;
                 }
             }
         }
 
-        GL11.glDisable(2929);
-        GL11.glEnable(3042);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableBlend();
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         this.blitImage(this.minecraft.textures, "/textures/gui/achievement/window.png", this.imageWidth, this.imageHeight, 0, 0, x, y, this.imageWidth, this.imageHeight);
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         this.blitOffset = 0.0F;
-        GL11.glDepthFunc(515);
-        GL11.glDisable(2929);
-        GL11.glEnable(3553);
+        RenderSystem.depthFunc(515);
+        RenderSystem.disableDepthTest();
+        RenderSystem.enableTexture();
         super.render(xm, ym, a);
         if (achievement != null) {
             Achievement ach = achievement;
-            String str = ach.name;
+            String str = ach.getName();
             String desc = ach.getDescription();
             int xt = xm + 12;
             int yt = ym - 4;
@@ -307,7 +303,7 @@ public class AchievementScreen extends Screen {
                 }
             } else {
                 int w = Math.max(this.font.width(str), 120);
-                String s = I18n.get("achievement.requires", ach.parent.name);
+                String s = I18n.get("achievement.requires", ach.parent.getName());
                 int h = this.font.getWordWrapHeight(s, w);
                 this.fillGradient(xt - 3, yt - 3, xt + w + 3, yt + h + 12 + 3, -1073741824, -1073741824);
                 this.font.drawWordWrap(s, xt, yt + 12, w, -9416624);
@@ -316,8 +312,8 @@ public class AchievementScreen extends Screen {
             this.font.drawShadow(str, xt, yt, this.stats.hasParent(ach) ? (ach.hasOtherFrame() ? -128 : -1) : (ach.hasOtherFrame() ? -8355776 : -8355712));
         }
 
-        GL11.glEnable(2929);
-        GL11.glEnable(2896);
+        RenderSystem.enableDepthTest();
+        RenderSystem.enableLighting();
         Lighting.turnOff();
     }
 

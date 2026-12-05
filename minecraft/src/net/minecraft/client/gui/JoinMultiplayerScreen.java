@@ -2,7 +2,7 @@ package net.minecraft.client.gui;
 
 import net.minecraft.client.locale.Language;
 import net.minecraft.client.multiplayer.ConnectScreen;
-import org.lwjgl.input.Keyboard;
+import net.minecraft.client.platform.Keyboard;
 
 public class JoinMultiplayerScreen extends Screen {
     private Screen lastScreen;

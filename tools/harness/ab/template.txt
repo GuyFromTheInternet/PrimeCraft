@@ -1,0 +1,13 @@
+# Makes the world the A/B scenes draw (abworld): generated once, round every place they look, and saved.
+reset
+world new abworld 4242 normal
+origin here
+camera set ~ ~25 ~ 0 15
+settle 20000 all
+camera set ~ ~60 ~ 45 50
+settle 20000 all
+world dimension nether
+camera set ~ ~ ~ 30 10
+settle 20000 all
+world dimension overworld
+world save

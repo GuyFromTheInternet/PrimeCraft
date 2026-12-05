@@ -25,6 +25,15 @@ public class SnowShovelParticle extends Particle {
         this.lifetime = (int)(8.0 / (Math.random() * 0.8 + 0.2));
         this.lifetime = (int)(this.lifetime * scale);
         this.noPhysics = false;
+        this.soft = true;
+        // Powder snow, flakes of ice some 4 millimetres across, all surface: it hangs in the air and goes with the wind.
+        this.flakeOf(0.06F, 0.004F);
+        this.endTicks = 0;
+    }
+
+    /** Thins away over the last three fifths of its life, as the powder scatters. */
+    protected float alpha(float a) {
+        return super.alpha(a) * this.thinning(a, 0.4F);
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -51,13 +60,7 @@ public class SnowShovelParticle extends Particle {
 
         this.sprite = ParticleSprites.generic(7 - this.age * 8 / this.lifetime);
         this.yd -= 0.03;
-        this.move(this.xd, this.yd, this.zd);
-        this.xd *= 0.99F;
-        this.yd *= 0.99F;
-        this.zd *= 0.99F;
-        if (this.onGround) {
-            this.xd *= 0.7F;
-            this.zd *= 0.7F;
-        }
+        // Lying, it lies flat; the wind lifts it off again in a gust (Particle#drift, Particle#moveTouching).
+        this.moveTouching();
     }
 }

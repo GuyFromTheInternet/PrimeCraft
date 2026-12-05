@@ -51,7 +51,7 @@ public class StoneSlabTile extends Tile {
     }
 
     public void onPlace(Level level, int x, int y, int z) {
-        if (this != Tile.stoneSlabHalf) {
+        if (this.id != Tile.stoneSlabHalf.id) {
             super.onPlace(level, x, y, z);
         }
 
@@ -83,7 +83,7 @@ public class StoneSlabTile extends Tile {
     }
 
     public boolean shouldRenderFace(LevelSource level, int x, int y, int z, int face) {
-        if (this != Tile.stoneSlabHalf) {
+        if (this.id != Tile.stoneSlabHalf.id) {
             super.shouldRenderFace(level, x, y, z, face);
         }
 

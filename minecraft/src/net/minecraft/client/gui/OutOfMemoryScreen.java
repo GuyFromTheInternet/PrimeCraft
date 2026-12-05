@@ -1,5 +1,7 @@
 package net.minecraft.client.gui;
 
+import net.minecraft.locale.I18n;
+
 public class OutOfMemoryScreen extends Screen {
     private int tickCount = 0;
 
@@ -18,14 +20,14 @@ public class OutOfMemoryScreen extends Screen {
 
     public void render(int xm, int ym, float a) {
         this.renderBackground();
-        this.drawCenteredString(this.font, "Out of memory!", this.width / 2, this.height / 4 - 60 + 20, 16777215);
-        this.drawString(this.font, "Minecraft has run out of memory.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 0, 10526880);
-        this.drawString(this.font, "This could be caused by a bug in the game or by the", this.width / 2 - 140, this.height / 4 - 60 + 60 + 18, 10526880);
-        this.drawString(this.font, "Java Virtual Machine not being allocated enough", this.width / 2 - 140, this.height / 4 - 60 + 60 + 27, 10526880);
-        this.drawString(this.font, "memory. If you are playing in a web browser, try", this.width / 2 - 140, this.height / 4 - 60 + 60 + 36, 10526880);
-        this.drawString(this.font, "downloading the game and playing it offline.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 45, 10526880);
-        this.drawString(this.font, "To prevent level corruption, the current game has quit.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 63, 10526880);
-        this.drawString(this.font, "Please restart the game.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 81, 10526880);
+        this.drawCenteredString(this.font, I18n.get("outOfMemory.title"), this.width / 2, this.height / 4 - 60 + 20, 16777215);
+        this.drawString(this.font, I18n.get("outOfMemory.line1"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 0, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line2"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 18, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line3"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 27, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line4"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 36, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line5"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 45, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line6"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 63, 10526880);
+        this.drawString(this.font, I18n.get("outOfMemory.line7"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 81, 10526880);
         super.render(xm, ym, a);
     }
 }

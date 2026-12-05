@@ -1,17 +1,20 @@
 package net.minecraft.client.renderer;
 
-import net.minecraft.world.level.tile.GrassTile;
-import net.minecraft.world.level.tile.FireTile;
-import net.minecraft.client.renderer.texture.Icon;
-import net.minecraft.client.renderer.texture.FlippedIcon;
+import java.util.Arrays;
 import net.minecraft.Direction;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.texture.FlippedIcon;
+import net.minecraft.client.renderer.texture.Icon;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelSource;
+import net.minecraft.world.level.LightColor;
 import net.minecraft.world.level.material.Material;
 import net.minecraft.world.level.tile.BedTile;
 import net.minecraft.world.level.tile.DiodeTile;
 import net.minecraft.world.level.tile.DoorTile;
+import net.minecraft.world.level.tile.FireTile;
+import net.minecraft.world.level.tile.GrassTile;
 import net.minecraft.world.level.tile.LiquidTile;
 import net.minecraft.world.level.tile.PistonArmTile;
 import net.minecraft.world.level.tile.PistonBaseTile;
@@ -20,7 +23,6 @@ import net.minecraft.world.level.tile.RedStoneDustTile;
 import net.minecraft.world.level.tile.ScaffoldTile;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class TileRenderer {
@@ -29,74 +31,68 @@ public class TileRenderer {
     private boolean noCulling = false;
     public static boolean fancyGraphics = true;
     public boolean useColor = true;
+    /** While renderTile draws a block that gives off light, in the world: the light it is drawn in; otherwise -1. */
+    private int itemLight = -1;
     private int northRotation = 0;
     private int southRotation = 0;
     private int eastRotation = 0;
     private int westRotation = 0;
     private int downRotation = 0;
     private int upRotation = 0;
+    /** Whether the face methods draw each corner in its own light, light1 to light4: see lightCorners. */
     private boolean applyAmbienceOcclusion;
-    private float ll000;
-    private float llx00;
-    private float ll0y0;
-    private float ll00z;
-    private float llX00;
-    private float ll0Y0;
-    private float ll00Z;
-    private float llxyz;
-    private float llxy0;
-    private float llxyZ;
-    private float ll0yz;
-    private float ll0yZ;
-    private float llXyz;
-    private float llXy0;
-    private float llXyZ;
-    private float llxYz;
-    private float llxY0;
-    private float llxYZ;
-    private float ll0Yz;
-    private float llXYz;
-    private float llXY0;
-    private float ll0YZ;
-    private float llXYZ;
-    private float llx0z;
-    private float llX0z;
-    private float llx0Z;
-    private float llX0Z;
-    private int blsmooth = 1;
-    private float c1r;
-    private float c2r;
-    private float c3r;
-    private float c4r;
-    private float c1g;
-    private float c2g;
-    private float c3g;
-    private float c4g;
-    private float c1b;
-    private float c2b;
-    private float c3b;
-    private float c4b;
-    private boolean llTrans0Yz;
-    private boolean llTransXY0;
-    private boolean llTransxY0;
-    private boolean llTrans0YZ;
-    private boolean llTransx0z;
-    private boolean llTransX0Z;
-    private boolean llTransx0Z;
-    private boolean llTransX0z;
-    private boolean llTrans0yz;
-    private boolean llTransXy0;
-    private boolean llTransxy0;
-    private boolean llTrans0yZ;
+    /** The light at each corner of a face, as LightColors with their ambient occlusion. */
+    private int light1;
+    private int light2;
+    private int light3;
+    private int light4;
+    /** For renderFalling: the falling blocks where they are, which take light from the places round them as blocks do. */
+    private LightVolume cover;
 
     /** The flowing liquid texture covers this many blocks in each direction. */
     private static final float LIQUID_FLOW_SPAN = 2.0F;
+    /** The way each face of a block looks: bottom, top, north, south, west, east. */
+    private static final int[][] FACE_NORMAL = new int[][]{{0, -1, 0}, {0, 1, 0}, {0, 0, -1}, {0, 0, 1}, {-1, 0, 0}, {1, 0, 0}};
+    /** The two directions across each face, U and V, which its corners lie along. */
+    private static final int[][] FACE_U = new int[][]{{1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {1, 0, 0}, {0, 0, 1}, {0, 0, 1}};
+    private static final int[][] FACE_V = new int[][]{{0, 0, 1}, {0, 0, 1}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}, {0, 1, 0}};
+    /** For each face, the corners the face methods colour as c1 to c4, as the signs of U and V. */
+    private static final int[][] FACE_CORNERS = new int[][]{
+        {-1, 1, -1, -1, 1, -1, 1, 1},
+        {1, 1, 1, -1, -1, -1, -1, 1},
+        {-1, 1, 1, 1, 1, -1, -1, -1},
+        {-1, 1, -1, -1, 1, -1, 1, 1},
+        {1, 1, -1, 1, -1, -1, 1, -1},
+        {1, -1, -1, -1, -1, 1, 1, 1}
+    };
+    private final int[] edgeLight = new int[4];
+    private final int[] edgeHidden = new int[4];
+    private final boolean[] edgeOpen = new boolean[4];
+    /** For renderFalling: the sums of the parts of the light of each corner of each face, four parts a corner. */
+    private final float[] fallingLight = new float[6 * 4 * 4];
+
+    /**
+     * What this draws into. The game thread's renderers share the one {@link Tesselator#instance}; a renderer that builds
+     * a chunk's meshes on another thread has a tesselator of its own, so that nothing it touches is shared.
+     */
+    private final Tesselator t;
 
     public TileRenderer(LevelSource level) {
+        this(level, Tesselator.instance);
+    }
+
+    public TileRenderer(LevelSource level, Tesselator t) {
         this.level = level;
+        this.t = t;
     }
 
     public TileRenderer() {
+        this.t = Tesselator.instance;
+    }
+
+    /** Draws from another world from now on: a chunk builder reuses one renderer for the copy of each section it builds. */
+    public void setLevel(LevelSource level) {
+        this.level = level;
     }
 
     public void tesselateInWorld(Tile tile, int x, int y, int z, Icon fixedTexture) {
@@ -111,9 +107,33 @@ public class TileRenderer {
         this.noCulling = false;
     }
 
+    /**
+     * Draws a block whole, every face of it, whatever stands beside it: as {@link #tesselateInWorld} draws it, or, for one
+     * the world's mesh does not draw (a sign, which its tile entity draws), as the box of its shape with its own textures.
+     * For what the block is made of to the eye, where it breaks into chips (see TileSurface).
+     */
+    public void tesselateWhole(Tile tile, int x, int y, int z) {
+        int before = this.t.vertexCount();
+        this.noCulling = true;
+        try {
+            this.tesselateInWorld(tile, x, y, z);
+            if (this.t.vertexCount() == before) {
+                tile.updateShape(this.level, x, y, z);
+                this.tesselateBlockInWorld(tile, x, y, z);
+            }
+        } finally {
+            this.noCulling = false;
+        }
+    }
+
+    /**
+     * Adds a block to the mesh being built, lit by the light around it. Faces carry the way they look, for the sun to
+     * light them by; what has no faces of its own (a plant, a torch, fire) is lit from all round.
+     */
     public boolean tesselateInWorld(Tile tt, int x, int y, int z) {
         int shape = tt.getRenderShape();
         tt.updateShape(this.level, x, y, z);
+        this.t.normal(0.0F, 0.0F, 0.0F);
         if (shape == 0) {
             return this.tesselateBlockInWorld(tt, x, y, z);
         } else if (shape == 4) {
@@ -183,28 +203,14 @@ public class TileRenderer {
     }
 
     private boolean tesselateBedInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         int data = this.level.getData(x, y, z);
         int direction = BedTile.getDirection(data);
         boolean isHead = BedTile.isHeadPiece(data);
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
-        float r11 = c11;
-        float g11 = c11;
-        float b11 = c11;
-        float r10 = c10;
-        float r2 = c2;
-        float r3 = c3;
-        float g10 = c10;
-        float g2 = c2;
-        float g3 = c3;
-        float b10 = c10;
-        float b2 = c2;
-        float b3 = c3;
-        float centerBrightness = tt.getBrightness(this.level, x, y, z);
-        t.color(r10 * centerBrightness, g10 * centerBrightness, b10 * centerBrightness);
+        int centerLight = tt.getLightColor(this.level, x, y, z);
+        t.color(1.0F, 1.0F, 1.0F);
+        this.useLight(centerLight);
+        t.normal(0.0F, -1.0F, 0.0F);
         Icon bottom = tt.getTexture(this.level, x, y, z, 0);
         double u2 = bottom.getU(0.0);
         double u = bottom.getU(16 - 0.01);
@@ -219,8 +225,8 @@ public class TileRenderer {
         t.vertexUV(x0, y0, z0, u2, v2);
         t.vertexUV(x1, y0, z0, u, v2);
         t.vertexUV(x1, y0, z1, u, v);
-        float brightness = tt.getBrightness(this.level, x, y + 1, z);
-        t.color(r11 * brightness, g11 * brightness, b11 * brightness);
+        this.useLight(tt.getLightColor(this.level, x, y + 1, z));
+        t.normal(0.0F, 1.0F, 0.0F);
         Icon top = tt.getTexture(this.level, x, y, z, 1);
         double u0 = top.getU(0.0);
         double u1 = top.getU(16 - 0.01);
@@ -284,42 +290,42 @@ public class TileRenderer {
         }
 
         if (skipEdge != 2 && (this.noCulling || tt.shouldRenderFace(this.level, x, y, z - 1, 2))) {
-            float br = tt.getBrightness(this.level, x, y, z - 1);
+            int light = tt.getLightColor(this.level, x, y, z - 1);
             if (tt.zz0 > 0.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r2 * br, g2 * br, b2 * br);
+            this.useLight(light);
             this.renderNorth(tt, x, y, z, flipU(flipEdge == 2, tt.getTexture(this.level, x, y, z, 2)));
         }
 
         if (skipEdge != 3 && (this.noCulling || tt.shouldRenderFace(this.level, x, y, z + 1, 3))) {
-            float br = tt.getBrightness(this.level, x, y, z + 1);
+            int light = tt.getLightColor(this.level, x, y, z + 1);
             if (tt.zz1 < 1.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r2 * br, g2 * br, b2 * br);
+            this.useLight(light);
             this.renderSouth(tt, x, y, z, flipU(flipEdge == 3, tt.getTexture(this.level, x, y, z, 3)));
         }
 
         if (skipEdge != 4 && (this.noCulling || tt.shouldRenderFace(this.level, x - 1, y, z, 4))) {
-            float br = tt.getBrightness(this.level, x - 1, y, z);
+            int light = tt.getLightColor(this.level, x - 1, y, z);
             if (tt.xx0 > 0.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r3 * br, g3 * br, b3 * br);
+            this.useLight(light);
             this.renderWest(tt, x, y, z, flipU(flipEdge == 4, tt.getTexture(this.level, x, y, z, 4)));
         }
 
         if (skipEdge != 5 && (this.noCulling || tt.shouldRenderFace(this.level, x + 1, y, z, 5))) {
-            float br = tt.getBrightness(this.level, x + 1, y, z);
+            int light = tt.getLightColor(this.level, x + 1, y, z);
             if (tt.xx1 < 1.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r3 * br, g3 * br, b3 * br);
+            this.useLight(light);
             this.renderEast(tt, x, y, z, flipU(flipEdge == 5, tt.getTexture(this.level, x, y, z, 5)));
         }
 
@@ -333,13 +339,10 @@ public class TileRenderer {
 
     public boolean tesselateTorchInWorld(Tile tt, int x, int y, int z) {
         int dir = this.level.getData(x, y, z);
-        Tesselator t = Tesselator.instance;
-        float br = tt.getBrightness(this.level, x, y, z);
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(br, br, br);
+        Tesselator t = this.t;
+        // A burning torch's flame shines by itself.
+        this.useLight(LightColor.glowing(tt.getLightColor(this.level, x, y, z), Tile.lightEmission[tt.id]));
+        t.color(1.0F, 1.0F, 1.0F);
         double r = 0.4F;
         double r2 = 0.5 - r;
         double h = 0.2F;
@@ -363,13 +366,12 @@ public class TileRenderer {
         int dir = data & 3;
         int delay = (data & 12) >> 2;
         this.tesselateBlockInWorld(tt, x, y, z);
-        Tesselator t = Tesselator.instance;
-        float br = tt.getBrightness(this.level, x, y, z);
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = (br + 1.0F) * 0.5F;
-        }
-
-        t.color(br, br, br);
+        Tesselator t = this.t;
+        int light = tt.getLightColor(this.level, x, y, z);
+        // The torches of a powered repeater shine by themselves; they are lit from all round.
+        t.color(1.0F, 1.0F, 1.0F);
+        this.useLight(LightColor.glowing(light, Tile.lightEmission[tt.id]));
+        t.normal(0.0F, 0.0F, 0.0F);
         double yo = -0.1875;
         double xo0 = 0.0;
         double zo0 = 0.0;
@@ -395,6 +397,8 @@ public class TileRenderer {
 
         this.tesselateTorch(tt, x + xo0, y + yo, z + zo0, 0.0, 0.0);
         this.tesselateTorch(tt, x + xo1, y + yo, z + zo1, 0.0, 0.0);
+        this.useLight(light);
+        t.normal(0.0F, 1.0F, 0.0F);
         Icon tex = tt.getTexture(1);
         double u0 = tex.getU(0.0);
         double u1 = tex.getU(15.99F);
@@ -536,42 +540,45 @@ public class TileRenderer {
         return true;
     }
 
-    private void renderPistonSideY(double x0, double x1, double y0, double y1, double z0, double z1, float br, double w) {
+    private void renderPistonSideY(double x0, double x1, double y0, double y1, double z0, double z1, int light, int face, double w) {
         Icon tex = this.fixedTexture != null ? this.fixedTexture : Tile.pistonArm.getSideIcon();
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         double u = tex.getU(0);
         double v = tex.getV(0);
         double u1 = tex.getU(w - 0.01);
         double v1 = tex.getV(4.0F - 0.01);
-        t.color(br, br, br);
+        t.tex2(light);
+        faceNormal(face);
         t.vertexUV(x0, y1, z0, u1, v);
         t.vertexUV(x0, y0, z0, u, v);
         t.vertexUV(x1, y0, z1, u, v1);
         t.vertexUV(x1, y1, z1, u1, v1);
     }
 
-    private void renderPistonSideZ(double x0, double x1, double y0, double y1, double z0, double z1, float br, double w) {
+    private void renderPistonSideZ(double x0, double x1, double y0, double y1, double z0, double z1, int light, int face, double w) {
         Icon tex = this.fixedTexture != null ? this.fixedTexture : Tile.pistonArm.getSideIcon();
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         double u = tex.getU(0);
         double v = tex.getV(0);
         double u1 = tex.getU(w - 0.01);
         double v1 = tex.getV(4.0F - 0.01);
-        t.color(br, br, br);
+        t.tex2(light);
+        faceNormal(face);
         t.vertexUV(x0, y0, z1, u1, v);
         t.vertexUV(x0, y0, z0, u, v);
         t.vertexUV(x1, y1, z0, u, v1);
         t.vertexUV(x1, y1, z1, u1, v1);
     }
 
-    private void renderPistonSideX(double x0, double x1, double y0, double y1, double z0, double z1, float br, double w) {
+    private void renderPistonSideX(double x0, double x1, double y0, double y1, double z0, double z1, int light, int face, double w) {
         Icon tex = this.fixedTexture != null ? this.fixedTexture : Tile.pistonArm.getSideIcon();
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         double u = tex.getU(0);
         double v = tex.getV(0);
         double u1 = tex.getU(w - 0.01);
         double v1 = tex.getV(4.0F - 0.01);
-        t.color(br, br, br);
+        t.tex2(light);
+        faceNormal(face);
         t.vertexUV(x1, y0, z0, u1, v);
         t.vertexUV(x0, y0, z0, u, v);
         t.vertexUV(x0, y1, z1, u, v1);
@@ -587,7 +594,8 @@ public class TileRenderer {
     private boolean tesselatePistonArmInWorld(Tile tt, int x, int y, int z, boolean extended) {
         int data = this.level.getData(x, y, z);
         int facing = PistonArmTile.getFacingFromData(data);
-        float br = tt.getBrightness(this.level, x, y, z);
+        int light = tt.getLightColor(this.level, x, y, z);
+        this.t.color(1.0F, 1.0F, 1.0F);
         float length = extended ? 1.0F : 0.5F;
         double w = extended ? 16.0 : 8.0;
         switch (facing) {
@@ -598,28 +606,28 @@ public class TileRenderer {
                 this.westRotation = 3;
                 tt.setShape(0.0F, 0.0F, 0.0F, 1.0F, 0.25F, 1.0F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideY(x + 0.375F, x + 0.625F, y + 0.25F, y + 0.25F + length, z + 0.625F, z + 0.625F, br * 0.8F, w);
-                this.renderPistonSideY(x + 0.625F, x + 0.375F, y + 0.25F, y + 0.25F + length, z + 0.375F, z + 0.375F, br * 0.8F, w);
-                this.renderPistonSideY(x + 0.375F, x + 0.375F, y + 0.25F, y + 0.25F + length, z + 0.375F, z + 0.625F, br * 0.6F, w);
-                this.renderPistonSideY(x + 0.625F, x + 0.625F, y + 0.25F, y + 0.25F + length, z + 0.625F, z + 0.375F, br * 0.6F, w);
+                this.renderPistonSideY(x + 0.375F, x + 0.625F, y + 0.25F, y + 0.25F + length, z + 0.625F, z + 0.625F, light, 3, w);
+                this.renderPistonSideY(x + 0.625F, x + 0.375F, y + 0.25F, y + 0.25F + length, z + 0.375F, z + 0.375F, light, 2, w);
+                this.renderPistonSideY(x + 0.375F, x + 0.375F, y + 0.25F, y + 0.25F + length, z + 0.375F, z + 0.625F, light, 4, w);
+                this.renderPistonSideY(x + 0.625F, x + 0.625F, y + 0.25F, y + 0.25F + length, z + 0.625F, z + 0.375F, light, 5, w);
                 break;
             case 1:
                 tt.setShape(0.0F, 0.75F, 0.0F, 1.0F, 1.0F, 1.0F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideY(x + 0.375F, x + 0.625F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.625F, z + 0.625F, br * 0.8F, w);
-                this.renderPistonSideY(x + 0.625F, x + 0.375F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.375F, z + 0.375F, br * 0.8F, w);
-                this.renderPistonSideY(x + 0.375F, x + 0.375F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.375F, z + 0.625F, br * 0.6F, w);
-                this.renderPistonSideY(x + 0.625F, x + 0.625F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.625F, z + 0.375F, br * 0.6F, w);
+                this.renderPistonSideY(x + 0.375F, x + 0.625F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.625F, z + 0.625F, light, 3, w);
+                this.renderPistonSideY(x + 0.625F, x + 0.375F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.375F, z + 0.375F, light, 2, w);
+                this.renderPistonSideY(x + 0.375F, x + 0.375F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.375F, z + 0.625F, light, 4, w);
+                this.renderPistonSideY(x + 0.625F, x + 0.625F, y - 0.25F + 1.0F - length, y - 0.25F + 1.0F, z + 0.625F, z + 0.375F, light, 5, w);
                 break;
             case 2:
                 this.eastRotation = 1;
                 this.westRotation = 2;
                 tt.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 0.25F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideZ(x + 0.375F, x + 0.375F, y + 0.625F, y + 0.375F, z + 0.25F, z + 0.25F + length, br * 0.6F, w);
-                this.renderPistonSideZ(x + 0.625F, x + 0.625F, y + 0.375F, y + 0.625F, z + 0.25F, z + 0.25F + length, br * 0.6F, w);
-                this.renderPistonSideZ(x + 0.375F, x + 0.625F, y + 0.375F, y + 0.375F, z + 0.25F, z + 0.25F + length, br * 0.5F, w);
-                this.renderPistonSideZ(x + 0.625F, x + 0.375F, y + 0.625F, y + 0.625F, z + 0.25F, z + 0.25F + length, br, w);
+                this.renderPistonSideZ(x + 0.375F, x + 0.375F, y + 0.625F, y + 0.375F, z + 0.25F, z + 0.25F + length, light, 4, w);
+                this.renderPistonSideZ(x + 0.625F, x + 0.625F, y + 0.375F, y + 0.625F, z + 0.25F, z + 0.25F + length, light, 5, w);
+                this.renderPistonSideZ(x + 0.375F, x + 0.625F, y + 0.375F, y + 0.375F, z + 0.25F, z + 0.25F + length, light, 0, w);
+                this.renderPistonSideZ(x + 0.625F, x + 0.375F, y + 0.625F, y + 0.625F, z + 0.25F, z + 0.25F + length, light, 1, w);
                 break;
             case 3:
                 this.eastRotation = 2;
@@ -628,10 +636,10 @@ public class TileRenderer {
                 this.upRotation = 3;
                 tt.setShape(0.0F, 0.0F, 0.75F, 1.0F, 1.0F, 1.0F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideZ(x + 0.375F, x + 0.375F, y + 0.625F, y + 0.375F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, br * 0.6F, w);
-                this.renderPistonSideZ(x + 0.625F, x + 0.625F, y + 0.375F, y + 0.625F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, br * 0.6F, w);
-                this.renderPistonSideZ(x + 0.375F, x + 0.625F, y + 0.375F, y + 0.375F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, br * 0.5F, w);
-                this.renderPistonSideZ(x + 0.625F, x + 0.375F, y + 0.625F, y + 0.625F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, br, w);
+                this.renderPistonSideZ(x + 0.375F, x + 0.375F, y + 0.625F, y + 0.375F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, light, 4, w);
+                this.renderPistonSideZ(x + 0.625F, x + 0.625F, y + 0.375F, y + 0.625F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, light, 5, w);
+                this.renderPistonSideZ(x + 0.375F, x + 0.625F, y + 0.375F, y + 0.375F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, light, 0, w);
+                this.renderPistonSideZ(x + 0.625F, x + 0.375F, y + 0.625F, y + 0.625F, z - 0.25F + 1.0F - length, z - 0.25F + 1.0F, light, 1, w);
                 break;
             case 4:
                 this.northRotation = 1;
@@ -640,10 +648,10 @@ public class TileRenderer {
                 this.upRotation = 1;
                 tt.setShape(0.0F, 0.0F, 0.0F, 0.25F, 1.0F, 1.0F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.375F, y + 0.375F, z + 0.625F, z + 0.375F, br * 0.5F, w);
-                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.625F, y + 0.625F, z + 0.375F, z + 0.625F, br, w);
-                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.375F, y + 0.625F, z + 0.375F, z + 0.375F, br * 0.6F, w);
-                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.625F, y + 0.375F, z + 0.625F, z + 0.625F, br * 0.6F, w);
+                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.375F, y + 0.375F, z + 0.625F, z + 0.375F, light, 0, w);
+                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.625F, y + 0.625F, z + 0.375F, z + 0.625F, light, 1, w);
+                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.375F, y + 0.625F, z + 0.375F, z + 0.375F, light, 2, w);
+                this.renderPistonSideX(x + 0.25F, x + 0.25F + length, y + 0.625F, y + 0.375F, z + 0.625F, z + 0.625F, light, 3, w);
                 break;
             case 5:
                 this.northRotation = 2;
@@ -652,10 +660,10 @@ public class TileRenderer {
                 this.upRotation = 2;
                 tt.setShape(0.75F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
                 this.tesselateBlockInWorld(tt, x, y, z);
-                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.375F, y + 0.375F, z + 0.625F, z + 0.375F, br * 0.5F, w);
-                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.625F, y + 0.625F, z + 0.375F, z + 0.625F, br, w);
-                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.375F, y + 0.625F, z + 0.375F, z + 0.375F, br * 0.6F, w);
-                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.625F, y + 0.375F, z + 0.625F, z + 0.625F, br * 0.6F, w);
+                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.375F, y + 0.375F, z + 0.625F, z + 0.375F, light, 0, w);
+                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.625F, y + 0.625F, z + 0.375F, z + 0.625F, light, 1, w);
+                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.375F, y + 0.625F, z + 0.375F, z + 0.375F, light, 2, w);
+                this.renderPistonSideX(x - 0.25F + 1.0F - length, x - 0.25F + 1.0F, y + 0.625F, y + 0.375F, z + 0.625F, z + 0.625F, light, 3, w);
         }
 
         this.northRotation = 0;
@@ -672,7 +680,7 @@ public class TileRenderer {
         int data = this.level.getData(x, y, z);
         int dir = data & 7;
         boolean flipped = (data & 8) > 0;
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         boolean hadFixed = this.fixedTexture != null;
         if (!hadFixed) {
             this.fixedTexture = Tile.stoneBrick.getTexture(0);
@@ -700,12 +708,8 @@ public class TileRenderer {
             this.fixedTexture = null;
         }
 
-        float br = tt.getBrightness(this.level, x, y, z);
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(br, br, br);
+        this.useLight(tt.getLightColor(this.level, x, y, z));
+        t.color(1.0F, 1.0F, 1.0F);
         Icon tex = tt.getTexture(0);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
@@ -719,14 +723,14 @@ public class TileRenderer {
         float xv = 0.0625F;
         float zv = 0.0625F;
         float yv = 0.625F;
-        corners[0] = Vec3.newTemp(-xv, 0.0, -zv);
-        corners[1] = Vec3.newTemp(xv, 0.0, -zv);
-        corners[2] = Vec3.newTemp(xv, 0.0, zv);
-        corners[3] = Vec3.newTemp(-xv, 0.0, zv);
-        corners[4] = Vec3.newTemp(-xv, yv, -zv);
-        corners[5] = Vec3.newTemp(xv, yv, -zv);
-        corners[6] = Vec3.newTemp(xv, yv, zv);
-        corners[7] = Vec3.newTemp(-xv, yv, zv);
+        corners[0] = Vec3.newPermanent(-xv, 0.0, -zv);
+        corners[1] = Vec3.newPermanent(xv, 0.0, -zv);
+        corners[2] = Vec3.newPermanent(xv, 0.0, zv);
+        corners[3] = Vec3.newPermanent(-xv, 0.0, zv);
+        corners[4] = Vec3.newPermanent(-xv, yv, -zv);
+        corners[5] = Vec3.newPermanent(xv, yv, -zv);
+        corners[6] = Vec3.newPermanent(xv, yv, zv);
+        corners[7] = Vec3.newPermanent(-xv, yv, zv);
 
         for (int i = 0; i < 8; i++) {
             if (flipped) {
@@ -820,6 +824,7 @@ public class TileRenderer {
                 c3 = corners[4];
             }
 
+            quadNormal(c0.x, c0.y, c0.z, c1.x, c1.y, c1.z, c2.x, c2.y, c2.z);
             t.vertexUV(c0.x, c0.y, c0.z, u0, v1);
             t.vertexUV(c1.x, c1.y, c1.z, u1, v1);
             t.vertexUV(c2.x, c2.y, c2.z, u1, v0);
@@ -830,7 +835,7 @@ public class TileRenderer {
     }
 
     public boolean tesselateFireInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         Icon tex = ((FireTile)tt).getLayerIcon(0);
         Icon tex2 = ((FireTile)tt).getLayerIcon(1);
         if (this.fixedTexture != null) {
@@ -838,8 +843,8 @@ public class TileRenderer {
             tex2 = this.fixedTexture;
         }
 
-        float br = tt.getBrightness(this.level, x, y, z);
-        t.color(br, br, br);
+        this.useLight(LightColor.glowing(tt.getLightColor(this.level, x, y, z), Tile.lightEmission[tt.id]));
+        t.color(1.0F, 1.0F, 1.0F);
         double u0 = tex.getU(0.0);
         double u1 = tex.getU(15.99F);
         double v0 = tex.getV(0.0);
@@ -1011,7 +1016,7 @@ public class TileRenderer {
     }
 
     public boolean tesselateDustInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         RedStoneDustTile dust = (RedStoneDustTile)tt;
         int data = this.level.getData(x, y, z);
         Icon cross = dust.getTexture(1, data);
@@ -1025,7 +1030,10 @@ public class TileRenderer {
             lineOverlay = this.fixedTexture;
         }
 
-        float br = tt.getBrightness(this.level, x, y, z);
+        // Powered dust gives a faint light of its own, and glows a little.
+        int light = LightColor.max(tt.getLightColor(this.level, x, y, z), LightColor.pack(0, data / 2));
+        this.useLight(LightColor.glowing(light, data / 3));
+        t.normal(0.0F, 1.0F, 0.0F);
         float pow = data / 15.0F;
         float red = pow * 0.6F + 0.4F;
         if (data == 0) {
@@ -1042,7 +1050,7 @@ public class TileRenderer {
             blue = 0.0F;
         }
 
-        t.color(br * red, br * green, br * blue);
+        t.color(red, green, blue);
         boolean w = RedStoneDustTile.shouldConnectTo(this.level, x - 1, y, z, 1)
             || !this.level.isSolidTile(x - 1, y, z) && RedStoneDustTile.shouldConnectTo(this.level, x - 1, y - 1, z, -1);
         boolean e = RedStoneDustTile.shouldConnectTo(this.level, x + 1, y, z, 3)
@@ -1124,7 +1132,7 @@ public class TileRenderer {
             t.vertexUV(x1, y + 0.015625F, o, u1, v0);
             t.vertexUV(x0, y + 0.015625F, o, u0, v0);
             t.vertexUV(x0, y + 0.015625F, z1, u0, v1);
-            t.color(br, br, br);
+            t.color(1.0F, 1.0F, 1.0F);
             t.vertexUV(x1, y + 0.015625F, z1, ou1, ov1);
             t.vertexUV(x1, y + 0.015625F, o, ou1, ov0);
             t.vertexUV(x0, y + 0.015625F, o, ou0, ov0);
@@ -1134,7 +1142,7 @@ public class TileRenderer {
             t.vertexUV(x1, y + 0.015625F, o, u0, v1);
             t.vertexUV(x0, y + 0.015625F, o, u0, v0);
             t.vertexUV(x0, y + 0.015625F, z1, u1, v0);
-            t.color(br, br, br);
+            t.color(1.0F, 1.0F, 1.0F);
             t.vertexUV(x1, y + 0.015625F, z1, ou1, ov1);
             t.vertexUV(x1, y + 0.015625F, o, ou0, ov1);
             t.vertexUV(x0, y + 0.015625F, o, ou0, ov0);
@@ -1151,12 +1159,13 @@ public class TileRenderer {
             ov0 = lineOverlay.getV(0.0);
             ov1 = lineOverlay.getV(15.99F);
             if (this.level.isSolidTile(x - 1, y, z) && this.level.getTile(x - 1, y + 1, z) == Tile.redStoneDust.id) {
-                t.color(br * red, br * green, br * blue);
+                t.normal(1.0F, 0.0F, 0.0F);
+                t.color(red, green, blue);
                 t.vertexUV(x + 0.015625F, y + 1 + 0.021875F, z + 1, u1, v0);
                 t.vertexUV(x + 0.015625F, y + 0, z + 1, u0, v0);
                 t.vertexUV(x + 0.015625F, y + 0, z + 0, u0, v1);
                 t.vertexUV(x + 0.015625F, y + 1 + 0.021875F, z + 0, u1, v1);
-                t.color(br, br, br);
+                t.color(1.0F, 1.0F, 1.0F);
                 t.vertexUV(x + 0.015625F, y + 1 + 0.021875F, z + 1, ou1, ov0);
                 t.vertexUV(x + 0.015625F, y + 0, z + 1, ou0, ov0);
                 t.vertexUV(x + 0.015625F, y + 0, z + 0, ou0, ov1);
@@ -1164,12 +1173,13 @@ public class TileRenderer {
             }
 
             if (this.level.isSolidTile(x + 1, y, z) && this.level.getTile(x + 1, y + 1, z) == Tile.redStoneDust.id) {
-                t.color(br * red, br * green, br * blue);
+                t.normal(-1.0F, 0.0F, 0.0F);
+                t.color(red, green, blue);
                 t.vertexUV(x + 1 - 0.015625F, y + 0, z + 1, u0, v1);
                 t.vertexUV(x + 1 - 0.015625F, y + 1 + 0.021875F, z + 1, u1, v1);
                 t.vertexUV(x + 1 - 0.015625F, y + 1 + 0.021875F, z + 0, u1, v0);
                 t.vertexUV(x + 1 - 0.015625F, y + 0, z + 0, u0, v0);
-                t.color(br, br, br);
+                t.color(1.0F, 1.0F, 1.0F);
                 t.vertexUV(x + 1 - 0.015625F, y + 0, z + 1, ou0, ov1);
                 t.vertexUV(x + 1 - 0.015625F, y + 1 + 0.021875F, z + 1, ou1, ov1);
                 t.vertexUV(x + 1 - 0.015625F, y + 1 + 0.021875F, z + 0, ou1, ov0);
@@ -1177,12 +1187,13 @@ public class TileRenderer {
             }
 
             if (this.level.isSolidTile(x, y, z - 1) && this.level.getTile(x, y + 1, z - 1) == Tile.redStoneDust.id) {
-                t.color(br * red, br * green, br * blue);
+                t.normal(0.0F, 0.0F, 1.0F);
+                t.color(red, green, blue);
                 t.vertexUV(x + 1, y + 0, z + 0.015625F, u0, v1);
                 t.vertexUV(x + 1, y + 1 + 0.021875F, z + 0.015625F, u1, v1);
                 t.vertexUV(x + 0, y + 1 + 0.021875F, z + 0.015625F, u1, v0);
                 t.vertexUV(x + 0, y + 0, z + 0.015625F, u0, v0);
-                t.color(br, br, br);
+                t.color(1.0F, 1.0F, 1.0F);
                 t.vertexUV(x + 1, y + 0, z + 0.015625F, ou0, ov1);
                 t.vertexUV(x + 1, y + 1 + 0.021875F, z + 0.015625F, ou1, ov1);
                 t.vertexUV(x + 0, y + 1 + 0.021875F, z + 0.015625F, ou1, ov0);
@@ -1190,12 +1201,13 @@ public class TileRenderer {
             }
 
             if (this.level.isSolidTile(x, y, z + 1) && this.level.getTile(x, y + 1, z + 1) == Tile.redStoneDust.id) {
-                t.color(br * red, br * green, br * blue);
+                t.normal(0.0F, 0.0F, -1.0F);
+                t.color(red, green, blue);
                 t.vertexUV(x + 1, y + 1 + 0.021875F, z + 1 - 0.015625F, u1, v0);
                 t.vertexUV(x + 1, y + 0, z + 1 - 0.015625F, u0, v0);
                 t.vertexUV(x + 0, y + 0, z + 1 - 0.015625F, u0, v1);
                 t.vertexUV(x + 0, y + 1 + 0.021875F, z + 1 - 0.015625F, u1, v1);
-                t.color(br, br, br);
+                t.color(1.0F, 1.0F, 1.0F);
                 t.vertexUV(x + 1, y + 1 + 0.021875F, z + 1 - 0.015625F, ou1, ov0);
                 t.vertexUV(x + 1, y + 0, z + 1 - 0.015625F, ou0, ov0);
                 t.vertexUV(x + 0, y + 0, z + 1 - 0.015625F, ou0, ov1);
@@ -1207,7 +1219,7 @@ public class TileRenderer {
     }
 
     public boolean tesselateRailInWorld(RailTile railTile, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         int data = this.level.getData(x, y, z);
         Icon tex = railTile.getTexture(0, data);
         if (this.fixedTexture != null) {
@@ -1218,8 +1230,8 @@ public class TileRenderer {
             data &= 7;
         }
 
-        float br = railTile.getBrightness(this.level, x, y, z);
-        t.color(br, br, br);
+        this.useLight(railTile.getLightColor(this.level, x, y, z));
+        t.color(1.0F, 1.0F, 1.0F);
         double u0 = tex.getU(0.0);
         double u1 = tex.getU(15.99F);
         double v0 = tex.getV(0.0);
@@ -1262,6 +1274,8 @@ public class TileRenderer {
             y2++;
         }
 
+        // Both sides of the sheet are lit as its upper side.
+        quadNormal(x3, y3, z3, x2, y2, z2, x1, y1, z1);
         t.vertexUV(x0, y0, z0, u1, v0);
         t.vertexUV(x1, y1, z1, u1, v1);
         t.vertexUV(x2, y2, z2, u0, v1);
@@ -1274,19 +1288,20 @@ public class TileRenderer {
     }
 
     public boolean tesselateLadderInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         Icon tex = tt.getTexture(0);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
 
-        float br = tt.getBrightness(this.level, x, y, z);
-        t.color(br, br, br);
+        this.useLight(tt.getLightColor(this.level, x, y, z));
+        t.color(1.0F, 1.0F, 1.0F);
         double u0 = tex.getU(0.0);
         double u1 = tex.getU(15.99F);
         double v0 = tex.getV(0.0);
         double v1 = tex.getV(15.99F);
         int face = this.level.getData(x, y, z);
+        faceNormal(face);
         float o = 0.0F;
         float r = 0.05F;
         if (face == 5) {
@@ -1321,8 +1336,8 @@ public class TileRenderer {
     }
 
     public boolean tesselateCrossInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
-        float br = tt.getBrightness(this.level, x, y, z);
+        Tesselator t = this.t;
+        this.useLight(LightColor.glowing(tt.getLightColor(this.level, x, y, z), Tile.lightEmission[tt.id]));
         int col = tt.getColor(this.level, x, y, z);
         float r = (col >> 16 & 0xFF) / 255.0F;
         float g = (col >> 8 & 0xFF) / 255.0F;
@@ -1336,11 +1351,12 @@ public class TileRenderer {
             b = bb;
         }
 
-        t.color(br * r, br * g, br * b);
+        t.color(r, g, b);
         double xt = x;
         double yt = y;
         double zt = z;
-        if (tt == Tile.tallgrass) {
+        // By id, not by the object: a chunk built on another thread draws with a copy of the block.
+        if (tt.id == Tile.tallgrass.id) {
             long seed = x * 3129871 ^ z * 116129781L ^ y;
             seed = seed * seed * 42317861L + seed * 11L;
             xt += ((float)(seed >> 16 & 15L) / 15.0F - 0.5) * 0.5;
@@ -1353,15 +1369,15 @@ public class TileRenderer {
     }
 
     public boolean tesselateRowInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
-        float br = tt.getBrightness(this.level, x, y, z);
-        t.color(br, br, br);
+        Tesselator t = this.t;
+        this.useLight(tt.getLightColor(this.level, x, y, z));
+        t.color(1.0F, 1.0F, 1.0F);
         this.tesselateRowTexture(tt, this.level.getData(x, y, z), x, y - 0.0625F, z);
         return true;
     }
 
     public void tesselateTorch(Tile tt, double x, double y, double z, double xxa, double zza) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         Icon tex = tt.getTexture(0);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
@@ -1406,7 +1422,7 @@ public class TileRenderer {
     }
 
     public void tesselateCrossTexture(Tile tt, int data, double x, double y, double z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         Icon tex = tt.getTexture(0, data);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
@@ -1439,7 +1455,7 @@ public class TileRenderer {
     }
 
     public void tesselateRowTexture(Tile tt, int data, double x, double y, double z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         Icon tex = tt.getTexture(0, data);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
@@ -1492,7 +1508,7 @@ public class TileRenderer {
     }
 
     public boolean tesselateWaterInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         int col = tt.getColor(this.level, x, y, z);
         float r = (col >> 16 & 0xFF) / 255.0F;
         float g = (col >> 8 & 0xFF) / 255.0F;
@@ -1510,10 +1526,8 @@ public class TileRenderer {
         }
 
         boolean changed = false;
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
+        // Lava shines by itself.
+        int glow = Tile.lightEmission[tt.id];
         double yo0 = 0.0;
         double yo1 = 1.0;
         Material m = tt.material;
@@ -1539,8 +1553,13 @@ public class TileRenderer {
 
             double s = Mth.sin(angle) * radius;
             double c = Mth.cos(angle) * radius;
-            float br = tt.getBrightness(this.level, x, y, z);
-            t.color(c11 * br * r, c11 * br * g, c11 * br * b);
+            this.useLight(LightColor.glowing(tt.getLightColor(this.level, x, y, z), glow));
+            t.color(r, g, b);
+            // The surface leans with the flow: its normal follows the heights at its corners.
+            float dx = (h2 + h3 - h0 - h1) * 0.5F;
+            float dz = (h1 + h2 - h0 - h3) * 0.5F;
+            float len = Mth.sqrt(dx * dx + 1.0F + dz * dz);
+            t.normal(-dx / len, 1.0F / len, -dz / len);
             t.vertexUV(x + 0, y + h0, z + 0, tex.getU(8.0 - c - s), tex.getV(8.0 - c + s));
             t.vertexUV(x + 0, y + h1, z + 1, tex.getU(8.0 - c + s), tex.getV(8.0 + c + s));
             t.vertexUV(x + 1, y + h2, z + 1, tex.getU(8.0 + c + s), tex.getV(8.0 + c - s));
@@ -1548,8 +1567,8 @@ public class TileRenderer {
         }
 
         if (this.noCulling || down) {
-            float br = tt.getBrightness(this.level, x, y - 1, z);
-            t.color(c10 * br, c10 * br, c10 * br);
+            this.useLight(LightColor.glowing(tt.getLightColor(this.level, x, y - 1, z), glow));
+            t.color(1.0F, 1.0F, 1.0F);
             this.renderFaceUp(tt, x, y, z, tt.getTexture(0));
             changed = true;
         }
@@ -1620,14 +1639,9 @@ public class TileRenderer {
                 double v01 = tex.getV((1.0F - hh0) * 16.0F * scale);
                 double v02 = tex.getV((1.0F - hh1) * 16.0F * scale);
                 double v1 = tex.getV((16 - 0.01) * scale);
-                float br = tt.getBrightness(this.level, xt, yt, zt);
-                if (face < 2) {
-                    br *= c2;
-                } else {
-                    br *= c3;
-                }
-
-                t.color(c11 * br * r, c11 * br * g, c11 * br * b);
+                this.useLight(LightColor.glowing(tt.getLightColor(this.level, xt, yt, zt), glow));
+                faceNormal(face + 2);
+                t.color(r, g, b);
                 t.vertexUV(x0, y + hh0, z0, u0, v01);
                 t.vertexUV(x1, y + hh1, z1, u1, v02);
                 t.vertexUV(x1, y + 0, z1, u1, v1);
@@ -1671,56 +1685,87 @@ public class TileRenderer {
         return 1.0F - h / count;
     }
 
-    public void renderBlock(Tile tt, Level level, int x, int y, int z) {
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
-        Tesselator t = Tesselator.instance;
+    /**
+     * Draws a falling block (sand, gravel) round the origin, its lowest corner at x, y, z in the world, as the mesh draws
+     * the block placed in the world: every corner of every face in the light the mesh gives it there, with its ambient
+     * occlusion. Between places, the light of each corner is the light it would have in each place the block overlaps,
+     * weighed by how much of the block is in it. The places round it are lit as they would be with the falling blocks
+     * as blocks where they are (cover, the falling blocks this frame: see LightVolume.fallingLightAt), as the mesh shades
+     * the world's blocks round it. So a block looks just as it did placed when it starts to fall, its light changes
+     * smoothly as it falls, and it looks just as it will once it lands.
+     */
+    public void renderFalling(Tile tt, LevelSource level, double x, double y, double z, LightVolume cover) {
+        this.level = level;
+        this.cover = cover;
+        boolean smooth = Minecraft.useAmbientOcclusion();
+        int bx = Mth.floor(x);
+        int by = Mth.floor(y);
+        int bz = Mth.floor(z);
+        float fx = (float)(x - bx);
+        float fy = (float)(y - by);
+        float fz = (float)(z - bz);
+        float[] sums = this.fallingLight;
+        Arrays.fill(sums, 0.0F);
+        float total = 0.0F;
+
+        for (int place = 0; place < 8; place++) {
+            float w = ((place & 1) == 0 ? 1.0F - fx : fx) * ((place & 2) == 0 ? 1.0F - fy : fy) * ((place & 4) == 0 ? 1.0F - fz : fz);
+            if (w <= 1.0E-4F) {
+                continue;
+            }
+
+            int px = bx + (place & 1);
+            int py = by + (place >> 1 & 1);
+            int pz = bz + (place >> 2 & 1);
+            total += w;
+
+            for (int face = 0; face < 6; face++) {
+                if (smooth) {
+                    this.lightCorners(tt, px, py, pz, face);
+                } else {
+                    // Flat lighting, as the mesh draws it without smooth lighting: the face in the light in front of it.
+                    int[] n = FACE_NORMAL[face];
+                    int light = onEdge(tt, face) ? this.lightAt(tt, px + n[0], py + n[1], pz + n[2]) : this.lightAt(tt, px, py, pz);
+                    this.light1 = this.light2 = this.light3 = this.light4 = LightColor.glowing(light, tt.getGlow(level, px, py, pz, face));
+                }
+
+                int at = face * 16;
+                LightColor.addTo(sums, at, this.light1, w);
+                LightColor.addTo(sums, at + 4, this.light2, w);
+                LightColor.addTo(sums, at + 8, this.light3, w);
+                LightColor.addTo(sums, at + 12, this.light4, w);
+            }
+        }
+
+        this.cover = null;
+        int col = tt.getColor(level, bx, by, bz);
+        float r = (col >> 16 & 0xFF) / 255.0F;
+        float g = (col >> 8 & 0xFF) / 255.0F;
+        float b = (col & 0xFF) / 255.0F;
+        if (GameRenderer.anaglyph3d) {
+            float rr = (r * 30.0F + g * 59.0F + b * 11.0F) / 100.0F;
+            float gg = (r * 30.0F + g * 70.0F) / 100.0F;
+            float bb = (r * 30.0F + b * 70.0F) / 100.0F;
+            r = rr;
+            g = gg;
+            b = bb;
+        }
+
+        Tesselator t = this.t;
         t.begin();
-        float center = tt.getBrightness(level, x, y, z);
-        float br = tt.getBrightness(level, x, y - 1, z);
-        if (br < center) {
-            br = center;
+        t.color(r, g, b);
+        this.applyAmbienceOcclusion = true;
+
+        for (int face = 0; face < 6; face++) {
+            int at = face * 16;
+            this.light1 = LightColor.average(sums, at, total);
+            this.light2 = LightColor.average(sums, at + 4, total);
+            this.light3 = LightColor.average(sums, at + 8, total);
+            this.light4 = LightColor.average(sums, at + 12, total);
+            this.renderFace(tt, face, -0.5, -0.5, -0.5, tt.getTexture(face));
         }
 
-        t.color(c10 * br, c10 * br, c10 * br);
-        this.renderFaceUp(tt, -0.5, -0.5, -0.5, tt.getTexture(0));
-        br = tt.getBrightness(level, x, y + 1, z);
-        if (br < center) {
-            br = center;
-        }
-
-        t.color(c11 * br, c11 * br, c11 * br);
-        this.renderFaceDown(tt, -0.5, -0.5, -0.5, tt.getTexture(1));
-        br = tt.getBrightness(level, x, y, z - 1);
-        if (br < center) {
-            br = center;
-        }
-
-        t.color(c2 * br, c2 * br, c2 * br);
-        this.renderNorth(tt, -0.5, -0.5, -0.5, tt.getTexture(2));
-        br = tt.getBrightness(level, x, y, z + 1);
-        if (br < center) {
-            br = center;
-        }
-
-        t.color(c2 * br, c2 * br, c2 * br);
-        this.renderSouth(tt, -0.5, -0.5, -0.5, tt.getTexture(3));
-        br = tt.getBrightness(level, x - 1, y, z);
-        if (br < center) {
-            br = center;
-        }
-
-        t.color(c3 * br, c3 * br, c3 * br);
-        this.renderWest(tt, -0.5, -0.5, -0.5, tt.getTexture(4));
-        br = tt.getBrightness(level, x + 1, y, z);
-        if (br < center) {
-            br = center;
-        }
-
-        t.color(c3 * br, c3 * br, c3 * br);
-        this.renderEast(tt, -0.5, -0.5, -0.5, tt.getTexture(5));
+        this.applyAmbienceOcclusion = false;
         t.end();
     }
 
@@ -1738,621 +1783,246 @@ public class TileRenderer {
             b = bb;
         }
 
-        return Minecraft.useAmbientOcclusion()
-            ? this.tesselateBlockInWorldWithAmbienceOcclusion(tt, x, y, z, r, g, b)
-            : this.tesselateBlockInWorld(tt, x, y, z, r, g, b);
+        return this.tesselateBlockInWorld(tt, x, y, z, r, g, b);
     }
 
-    public boolean tesselateBlockInWorldWithAmbienceOcclusion(Tile tt, int pX, int pY, int pZ, float pBaseRed, float pBaseGreen, float pBaseBlue) {
-        this.applyAmbienceOcclusion = true;
-        boolean i = false;
-        float ll1 = this.ll000;
-        float ll2 = this.ll000;
-        float ll3 = this.ll000;
-        float ll4 = this.ll000;
-        boolean tint0 = true;
-        boolean tint1 = true;
-        boolean tint2 = true;
-        boolean tint3 = true;
-        boolean tint4 = true;
-        boolean tint5 = true;
-        this.ll000 = tt.getBrightness(this.level, pX, pY, pZ);
-        this.llx00 = tt.getBrightness(this.level, pX - 1, pY, pZ);
-        this.ll0y0 = tt.getBrightness(this.level, pX, pY - 1, pZ);
-        this.ll00z = tt.getBrightness(this.level, pX, pY, pZ - 1);
-        this.llX00 = tt.getBrightness(this.level, pX + 1, pY, pZ);
-        this.ll0Y0 = tt.getBrightness(this.level, pX, pY + 1, pZ);
-        this.ll00Z = tt.getBrightness(this.level, pX, pY, pZ + 1);
-        this.llTransXY0 = Tile.transculent[this.level.getTile(pX + 1, pY + 1, pZ)];
-        this.llTransXy0 = Tile.transculent[this.level.getTile(pX + 1, pY - 1, pZ)];
-        this.llTransX0Z = Tile.transculent[this.level.getTile(pX + 1, pY, pZ + 1)];
-        this.llTransX0z = Tile.transculent[this.level.getTile(pX + 1, pY, pZ - 1)];
-        this.llTransxY0 = Tile.transculent[this.level.getTile(pX - 1, pY + 1, pZ)];
-        this.llTransxy0 = Tile.transculent[this.level.getTile(pX - 1, pY - 1, pZ)];
-        this.llTransx0z = Tile.transculent[this.level.getTile(pX - 1, pY, pZ - 1)];
-        this.llTransx0Z = Tile.transculent[this.level.getTile(pX - 1, pY, pZ + 1)];
-        this.llTrans0YZ = Tile.transculent[this.level.getTile(pX, pY + 1, pZ + 1)];
-        this.llTrans0Yz = Tile.transculent[this.level.getTile(pX, pY + 1, pZ - 1)];
-        this.llTrans0yZ = Tile.transculent[this.level.getTile(pX, pY - 1, pZ + 1)];
-        this.llTrans0yz = Tile.transculent[this.level.getTile(pX, pY - 1, pZ - 1)];
-        if (tt instanceof GrassTile) {
-            tint5 = false;
-            tint4 = false;
-            tint3 = false;
-            tint2 = false;
-            tint0 = false;
-        }
-
-        if (this.fixedTexture != null) {
-            tint5 = false;
-            tint4 = false;
-            tint3 = false;
-            tint2 = false;
-            tint0 = false;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX, pY - 1, pZ, 0)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.ll0y0;
-                ll3 = this.ll0y0;
-                ll2 = this.ll0y0;
-                ll1 = this.ll0y0;
-            } else {
-                pY--;
-                this.llxy0 = tt.getBrightness(this.level, pX - 1, pY, pZ);
-                this.ll0yz = tt.getBrightness(this.level, pX, pY, pZ - 1);
-                this.ll0yZ = tt.getBrightness(this.level, pX, pY, pZ + 1);
-                this.llXy0 = tt.getBrightness(this.level, pX + 1, pY, pZ);
-                if (!this.llTrans0yz && !this.llTransxy0) {
-                    this.llxyz = this.llxy0;
-                } else {
-                    this.llxyz = tt.getBrightness(this.level, pX - 1, pY, pZ - 1);
-                }
-
-                if (!this.llTrans0yZ && !this.llTransxy0) {
-                    this.llxyZ = this.llxy0;
-                } else {
-                    this.llxyZ = tt.getBrightness(this.level, pX - 1, pY, pZ + 1);
-                }
-
-                if (!this.llTrans0yz && !this.llTransXy0) {
-                    this.llXyz = this.llXy0;
-                } else {
-                    this.llXyz = tt.getBrightness(this.level, pX + 1, pY, pZ - 1);
-                }
-
-                if (!this.llTrans0yZ && !this.llTransXy0) {
-                    this.llXyZ = this.llXy0;
-                } else {
-                    this.llXyZ = tt.getBrightness(this.level, pX + 1, pY, pZ + 1);
-                }
-
-                pY++;
-                ll1 = (this.llxyZ + this.llxy0 + this.ll0yZ + this.ll0y0) / 4.0F;
-                ll4 = (this.ll0yZ + this.ll0y0 + this.llXyZ + this.llXy0) / 4.0F;
-                ll3 = (this.ll0y0 + this.ll0yz + this.llXy0 + this.llXyz) / 4.0F;
-                ll2 = (this.llxy0 + this.llxyz + this.ll0y0 + this.ll0yz) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = (tint0 ? pBaseRed : 1.0F) * 0.5F;
-            this.c1g = this.c2g = this.c3g = this.c4g = (tint0 ? pBaseGreen : 1.0F) * 0.5F;
-            this.c1b = this.c2b = this.c3b = this.c4b = (tint0 ? pBaseBlue : 1.0F) * 0.5F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            this.renderFaceUp(tt, pX, pY, pZ, tt.getTexture(this.level, pX, pY, pZ, 0));
-            i = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX, pY + 1, pZ, 1)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.ll0Y0;
-                ll3 = this.ll0Y0;
-                ll2 = this.ll0Y0;
-                ll1 = this.ll0Y0;
-            } else {
-                pY++;
-                this.llxY0 = tt.getBrightness(this.level, pX - 1, pY, pZ);
-                this.llXY0 = tt.getBrightness(this.level, pX + 1, pY, pZ);
-                this.ll0Yz = tt.getBrightness(this.level, pX, pY, pZ - 1);
-                this.ll0YZ = tt.getBrightness(this.level, pX, pY, pZ + 1);
-                if (!this.llTrans0Yz && !this.llTransxY0) {
-                    this.llxYz = this.llxY0;
-                } else {
-                    this.llxYz = tt.getBrightness(this.level, pX - 1, pY, pZ - 1);
-                }
-
-                if (!this.llTrans0Yz && !this.llTransXY0) {
-                    this.llXYz = this.llXY0;
-                } else {
-                    this.llXYz = tt.getBrightness(this.level, pX + 1, pY, pZ - 1);
-                }
-
-                if (!this.llTrans0YZ && !this.llTransxY0) {
-                    this.llxYZ = this.llxY0;
-                } else {
-                    this.llxYZ = tt.getBrightness(this.level, pX - 1, pY, pZ + 1);
-                }
-
-                if (!this.llTrans0YZ && !this.llTransXY0) {
-                    this.llXYZ = this.llXY0;
-                } else {
-                    this.llXYZ = tt.getBrightness(this.level, pX + 1, pY, pZ + 1);
-                }
-
-                pY--;
-                ll4 = (this.llxYZ + this.llxY0 + this.ll0YZ + this.ll0Y0) / 4.0F;
-                ll1 = (this.ll0YZ + this.ll0Y0 + this.llXYZ + this.llXY0) / 4.0F;
-                ll2 = (this.ll0Y0 + this.ll0Yz + this.llXY0 + this.llXYz) / 4.0F;
-                ll3 = (this.llxY0 + this.llxYz + this.ll0Y0 + this.ll0Yz) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = tint1 ? pBaseRed : 1.0F;
-            this.c1g = this.c2g = this.c3g = this.c4g = tint1 ? pBaseGreen : 1.0F;
-            this.c1b = this.c2b = this.c3b = this.c4b = tint1 ? pBaseBlue : 1.0F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            this.renderFaceDown(tt, pX, pY, pZ, tt.getTexture(this.level, pX, pY, pZ, 1));
-            i = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX, pY, pZ - 1, 2)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.ll00z;
-                ll3 = this.ll00z;
-                ll2 = this.ll00z;
-                ll1 = this.ll00z;
-            } else {
-                pZ--;
-                this.llx0z = tt.getBrightness(this.level, pX - 1, pY, pZ);
-                this.ll0yz = tt.getBrightness(this.level, pX, pY - 1, pZ);
-                this.ll0Yz = tt.getBrightness(this.level, pX, pY + 1, pZ);
-                this.llX0z = tt.getBrightness(this.level, pX + 1, pY, pZ);
-                if (!this.llTransx0z && !this.llTrans0yz) {
-                    this.llxyz = this.llx0z;
-                } else {
-                    this.llxyz = tt.getBrightness(this.level, pX - 1, pY - 1, pZ);
-                }
-
-                if (!this.llTransx0z && !this.llTrans0Yz) {
-                    this.llxYz = this.llx0z;
-                } else {
-                    this.llxYz = tt.getBrightness(this.level, pX - 1, pY + 1, pZ);
-                }
-
-                if (!this.llTransX0z && !this.llTrans0yz) {
-                    this.llXyz = this.llX0z;
-                } else {
-                    this.llXyz = tt.getBrightness(this.level, pX + 1, pY - 1, pZ);
-                }
-
-                if (!this.llTransX0z && !this.llTrans0Yz) {
-                    this.llXYz = this.llX0z;
-                } else {
-                    this.llXYz = tt.getBrightness(this.level, pX + 1, pY + 1, pZ);
-                }
-
-                pZ++;
-                ll1 = (this.llx0z + this.llxYz + this.ll00z + this.ll0Yz) / 4.0F;
-                ll2 = (this.ll00z + this.ll0Yz + this.llX0z + this.llXYz) / 4.0F;
-                ll3 = (this.ll0yz + this.ll00z + this.llXyz + this.llX0z) / 4.0F;
-                ll4 = (this.llxyz + this.llx0z + this.ll0yz + this.ll00z) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = (tint2 ? pBaseRed : 1.0F) * 0.8F;
-            this.c1g = this.c2g = this.c3g = this.c4g = (tint2 ? pBaseGreen : 1.0F) * 0.8F;
-            this.c1b = this.c2b = this.c3b = this.c4b = (tint2 ? pBaseBlue : 1.0F) * 0.8F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            Icon tex = tt.getTexture(this.level, pX, pY, pZ, 2);
-            this.renderNorth(tt, pX, pY, pZ, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                this.c1r *= pBaseRed;
-                this.c2r *= pBaseRed;
-                this.c3r *= pBaseRed;
-                this.c4r *= pBaseRed;
-                this.c1g *= pBaseGreen;
-                this.c2g *= pBaseGreen;
-                this.c3g *= pBaseGreen;
-                this.c4g *= pBaseGreen;
-                this.c1b *= pBaseBlue;
-                this.c2b *= pBaseBlue;
-                this.c3b *= pBaseBlue;
-                this.c4b *= pBaseBlue;
-                this.renderNorth(tt, pX, pY, pZ, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            i = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX, pY, pZ + 1, 3)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.ll00Z;
-                ll3 = this.ll00Z;
-                ll2 = this.ll00Z;
-                ll1 = this.ll00Z;
-            } else {
-                pZ++;
-                this.llx0Z = tt.getBrightness(this.level, pX - 1, pY, pZ);
-                this.llX0Z = tt.getBrightness(this.level, pX + 1, pY, pZ);
-                this.ll0yZ = tt.getBrightness(this.level, pX, pY - 1, pZ);
-                this.ll0YZ = tt.getBrightness(this.level, pX, pY + 1, pZ);
-                if (!this.llTransx0Z && !this.llTrans0yZ) {
-                    this.llxyZ = this.llx0Z;
-                } else {
-                    this.llxyZ = tt.getBrightness(this.level, pX - 1, pY - 1, pZ);
-                }
-
-                if (!this.llTransx0Z && !this.llTrans0YZ) {
-                    this.llxYZ = this.llx0Z;
-                } else {
-                    this.llxYZ = tt.getBrightness(this.level, pX - 1, pY + 1, pZ);
-                }
-
-                if (!this.llTransX0Z && !this.llTrans0yZ) {
-                    this.llXyZ = this.llX0Z;
-                } else {
-                    this.llXyZ = tt.getBrightness(this.level, pX + 1, pY - 1, pZ);
-                }
-
-                if (!this.llTransX0Z && !this.llTrans0YZ) {
-                    this.llXYZ = this.llX0Z;
-                } else {
-                    this.llXYZ = tt.getBrightness(this.level, pX + 1, pY + 1, pZ);
-                }
-
-                pZ--;
-                ll1 = (this.llx0Z + this.llxYZ + this.ll00Z + this.ll0YZ) / 4.0F;
-                ll4 = (this.ll00Z + this.ll0YZ + this.llX0Z + this.llXYZ) / 4.0F;
-                ll3 = (this.ll0yZ + this.ll00Z + this.llXyZ + this.llX0Z) / 4.0F;
-                ll2 = (this.llxyZ + this.llx0Z + this.ll0yZ + this.ll00Z) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = (tint3 ? pBaseRed : 1.0F) * 0.8F;
-            this.c1g = this.c2g = this.c3g = this.c4g = (tint3 ? pBaseGreen : 1.0F) * 0.8F;
-            this.c1b = this.c2b = this.c3b = this.c4b = (tint3 ? pBaseBlue : 1.0F) * 0.8F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            Icon tex = tt.getTexture(this.level, pX, pY, pZ, 3);
-            this.renderSouth(tt, pX, pY, pZ, tt.getTexture(this.level, pX, pY, pZ, 3));
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                this.c1r *= pBaseRed;
-                this.c2r *= pBaseRed;
-                this.c3r *= pBaseRed;
-                this.c4r *= pBaseRed;
-                this.c1g *= pBaseGreen;
-                this.c2g *= pBaseGreen;
-                this.c3g *= pBaseGreen;
-                this.c4g *= pBaseGreen;
-                this.c1b *= pBaseBlue;
-                this.c2b *= pBaseBlue;
-                this.c3b *= pBaseBlue;
-                this.c4b *= pBaseBlue;
-                this.renderSouth(tt, pX, pY, pZ, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            i = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX - 1, pY, pZ, 4)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.llx00;
-                ll3 = this.llx00;
-                ll2 = this.llx00;
-                ll1 = this.llx00;
-            } else {
-                this.llxy0 = tt.getBrightness(this.level, --pX, pY - 1, pZ);
-                this.llx0z = tt.getBrightness(this.level, pX, pY, pZ - 1);
-                this.llx0Z = tt.getBrightness(this.level, pX, pY, pZ + 1);
-                this.llxY0 = tt.getBrightness(this.level, pX, pY + 1, pZ);
-                if (!this.llTransx0z && !this.llTransxy0) {
-                    this.llxyz = this.llx0z;
-                } else {
-                    this.llxyz = tt.getBrightness(this.level, pX, pY - 1, pZ - 1);
-                }
-
-                if (!this.llTransx0Z && !this.llTransxy0) {
-                    this.llxyZ = this.llx0Z;
-                } else {
-                    this.llxyZ = tt.getBrightness(this.level, pX, pY - 1, pZ + 1);
-                }
-
-                if (!this.llTransx0z && !this.llTransxY0) {
-                    this.llxYz = this.llx0z;
-                } else {
-                    this.llxYz = tt.getBrightness(this.level, pX, pY + 1, pZ - 1);
-                }
-
-                if (!this.llTransx0Z && !this.llTransxY0) {
-                    this.llxYZ = this.llx0Z;
-                } else {
-                    this.llxYZ = tt.getBrightness(this.level, pX, pY + 1, pZ + 1);
-                }
-
-                pX++;
-                ll4 = (this.llxy0 + this.llxyZ + this.llx00 + this.llx0Z) / 4.0F;
-                ll1 = (this.llx00 + this.llx0Z + this.llxY0 + this.llxYZ) / 4.0F;
-                ll2 = (this.llx0z + this.llx00 + this.llxYz + this.llxY0) / 4.0F;
-                ll3 = (this.llxyz + this.llxy0 + this.llx0z + this.llx00) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = (tint4 ? pBaseRed : 1.0F) * 0.6F;
-            this.c1g = this.c2g = this.c3g = this.c4g = (tint4 ? pBaseGreen : 1.0F) * 0.6F;
-            this.c1b = this.c2b = this.c3b = this.c4b = (tint4 ? pBaseBlue : 1.0F) * 0.6F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            Icon tex = tt.getTexture(this.level, pX, pY, pZ, 4);
-            this.renderWest(tt, pX, pY, pZ, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                this.c1r *= pBaseRed;
-                this.c2r *= pBaseRed;
-                this.c3r *= pBaseRed;
-                this.c4r *= pBaseRed;
-                this.c1g *= pBaseGreen;
-                this.c2g *= pBaseGreen;
-                this.c3g *= pBaseGreen;
-                this.c4g *= pBaseGreen;
-                this.c1b *= pBaseBlue;
-                this.c2b *= pBaseBlue;
-                this.c3b *= pBaseBlue;
-                this.c4b *= pBaseBlue;
-                this.renderWest(tt, pX, pY, pZ, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            i = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, pX + 1, pY, pZ, 5)) {
-            if (this.blsmooth <= 0) {
-                ll4 = this.llX00;
-                ll3 = this.llX00;
-                ll2 = this.llX00;
-                ll1 = this.llX00;
-            } else {
-                this.llXy0 = tt.getBrightness(this.level, ++pX, pY - 1, pZ);
-                this.llX0z = tt.getBrightness(this.level, pX, pY, pZ - 1);
-                this.llX0Z = tt.getBrightness(this.level, pX, pY, pZ + 1);
-                this.llXY0 = tt.getBrightness(this.level, pX, pY + 1, pZ);
-                if (!this.llTransXy0 && !this.llTransX0z) {
-                    this.llXyz = this.llX0z;
-                } else {
-                    this.llXyz = tt.getBrightness(this.level, pX, pY - 1, pZ - 1);
-                }
-
-                if (!this.llTransXy0 && !this.llTransX0Z) {
-                    this.llXyZ = this.llX0Z;
-                } else {
-                    this.llXyZ = tt.getBrightness(this.level, pX, pY - 1, pZ + 1);
-                }
-
-                if (!this.llTransXY0 && !this.llTransX0z) {
-                    this.llXYz = this.llX0z;
-                } else {
-                    this.llXYz = tt.getBrightness(this.level, pX, pY + 1, pZ - 1);
-                }
-
-                if (!this.llTransXY0 && !this.llTransX0Z) {
-                    this.llXYZ = this.llX0Z;
-                } else {
-                    this.llXYZ = tt.getBrightness(this.level, pX, pY + 1, pZ + 1);
-                }
-
-                pX--;
-                ll1 = (this.llXy0 + this.llXyZ + this.llX00 + this.llX0Z) / 4.0F;
-                ll4 = (this.llX00 + this.llX0Z + this.llXY0 + this.llXYZ) / 4.0F;
-                ll3 = (this.llX0z + this.llX00 + this.llXYz + this.llXY0) / 4.0F;
-                ll2 = (this.llXyz + this.llXy0 + this.llX0z + this.llX00) / 4.0F;
-            }
-
-            this.c1r = this.c2r = this.c3r = this.c4r = (tint5 ? pBaseRed : 1.0F) * 0.6F;
-            this.c1g = this.c2g = this.c3g = this.c4g = (tint5 ? pBaseGreen : 1.0F) * 0.6F;
-            this.c1b = this.c2b = this.c3b = this.c4b = (tint5 ? pBaseBlue : 1.0F) * 0.6F;
-            this.c1r *= ll1;
-            this.c1g *= ll1;
-            this.c1b *= ll1;
-            this.c2r *= ll2;
-            this.c2g *= ll2;
-            this.c2b *= ll2;
-            this.c3r *= ll3;
-            this.c3g *= ll3;
-            this.c3b *= ll3;
-            this.c4r *= ll4;
-            this.c4g *= ll4;
-            this.c4b *= ll4;
-            Icon tex = tt.getTexture(this.level, pX, pY, pZ, 5);
-            this.renderEast(tt, pX, pY, pZ, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                this.c1r *= pBaseRed;
-                this.c2r *= pBaseRed;
-                this.c3r *= pBaseRed;
-                this.c4r *= pBaseRed;
-                this.c1g *= pBaseGreen;
-                this.c2g *= pBaseGreen;
-                this.c3g *= pBaseGreen;
-                this.c4g *= pBaseGreen;
-                this.c1b *= pBaseBlue;
-                this.c2b *= pBaseBlue;
-                this.c3b *= pBaseBlue;
-                this.c4b *= pBaseBlue;
-                this.renderEast(tt, pX, pY, pZ, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            i = true;
-        }
-
-        this.applyAmbienceOcclusion = false;
-        return i;
+    /** Draws the next vertices in a light, a {@link LightColor}. */
+    private void useLight(int light) {
+        this.t.tex2(light);
     }
 
+    /** Sets the normal of the next vertices to the way a face of a block looks: see {@link #FACE_NORMAL}. */
+    private void faceNormal(int face) {
+        if (face >= 0 && face < 6) {
+            int[] n = FACE_NORMAL[face];
+            this.t.normal(n[0], n[1], n[2]);
+        } else {
+            this.t.normal(0.0F, 0.0F, 0.0F);
+        }
+    }
+
+    /** Sets the normal of the next vertices to that of a flat quad whose first three corners, anticlockwise, are a, b, c. */
+    private void quadNormal(double ax, double ay, double az, double bx, double by, double bz, double cx, double cy, double cz) {
+        double ux = bx - ax;
+        double uy = by - ay;
+        double uz = bz - az;
+        double vx = cx - ax;
+        double vy = cy - ay;
+        double vz = cz - az;
+        double nx = uy * vz - uz * vy;
+        double ny = uz * vx - ux * vz;
+        double nz = ux * vy - uy * vx;
+        double length = Math.sqrt(nx * nx + ny * ny + nz * nz);
+        if (length > 1.0E-9) {
+            this.t.normal((float)(nx / length), (float)(ny / length), (float)(nz / length));
+        }
+    }
+
+    /** Whether a face of the block's current shape lies on the edge of its place, so that it looks into the next one. */
+    private static boolean onEdge(Tile tt, int face) {
+        switch (face) {
+            case 0:
+                return tt.yy0 <= 0.0;
+            case 1:
+                return tt.yy1 >= 1.0;
+            case 2:
+                return tt.zz0 <= 0.0;
+            case 3:
+                return tt.zz1 >= 1.0;
+            case 4:
+                return tt.xx0 <= 0.0;
+            default:
+                return tt.xx1 >= 1.0;
+        }
+    }
+
+    /**
+     * Draws the faces of a block's current shape that can be seen, coloured r, g, b. Each face is lit by the space it
+     * looks into (the next place for a face on the edge of the block, its own for one inside it, such as the top of a
+     * slab) and glows as much as it shines by itself. With smooth lighting each corner of a face takes the light of
+     * the places around it instead, and how many of them are filled by blocks that hide it (ambient occlusion): see
+     * {@link #lightCorners}.
+     */
     public boolean tesselateBlockInWorld(Tile tt, int x, int y, int z, float r, float g, float b) {
-        this.applyAmbienceOcclusion = false;
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        boolean smooth = Minecraft.useAmbientOcclusion();
+        // Each corner in its own light, even lit flat: the light tells the shaders where the corner's places are.
+        this.applyAmbienceOcclusion = true;
         boolean changed = false;
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
-        float r11 = c11 * r;
-        float g11 = c11 * g;
-        float b11 = c11 * b;
-        float r10 = c10;
-        float r2 = c2;
-        float r3 = c3;
-        float g10 = c10;
-        float g2 = c2;
-        float g3 = c3;
-        float b10 = c10;
-        float b2 = c2;
-        float b3 = c3;
-        if (tt != Tile.grass) {
-            r10 *= r;
-            r2 *= r;
-            r3 *= r;
-            g10 *= g;
-            g2 *= g;
-            g3 *= g;
-            b10 *= b;
-            b2 *= b;
-            b3 *= b;
+        boolean grass = tt instanceof GrassTile;
+        int centerLight = smooth ? 0 : tt.getLightColor(this.level, x, y, z);
+
+        for (int face = 0; face < 6; face++) {
+            int[] n = FACE_NORMAL[face];
+            int nx = x + n[0];
+            int ny = y + n[1];
+            int nz = z + n[2];
+            if (this.noCulling || tt.shouldRenderFace(this.level, nx, ny, nz, face)) {
+                if (smooth) {
+                    this.lightCorners(tt, x, y, z, face);
+                } else {
+                    boolean edge = onEdge(tt, face);
+                    int light = LightColor.glowing(edge ? tt.getLightColor(this.level, nx, ny, nz) : centerLight, tt.getGlow(this.level, x, y, z, face));
+                    this.lightFlat(light, face, edge);
+                }
+
+                // As in b1.7.3, grass and a block drawn with a texture of its own (a crack) take their colour on top only.
+                boolean tint = face == 1 || !grass && this.fixedTexture == null;
+                t.color(tint ? r : 1.0F, tint ? g : 1.0F, tint ? b : 1.0F);
+                Icon tex = tt.getTexture(this.level, x, y, z, face);
+                this.renderFace(tt, face, x, y, z, tex);
+                if (face >= 2 && fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
+                    t.color(r, g, b);
+                    this.renderFace(tt, face, x, y, z, ((GrassTile)tt).getSideOverlayIcon());
+                }
+
+                changed = true;
+            }
         }
 
-        float centerBrightness = tt.getBrightness(this.level, x, y, z);
-        if (this.noCulling || tt.shouldRenderFace(this.level, x, y - 1, z, 0)) {
-            float br = tt.getBrightness(this.level, x, y - 1, z);
-            t.color(r10 * br, g10 * br, b10 * br);
-            this.renderFaceUp(tt, x, y, z, tt.getTexture(this.level, x, y, z, 0));
-            changed = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, x, y + 1, z, 1)) {
-            float br = tt.getBrightness(this.level, x, y + 1, z);
-            if (tt.yy1 != 1.0 && !tt.material.isLiquid()) {
-                br = centerBrightness;
-            }
-
-            t.color(r11 * br, g11 * br, b11 * br);
-            this.renderFaceDown(tt, x, y, z, tt.getTexture(this.level, x, y, z, 1));
-            changed = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, x, y, z - 1, 2)) {
-            float br = tt.getBrightness(this.level, x, y, z - 1);
-            if (tt.zz0 > 0.0) {
-                br = centerBrightness;
-            }
-
-            t.color(r2 * br, g2 * br, b2 * br);
-            Icon tex = tt.getTexture(this.level, x, y, z, 2);
-            this.renderNorth(tt, x, y, z, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                t.color(r2 * br * r, g2 * br * g, b2 * br * b);
-                this.renderNorth(tt, x, y, z, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            changed = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, x, y, z + 1, 3)) {
-            float br = tt.getBrightness(this.level, x, y, z + 1);
-            if (tt.zz1 < 1.0) {
-                br = centerBrightness;
-            }
-
-            t.color(r2 * br, g2 * br, b2 * br);
-            Icon tex = tt.getTexture(this.level, x, y, z, 3);
-            this.renderSouth(tt, x, y, z, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                t.color(r2 * br * r, g2 * br * g, b2 * br * b);
-                this.renderSouth(tt, x, y, z, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            changed = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, x - 1, y, z, 4)) {
-            float br = tt.getBrightness(this.level, x - 1, y, z);
-            if (tt.xx0 > 0.0) {
-                br = centerBrightness;
-            }
-
-            t.color(r3 * br, g3 * br, b3 * br);
-            Icon tex = tt.getTexture(this.level, x, y, z, 4);
-            this.renderWest(tt, x, y, z, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                t.color(r3 * br * r, g3 * br * g, b3 * br * b);
-                this.renderWest(tt, x, y, z, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            changed = true;
-        }
-
-        if (this.noCulling || tt.shouldRenderFace(this.level, x + 1, y, z, 5)) {
-            float br = tt.getBrightness(this.level, x + 1, y, z);
-            if (tt.xx1 < 1.0) {
-                br = centerBrightness;
-            }
-
-            t.color(r3 * br, g3 * br, b3 * br);
-            Icon tex = tt.getTexture(this.level, x, y, z, 5);
-            this.renderEast(tt, x, y, z, tex);
-            if (fancyGraphics && this.fixedTexture == null && isGrassSide(tt, tex)) {
-                t.color(r3 * br * r, g3 * br * g, b3 * br * b);
-                this.renderEast(tt, x, y, z, ((GrassTile)tt).getSideOverlayIcon());
-            }
-
-            changed = true;
-        }
-
+        this.applyAmbienceOcclusion = false;
         return changed;
+    }
+
+    /**
+     * Works out the light of the four corners of a face, for the face methods to draw. Each corner takes the light of
+     * the space in front of the face and of the three places around the corner, sky and block light each on their own,
+     * and counts how many of those four are filled by a block that hides the corner from the light all round; the
+     * shader darkens it for them (ambient occlusion), so light running along a wall stays as bright as it is and only
+     * the corners go dark.
+     */
+    private void lightCorners(Tile tt, int x, int y, int z, int face) {
+        int[] n = FACE_NORMAL[face];
+        int[] u = FACE_U[face];
+        int[] v = FACE_V[face];
+        boolean edge = onEdge(tt, face);
+        int fx = edge ? x + n[0] : x;
+        int fy = edge ? y + n[1] : y;
+        int fz = edge ? z + n[2] : z;
+        int center = this.lightAt(tt, fx, fy, fz);
+        int centerHidden = this.hides(this.level.getTile(fx, fy, fz));
+        int glow = tt.getGlow(this.level, x, y, z, face);
+
+        // The four places beside the front one: along -U, +U, -V and +V.
+        for (int e = 0; e < 4; e++) {
+            int[] d = e < 2 ? u : v;
+            int sign = (e & 1) == 0 ? -1 : 1;
+            int ex = fx + d[0] * sign;
+            int ey = fy + d[1] * sign;
+            int ez = fz + d[2] * sign;
+            int tile = this.level.getTile(ex, ey, ez);
+            this.edgeLight[e] = this.lightAt(tt, ex, ey, ez);
+            this.edgeHidden[e] = this.hides(tile);
+            this.edgeOpen[e] = Tile.transculent[tile];
+        }
+
+        for (int corner = 0; corner < 4; corner++) {
+            int su = FACE_CORNERS[face][corner * 2];
+            int sv = FACE_CORNERS[face][corner * 2 + 1];
+            int eu = su < 0 ? 0 : 1;
+            int ev = sv < 0 ? 2 : 3;
+            int cornerLight;
+            int cornerHidden;
+            if (!this.edgeOpen[eu] && !this.edgeOpen[ev]) {
+                // Walled off on both sides: the corner block cannot be seen, so the U side stands in for it.
+                cornerLight = this.edgeLight[eu];
+                cornerHidden = this.edgeHidden[eu];
+            } else {
+                int cx = fx + u[0] * su + v[0] * sv;
+                int cy = fy + u[1] * su + v[1] * sv;
+                int cz = fz + u[2] * su + v[2] * sv;
+                cornerLight = this.lightAt(tt, cx, cy, cz);
+                cornerHidden = this.hides(this.level.getTile(cx, cy, cz));
+            }
+
+            int light = LightColor.blend(this.edgeLight[eu], this.edgeLight[ev], cornerLight, center);
+            int hidden = this.edgeHidden[eu] + this.edgeHidden[ev] + cornerHidden + centerHidden;
+            light = LightColor.glowing(LightColor.occluded(light, hidden), glow);
+            if (edge) {
+                light = LightColor.placed(light, frontOf(face, su, sv, true));
+            }
+
+            switch (corner) {
+                case 0:
+                    this.light1 = light;
+                    break;
+                case 1:
+                    this.light2 = light;
+                    break;
+                case 2:
+                    this.light3 = light;
+                    break;
+                default:
+                    this.light4 = light;
+            }
+        }
+    }
+
+    /** Whether a block hides the corners beside it from the light all round: 1 if it fills its place and gives off no light. */
+    private int hides(int tile) {
+        return Tile.solid[tile] && Tile.lightEmission[tile] == 0 ? 1 : 0;
+    }
+
+    /**
+     * The light a block is drawn with where it faces the place at x, y, z: for a falling block, the light there with the
+     * falling blocks as blocks where they are (see LightVolume.fallingLightAt).
+     */
+    private int lightAt(Tile tt, int x, int y, int z) {
+        int light = tt.getLightColor(this.level, x, y, z);
+        return this.cover == null ? light : this.cover.fallingLightAt(x, y, z, light);
+    }
+
+    /**
+     * Lights a face flat, all its corners alike; on the edge of its place, each corner tells the shaders which way the
+     * place in front of the face lies from it, as lightCorners does.
+     */
+    private void lightFlat(int light, int face, boolean edge) {
+        int[] corners = FACE_CORNERS[face];
+        this.light1 = edge ? LightColor.placed(light, frontOf(face, corners[0], corners[1], false)) : light;
+        this.light2 = edge ? LightColor.placed(light, frontOf(face, corners[2], corners[3], false)) : light;
+        this.light3 = edge ? LightColor.placed(light, frontOf(face, corners[4], corners[5], false)) : light;
+        this.light4 = edge ? LightColor.placed(light, frontOf(face, corners[6], corners[7], false)) : light;
+    }
+
+    /**
+     * Which way the place in front of a face lies from its corner su, sv (the signs along the face's U and V), as
+     * {@link LightColor#placed} keeps it, for a corner lit smoothly or flat.
+     */
+    private static int frontOf(int face, int su, int sv, boolean smooth) {
+        int[] n = FACE_NORMAL[face];
+        int[] u = FACE_U[face];
+        int[] v = FACE_V[face];
+        // The face's two axes: x and z for one that looks up or down, x and y for one that looks along z, y and z for
+        // one that looks along x.
+        int first = n[0] != 0 ? 1 : 0;
+        int second = n[2] != 0 ? 1 : 2;
+        // The place's middle is half a block from the corner against su along U and against sv along V.
+        int along1 = -(su * u[first] + sv * v[first]);
+        int along2 = -(su * u[second] + sv * v[second]);
+        int place = (along1 > 0 ? 2 : 0) | (along2 > 0 ? 4 : 0);
+        return smooth ? place | 1 | (u[second] != 0 ? 8 : 0) : place | 8;
+    }
+
+    private void renderFace(Tile tt, int face, double x, double y, double z, Icon tex) {
+        switch (face) {
+            case 0:
+                this.renderFaceUp(tt, x, y, z, tex);
+                break;
+            case 1:
+                this.renderFaceDown(tt, x, y, z, tex);
+                break;
+            case 2:
+                this.renderNorth(tt, x, y, z, tex);
+                break;
+            case 3:
+                this.renderSouth(tt, x, y, z, tex);
+                break;
+            case 4:
+                this.renderWest(tt, x, y, z, tex);
+                break;
+            default:
+                this.renderEast(tt, x, y, z, tex);
+        }
     }
 
     public boolean tesselateCactusInWorld(Tile tt, int x, int y, int z) {
@@ -2373,51 +2043,35 @@ public class TileRenderer {
     }
 
     public boolean tesselateCactusInWorld(Tile tt, int x, int y, int z, float r, float g, float b) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
         boolean changed = false;
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
-        float r10 = c10 * r;
-        float r11 = c11 * r;
-        float r2 = c2 * r;
-        float r3 = c3 * r;
-        float g10 = c10 * g;
-        float g11 = c11 * g;
-        float g2 = c2 * g;
-        float g3 = c3 * g;
-        float b10 = c10 * b;
-        float b11 = c11 * b;
-        float b2 = c2 * b;
-        float b3 = c3 * b;
+        t.color(r, g, b);
         float s = 0.0625F;
-        float centerBrightness = tt.getBrightness(this.level, x, y, z);
+        int centerLight = tt.getLightColor(this.level, x, y, z);
         if (this.noCulling || tt.shouldRenderFace(this.level, x, y - 1, z, 0)) {
-            float br = tt.getBrightness(this.level, x, y - 1, z);
-            t.color(r10 * br, g10 * br, b10 * br);
+            this.useLight(tt.getLightColor(this.level, x, y - 1, z));
             this.renderFaceUp(tt, x, y, z, tt.getTexture(this.level, x, y, z, 0));
             changed = true;
         }
 
         if (this.noCulling || tt.shouldRenderFace(this.level, x, y + 1, z, 1)) {
-            float br = tt.getBrightness(this.level, x, y + 1, z);
+            int light = tt.getLightColor(this.level, x, y + 1, z);
             if (tt.yy1 != 1.0 && !tt.material.isLiquid()) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r11 * br, g11 * br, b11 * br);
+            this.useLight(light);
             this.renderFaceDown(tt, x, y, z, tt.getTexture(this.level, x, y, z, 1));
             changed = true;
         }
 
         if (this.noCulling || tt.shouldRenderFace(this.level, x, y, z - 1, 2)) {
-            float br = tt.getBrightness(this.level, x, y, z - 1);
+            int light = tt.getLightColor(this.level, x, y, z - 1);
             if (tt.zz0 > 0.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r2 * br, g2 * br, b2 * br);
+            this.useLight(light);
             t.addOffset(0.0F, 0.0F, s);
             this.renderNorth(tt, x, y, z, tt.getTexture(this.level, x, y, z, 2));
             t.addOffset(0.0F, 0.0F, -s);
@@ -2425,12 +2079,12 @@ public class TileRenderer {
         }
 
         if (this.noCulling || tt.shouldRenderFace(this.level, x, y, z + 1, 3)) {
-            float br = tt.getBrightness(this.level, x, y, z + 1);
+            int light = tt.getLightColor(this.level, x, y, z + 1);
             if (tt.zz1 < 1.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r2 * br, g2 * br, b2 * br);
+            this.useLight(light);
             t.addOffset(0.0F, 0.0F, -s);
             this.renderSouth(tt, x, y, z, tt.getTexture(this.level, x, y, z, 3));
             t.addOffset(0.0F, 0.0F, s);
@@ -2438,12 +2092,12 @@ public class TileRenderer {
         }
 
         if (this.noCulling || tt.shouldRenderFace(this.level, x - 1, y, z, 4)) {
-            float br = tt.getBrightness(this.level, x - 1, y, z);
+            int light = tt.getLightColor(this.level, x - 1, y, z);
             if (tt.xx0 > 0.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r3 * br, g3 * br, b3 * br);
+            this.useLight(light);
             t.addOffset(s, 0.0F, 0.0F);
             this.renderWest(tt, x, y, z, tt.getTexture(this.level, x, y, z, 4));
             t.addOffset(-s, 0.0F, 0.0F);
@@ -2451,12 +2105,12 @@ public class TileRenderer {
         }
 
         if (this.noCulling || tt.shouldRenderFace(this.level, x + 1, y, z, 5)) {
-            float br = tt.getBrightness(this.level, x + 1, y, z);
+            int light = tt.getLightColor(this.level, x + 1, y, z);
             if (tt.xx1 < 1.0) {
-                br = centerBrightness;
+                light = centerLight;
             }
 
-            t.color(r3 * br, g3 * br, b3 * br);
+            this.useLight(light);
             t.addOffset(-s, 0.0F, 0.0F);
             this.renderEast(tt, x, y, z, tt.getTexture(this.level, x, y, z, 5));
             t.addOffset(s, 0.0F, 0.0F);
@@ -2563,95 +2217,22 @@ public class TileRenderer {
     }
 
     public boolean tesselateDoorInWorld(Tile tt, int x, int y, int z) {
-        Tesselator t = Tesselator.instance;
-        DoorTile dt = (DoorTile)tt;
-        boolean changed = false;
-        float c10 = 0.5F;
-        float c11 = 1.0F;
-        float c2 = 0.8F;
-        float c3 = 0.6F;
-        float centerBrightness = tt.getBrightness(this.level, x, y, z);
-        float br = tt.getBrightness(this.level, x, y - 1, z);
-        if (dt.yy0 > 0.0) {
-            br = centerBrightness;
+        Tesselator t = this.t;
+        int centerLight = tt.getLightColor(this.level, x, y, z);
+        t.color(1.0F, 1.0F, 1.0F);
+
+        for (int face = 0; face < 6; face++) {
+            int[] n = FACE_NORMAL[face];
+            this.useLight(onEdge(tt, face) ? tt.getLightColor(this.level, x + n[0], y + n[1], z + n[2]) : centerLight);
+            this.renderFace(tt, face, x, y, z, tt.getTexture(this.level, x, y, z, face));
         }
 
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c10 * br, c10 * br, c10 * br);
-        this.renderFaceUp(tt, x, y, z, tt.getTexture(this.level, x, y, z, 0));
-        changed = true;
-        br = tt.getBrightness(this.level, x, y + 1, z);
-        if (dt.yy1 < 1.0) {
-            br = centerBrightness;
-        }
-
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c11 * br, c11 * br, c11 * br);
-        this.renderFaceDown(tt, x, y, z, tt.getTexture(this.level, x, y, z, 1));
-        changed = true;
-        br = tt.getBrightness(this.level, x, y, z - 1);
-        if (dt.zz0 > 0.0) {
-            br = centerBrightness;
-        }
-
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c2 * br, c2 * br, c2 * br);
-        Icon tex = tt.getTexture(this.level, x, y, z, 2);
-        this.renderNorth(tt, x, y, z, tex);
-        changed = true;
-        br = tt.getBrightness(this.level, x, y, z + 1);
-        if (dt.zz1 < 1.0) {
-            br = centerBrightness;
-        }
-
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c2 * br, c2 * br, c2 * br);
-        tex = tt.getTexture(this.level, x, y, z, 3);
-        this.renderSouth(tt, x, y, z, tex);
-        changed = true;
-        br = tt.getBrightness(this.level, x - 1, y, z);
-        if (dt.xx0 > 0.0) {
-            br = centerBrightness;
-        }
-
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c3 * br, c3 * br, c3 * br);
-        tex = tt.getTexture(this.level, x, y, z, 4);
-        this.renderWest(tt, x, y, z, tex);
-        changed = true;
-        br = tt.getBrightness(this.level, x + 1, y, z);
-        if (dt.xx1 < 1.0) {
-            br = centerBrightness;
-        }
-
-        if (Tile.lightEmission[tt.id] > 0) {
-            br = 1.0F;
-        }
-
-        t.color(c3 * br, c3 * br, c3 * br);
-        tex = tt.getTexture(this.level, x, y, z, 5);
-        this.renderEast(tt, x, y, z, tex);
-        changed = true;
-        return changed;
+        return true;
     }
 
     public void renderFaceUp(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(0.0F, -1.0F, 0.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -2713,13 +2294,13 @@ public class TileRenderer {
         double z0 = z + tt.zz0;
         double z1 = z + tt.zz1;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x0, y0, z1, u2, v2);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x0, y0, z0, u0, v0);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x1, y0, z0, u, v);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x1, y0, z1, u1, v1);
         } else {
             t.vertexUV(x0, y0, z1, u2, v2);
@@ -2730,7 +2311,8 @@ public class TileRenderer {
     }
 
     public void renderFaceDown(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(0.0F, 1.0F, 0.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -2792,13 +2374,13 @@ public class TileRenderer {
         double z0 = z + tt.zz0;
         double z1 = z + tt.zz1;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x1, y1, z1, u1, v1);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x1, y1, z0, u, v);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x0, y1, z0, u0, v0);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x0, y1, z1, u2, v2);
         } else {
             t.vertexUV(x1, y1, z1, u1, v1);
@@ -2809,7 +2391,8 @@ public class TileRenderer {
     }
 
     public void renderNorth(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(0.0F, 0.0F, -1.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -2871,13 +2454,13 @@ public class TileRenderer {
         double y1 = y + tt.yy1;
         double z0 = z + tt.zz0;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x0, y1, z0, u, v);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x1, y1, z0, u0, v0);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x1, y0, z0, u2, v2);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x0, y0, z0, u1, v1);
         } else {
             t.vertexUV(x0, y1, z0, u, v);
@@ -2888,7 +2471,8 @@ public class TileRenderer {
     }
 
     public void renderSouth(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(0.0F, 0.0F, 1.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -2950,13 +2534,13 @@ public class TileRenderer {
         double y1 = y + tt.yy1;
         double z1 = z + tt.zz1;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x0, y1, z1, u0, v0);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x0, y0, z1, u2, v2);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x1, y0, z1, u1, v1);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x1, y1, z1, u, v);
         } else {
             t.vertexUV(x0, y1, z1, u0, v0);
@@ -2967,7 +2551,8 @@ public class TileRenderer {
     }
 
     public void renderWest(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(-1.0F, 0.0F, 0.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -3029,13 +2614,13 @@ public class TileRenderer {
         double z0 = z + tt.zz0;
         double z1 = z + tt.zz1;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x0, y1, z1, u, v);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x0, y1, z0, u0, v0);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x0, y0, z0, u2, v2);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x0, y0, z1, u1, v1);
         } else {
             t.vertexUV(x0, y1, z1, u, v);
@@ -3046,7 +2631,8 @@ public class TileRenderer {
     }
 
     public void renderEast(Tile tt, double x, double y, double z, Icon tex) {
-        Tesselator t = Tesselator.instance;
+        Tesselator t = this.t;
+        t.normal(1.0F, 0.0F, 0.0F);
         if (this.fixedTexture != null) {
             tex = this.fixedTexture;
         }
@@ -3108,13 +2694,13 @@ public class TileRenderer {
         double z0 = z + tt.zz0;
         double z1 = z + tt.zz1;
         if (this.applyAmbienceOcclusion) {
-            t.color(this.c1r, this.c1g, this.c1b);
+            t.tex2(this.light1);
             t.vertexUV(x1, y0, z1, u2, v2);
-            t.color(this.c2r, this.c2g, this.c2b);
+            t.tex2(this.light2);
             t.vertexUV(x1, y0, z0, u1, v1);
-            t.color(this.c3r, this.c3g, this.c3b);
+            t.tex2(this.light3);
             t.vertexUV(x1, y1, z0, u, v);
-            t.color(this.c4r, this.c4g, this.c4b);
+            t.tex2(this.light4);
             t.vertexUV(x1, y1, z1, u0, v0);
         } else {
             t.vertexUV(x1, y0, z1, u2, v2);
@@ -3124,189 +2710,97 @@ public class TileRenderer {
         }
     }
 
-    public void renderTile(Tile tile, int data, float br) {
-        Tesselator t = Tesselator.instance;
+    /**
+     * Draws a block as an item (in a menu, in the hand, dropped, in a minecart), centred on the origin, in the current
+     * light: by the item lights in menus, by the world's light (see {@link WorldLight#setLight}) in the world. In the
+     * world a block that gives off light shines by itself, on the faces that do (see {@link Tile#getItemGlow}).
+     */
+    public void renderTile(Tile tile, int data) {
+        Tesselator t = this.t;
         if (this.useColor) {
             int col = tile.getColor(data);
             float r = (col >> 16 & 0xFF) / 255.0F;
             float g = (col >> 8 & 0xFF) / 255.0F;
             float b = (col & 0xFF) / 255.0F;
-            GL11.glColor4f(r * br, g * br, b * br, 1.0F);
+            RenderSystem.color(r, g, b, 1.0F);
         }
 
+        this.itemLight = WorldLight.isOn() && Tile.lightEmission[tile.id] > 0 ? WorldLight.getLight() : -1;
         int shape = tile.getRenderShape();
-        if (shape != 0 && shape != 16) {
+        if (shape == 1 || shape == 6 || shape == 2) {
+            // Plants, crops and torches are lit from all round, as in the world.
+            t.begin();
+            t.normal(0.0F, 0.0F, 0.0F);
+            if (this.itemLight != -1) {
+                t.tex2(LightColor.glowing(this.itemLight, tile.getItemGlow(0, data)));
+            }
+
             if (shape == 1) {
-                t.begin();
-                t.normal(0.0F, -1.0F, 0.0F);
                 this.tesselateCrossTexture(tile, data, -0.5, -0.5, -0.5);
-                t.end();
-            } else if (shape == 13) {
-                tile.updateDefaultShape();
-                GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
-                float s = 0.0625F;
-                t.begin();
-                t.normal(0.0F, -1.0F, 0.0F);
-                this.renderFaceUp(tile, 0.0, 0.0, 0.0, tile.getTexture(0));
-                t.end();
-                t.begin();
-                t.normal(0.0F, 1.0F, 0.0F);
-                this.renderFaceDown(tile, 0.0, 0.0, 0.0, tile.getTexture(1));
-                t.end();
-                t.begin();
-                t.normal(0.0F, 0.0F, -1.0F);
-                t.addOffset(0.0F, 0.0F, s);
-                this.renderNorth(tile, 0.0, 0.0, 0.0, tile.getTexture(2));
-                t.addOffset(0.0F, 0.0F, -s);
-                t.end();
-                t.begin();
-                t.normal(0.0F, 0.0F, 1.0F);
-                t.addOffset(0.0F, 0.0F, -s);
-                this.renderSouth(tile, 0.0, 0.0, 0.0, tile.getTexture(3));
-                t.addOffset(0.0F, 0.0F, s);
-                t.end();
-                t.begin();
-                t.normal(-1.0F, 0.0F, 0.0F);
-                t.addOffset(s, 0.0F, 0.0F);
-                this.renderWest(tile, 0.0, 0.0, 0.0, tile.getTexture(4));
-                t.addOffset(-s, 0.0F, 0.0F);
-                t.end();
-                t.begin();
-                t.normal(1.0F, 0.0F, 0.0F);
-                t.addOffset(-s, 0.0F, 0.0F);
-                this.renderEast(tile, 0.0, 0.0, 0.0, tile.getTexture(5));
-                t.addOffset(s, 0.0F, 0.0F);
-                t.end();
-                GL11.glTranslatef(0.5F, 0.5F, 0.5F);
             } else if (shape == 6) {
-                t.begin();
-                t.normal(0.0F, -1.0F, 0.0F);
                 this.tesselateRowTexture(tile, data, -0.5, -0.5, -0.5);
-                t.end();
-            } else if (shape == 2) {
-                t.begin();
-                t.normal(0.0F, -1.0F, 0.0F);
+            } else {
                 this.tesselateTorch(tile, -0.5, -0.5, -0.5, 0.0, 0.0);
-                t.end();
+            }
+
+            t.end();
+        } else if (canRender(shape)) {
+            RenderSystem.translate(-0.5F, -0.5F, -0.5F);
+            t.begin();
+            if (shape == 13) {
+                // The cactus's sides are set in from the edge of its place.
+                tile.updateDefaultShape();
+                float s = 0.0625F;
+                this.renderFaceUp(tile, 0.0, 0.0, 0.0, tile.getTexture(0, data));
+                this.renderFaceDown(tile, 0.0, 0.0, 0.0, tile.getTexture(1, data));
+                t.addOffset(0.0F, 0.0F, s);
+                this.renderNorth(tile, 0.0, 0.0, 0.0, tile.getTexture(2, data));
+                t.addOffset(0.0F, 0.0F, -s * 2.0F);
+                this.renderSouth(tile, 0.0, 0.0, 0.0, tile.getTexture(3, data));
+                t.addOffset(s, 0.0F, s);
+                this.renderWest(tile, 0.0, 0.0, 0.0, tile.getTexture(4, data));
+                t.addOffset(-s * 2.0F, 0.0F, 0.0F);
+                this.renderEast(tile, 0.0, 0.0, 0.0, tile.getTexture(5, data));
+                t.addOffset(s, 0.0F, 0.0F);
             } else if (shape == 10) {
-                for (int i = 0; i < 2; i++) {
-                    if (i == 0) {
-                        tile.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 0.5F);
-                    }
-
-                    if (i == 1) {
-                        tile.setShape(0.0F, 0.0F, 0.5F, 1.0F, 0.5F, 1.0F);
-                    }
-
-                    GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
-                    t.begin();
-                    t.normal(0.0F, -1.0F, 0.0F);
-                    this.renderFaceUp(tile, 0.0, 0.0, 0.0, tile.getTexture(0));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 1.0F, 0.0F);
-                    this.renderFaceDown(tile, 0.0, 0.0, 0.0, tile.getTexture(1));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 0.0F, -1.0F);
-                    this.renderNorth(tile, 0.0, 0.0, 0.0, tile.getTexture(2));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 0.0F, 1.0F);
-                    this.renderSouth(tile, 0.0, 0.0, 0.0, tile.getTexture(3));
-                    t.end();
-                    t.begin();
-                    t.normal(-1.0F, 0.0F, 0.0F);
-                    this.renderWest(tile, 0.0, 0.0, 0.0, tile.getTexture(4));
-                    t.end();
-                    t.begin();
-                    t.normal(1.0F, 0.0F, 0.0F);
-                    this.renderEast(tile, 0.0, 0.0, 0.0, tile.getTexture(5));
-                    t.end();
-                    GL11.glTranslatef(0.5F, 0.5F, 0.5F);
-                }
-            } else if (shape == 11) {
-                for (int i = 0; i < 4; i++) {
-                    float w = 0.125F;
-                    if (i == 0) {
-                        tile.setShape(0.5F - w, 0.0F, 0.0F, 0.5F + w, 1.0F, w * 2.0F);
-                    }
-
-                    if (i == 1) {
-                        tile.setShape(0.5F - w, 0.0F, 1.0F - w * 2.0F, 0.5F + w, 1.0F, 1.0F);
-                    }
-
-                    w = 0.0625F;
-                    if (i == 2) {
-                        tile.setShape(0.5F - w, 1.0F - w * 3.0F, -w * 2.0F, 0.5F + w, 1.0F - w, 1.0F + w * 2.0F);
-                    }
-
-                    if (i == 3) {
-                        tile.setShape(0.5F - w, 0.5F - w * 3.0F, -w * 2.0F, 0.5F + w, 0.5F - w, 1.0F + w * 2.0F);
-                    }
-
-                    GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
-                    t.begin();
-                    t.normal(0.0F, -1.0F, 0.0F);
-                    this.renderFaceUp(tile, 0.0, 0.0, 0.0, tile.getTexture(0));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 1.0F, 0.0F);
-                    this.renderFaceDown(tile, 0.0, 0.0, 0.0, tile.getTexture(1));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 0.0F, -1.0F);
-                    this.renderNorth(tile, 0.0, 0.0, 0.0, tile.getTexture(2));
-                    t.end();
-                    t.begin();
-                    t.normal(0.0F, 0.0F, 1.0F);
-                    this.renderSouth(tile, 0.0, 0.0, 0.0, tile.getTexture(3));
-                    t.end();
-                    t.begin();
-                    t.normal(-1.0F, 0.0F, 0.0F);
-                    this.renderWest(tile, 0.0, 0.0, 0.0, tile.getTexture(4));
-                    t.end();
-                    t.begin();
-                    t.normal(1.0F, 0.0F, 0.0F);
-                    this.renderEast(tile, 0.0, 0.0, 0.0, tile.getTexture(5));
-                    t.end();
-                    GL11.glTranslatef(0.5F, 0.5F, 0.5F);
-                }
-
+                // Stairs: a full-width slab and the step on it.
+                tile.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 0.5F);
+                this.renderItemFaces(tile, data);
+                tile.setShape(0.0F, 0.0F, 0.5F, 1.0F, 0.5F, 1.0F);
+                this.renderItemFaces(tile, data);
                 tile.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
-            }
-        } else {
-            if (shape == 16) {
-                data = 1;
+            } else if (shape == 11) {
+                // A fence: two posts and the two rails between them.
+                float w = 0.125F;
+                tile.setShape(0.5F - w, 0.0F, 0.0F, 0.5F + w, 1.0F, w * 2.0F);
+                this.renderItemFaces(tile, data);
+                tile.setShape(0.5F - w, 0.0F, 1.0F - w * 2.0F, 0.5F + w, 1.0F, 1.0F);
+                this.renderItemFaces(tile, data);
+                w = 0.0625F;
+                tile.setShape(0.5F - w, 1.0F - w * 3.0F, -w * 2.0F, 0.5F + w, 1.0F - w, 1.0F + w * 2.0F);
+                this.renderItemFaces(tile, data);
+                tile.setShape(0.5F - w, 0.5F - w * 3.0F, -w * 2.0F, 0.5F + w, 0.5F - w, 1.0F + w * 2.0F);
+                this.renderItemFaces(tile, data);
+                tile.setShape(0.0F, 0.0F, 0.0F, 1.0F, 1.0F, 1.0F);
+            } else {
+                // A piston is shown facing up.
+                tile.updateDefaultShape();
+                this.renderItemFaces(tile, shape == 16 ? 1 : data);
             }
 
-            tile.updateDefaultShape();
-            GL11.glTranslatef(-0.5F, -0.5F, -0.5F);
-            t.begin();
-            t.normal(0.0F, -1.0F, 0.0F);
-            this.renderFaceUp(tile, 0.0, 0.0, 0.0, tile.getTexture(0, data));
             t.end();
-            t.begin();
-            t.normal(0.0F, 1.0F, 0.0F);
-            this.renderFaceDown(tile, 0.0, 0.0, 0.0, tile.getTexture(1, data));
-            t.end();
-            t.begin();
-            t.normal(0.0F, 0.0F, -1.0F);
-            this.renderNorth(tile, 0.0, 0.0, 0.0, tile.getTexture(2, data));
-            t.end();
-            t.begin();
-            t.normal(0.0F, 0.0F, 1.0F);
-            this.renderSouth(tile, 0.0, 0.0, 0.0, tile.getTexture(3, data));
-            t.end();
-            t.begin();
-            t.normal(-1.0F, 0.0F, 0.0F);
-            this.renderWest(tile, 0.0, 0.0, 0.0, tile.getTexture(4, data));
-            t.end();
-            t.begin();
-            t.normal(1.0F, 0.0F, 0.0F);
-            this.renderEast(tile, 0.0, 0.0, 0.0, tile.getTexture(5, data));
-            t.end();
-            GL11.glTranslatef(0.5F, 0.5F, 0.5F);
+            RenderSystem.translate(0.5F, 0.5F, 0.5F);
+        }
+    }
+
+    /** Draws the six faces of a block's current shape with the textures of an item of this data. */
+    private void renderItemFaces(Tile tile, int data) {
+        for (int face = 0; face < 6; face++) {
+            if (this.itemLight != -1) {
+                this.t.tex2(LightColor.glowing(this.itemLight, tile.getItemGlow(face, data)));
+            }
+
+            this.renderFace(tile, face, 0.0, 0.0, 0.0, tile.getTexture(face, data));
         }
     }
 

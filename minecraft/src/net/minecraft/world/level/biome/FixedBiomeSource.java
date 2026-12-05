@@ -14,6 +14,10 @@ public class FixedBiomeSource extends BiomeSource {
         this.downfall = downfall;
     }
 
+    public BiomeSource copy() {
+        return new FixedBiomeSource(this.biome, this.temperature, this.downfall);
+    }
+
     public Biome getBiome(ChunkPos chunk) {
         return this.biome;
     }

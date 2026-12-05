@@ -1,0 +1,230 @@
+# Leaving out the groups of faces that cannot show (QuadSlicer: those turned away from the eye in the world's pass,
+# those that cannot reach the shadow map in the sun's) must change nothing: every picture here is taken with it off,
+# then on keeping the faces edge on to the light, then off again (which must be the same as the first: else the scene
+# changes by itself, and no comparison here means anything), then on as the game has it (which keeps those faces too:
+# see TerrainRenderer.shadowEdgeOn). Every picture must be the same to the last bit. The shadow pass's choice turns on the time
+# of day (which way the light lies: the morning's sun, noon's straight above, the moon), the world's on where the eye
+# is. Each first picture waits until the view stops changing (the light round the camera after a jump, the sky after
+# the time changes).
+reset
+# A world of its own, made afresh each run: the scenes below dig and scramble it, which must not be kept for the
+# next run or for other suites (some scrambled states crash the game when the world ticks).
+world new fcworld 4242 normal
+freeze on
+# A fixed place: the game picks the spawn at random.
+tp 8.5 ground 8.5
+origin here
+time set noon
+# Over the forest, looking each way, straight down and up.
+camera set ~ ~25 ~ 0 15
+selftest faceculling off
+screenshot fc-south-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-south-exact nohud frames=5
+selftest faceculling off
+screenshot fc-south-whole2 nohud frames=5
+assert image @last fc-south-whole tolerance=0 max=0 diff=fc-south-drift
+assert image fc-south-exact fc-south-whole tolerance=0 max=0 diff=fc-south-exact-diff
+selftest faceculling on
+screenshot fc-south-culled nohud frames=5
+assert image @last fc-south-whole tolerance=0 max=0 diff=fc-south-diff
+selftest shadowlight
+camera set ~ ~25 ~ 90 25
+selftest faceculling off
+screenshot fc-west-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-west-exact nohud frames=5
+selftest faceculling off
+screenshot fc-west-whole2 nohud frames=5
+assert image @last fc-west-whole tolerance=0 max=0 diff=fc-west-drift
+assert image fc-west-exact fc-west-whole tolerance=0 max=0 diff=fc-west-exact-diff
+selftest faceculling on
+screenshot fc-west-culled nohud frames=5
+assert image @last fc-west-whole tolerance=0 max=0 diff=fc-west-diff
+camera set ~ ~40 ~ 0 89.9
+selftest faceculling off
+screenshot fc-down-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-down-exact nohud frames=5
+selftest faceculling off
+screenshot fc-down-whole2 nohud frames=5
+assert image @last fc-down-whole tolerance=0 max=0 diff=fc-down-drift
+assert image fc-down-exact fc-down-whole tolerance=0 max=0 diff=fc-down-exact-diff
+selftest faceculling on
+screenshot fc-down-culled nohud frames=5
+assert image @last fc-down-whole tolerance=0 max=0 diff=fc-down-diff
+camera set ~ ~3 ~ 225 -50
+selftest faceculling off
+screenshot fc-up-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-up-exact nohud frames=5
+selftest faceculling off
+screenshot fc-up-whole2 nohud frames=5
+assert image @last fc-up-whole tolerance=0 max=0 diff=fc-up-drift
+assert image fc-up-exact fc-up-whole tolerance=0 max=0 diff=fc-up-exact-diff
+selftest faceculling on
+screenshot fc-up-culled nohud frames=5
+assert image @last fc-up-whole tolerance=0 max=0 diff=fc-up-diff
+# The eye exactly on the planes of blocks' faces, where a face is edge on to it.
+camera set ~0 ~20 ~0 45 30
+selftest faceculling off
+screenshot fc-plane-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-plane-exact nohud frames=5
+selftest faceculling off
+screenshot fc-plane-whole2 nohud frames=5
+assert image @last fc-plane-whole tolerance=0 max=0 diff=fc-plane-drift
+assert image fc-plane-exact fc-plane-whole tolerance=0 max=0 diff=fc-plane-exact-diff
+selftest faceculling on
+screenshot fc-plane-culled nohud frames=5
+assert image @last fc-plane-whole tolerance=0 max=0 diff=fc-plane-diff
+# The morning's sun and the evening's, low on either side, and the moon.
+time set day
+waitframes 400
+camera set ~ ~25 ~ 0 15
+selftest faceculling off
+screenshot fc-morning-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-morning-exact nohud frames=5
+selftest faceculling off
+screenshot fc-morning-whole2 nohud frames=5
+assert image @last fc-morning-whole tolerance=0 max=0 diff=fc-morning-drift
+assert image fc-morning-exact fc-morning-whole tolerance=0 max=0 diff=fc-morning-exact-diff
+selftest faceculling on
+screenshot fc-morning-culled nohud frames=5
+assert image @last fc-morning-whole tolerance=0 max=0 diff=fc-morning-diff
+selftest shadowlight
+time set 11000
+waitframes 400
+selftest faceculling off
+screenshot fc-evening-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-evening-exact nohud frames=5
+selftest faceculling off
+screenshot fc-evening-whole2 nohud frames=5
+assert image @last fc-evening-whole tolerance=0 max=0 diff=fc-evening-drift
+assert image fc-evening-exact fc-evening-whole tolerance=0 max=0 diff=fc-evening-exact-diff
+selftest faceculling on
+screenshot fc-evening-culled nohud frames=5
+assert image @last fc-evening-whole tolerance=0 max=0 diff=fc-evening-diff
+selftest shadowlight
+time set midnight
+waitframes 400
+selftest faceculling off
+screenshot fc-moon-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-moon-exact nohud frames=5
+selftest faceculling off
+screenshot fc-moon-whole2 nohud frames=5
+assert image @last fc-moon-whole tolerance=0 max=0 diff=fc-moon-drift
+assert image fc-moon-exact fc-moon-whole tolerance=0 max=0 diff=fc-moon-exact-diff
+selftest faceculling on
+screenshot fc-moon-culled nohud frames=5
+assert image @last fc-moon-whole tolerance=0 max=0 diff=fc-moon-diff
+selftest shadowlight
+time set noon
+# Underground, in a room dug out of the hill: sections all round the eye, faces every way.
+fill ~-4 ~-24 ~-4 ~4 ~-20 ~4 air
+setblock ~-4 ~-21 ~0 lightGem
+setblock ~4 ~-21 ~2 lightGem
+camera set ~-3 ~-20.5 ~-3 -40 25
+selftest faceculling off
+screenshot fc-room-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-room-exact nohud frames=5
+selftest faceculling off
+screenshot fc-room-whole2 nohud frames=5
+assert image @last fc-room-whole tolerance=0 max=0 diff=fc-room-drift
+assert image fc-room-exact fc-room-whole tolerance=0 max=0 diff=fc-room-exact-diff
+selftest faceculling on
+screenshot fc-room-culled nohud frames=5
+assert image @last fc-room-whole tolerance=0 max=0 diff=fc-room-diff
+# The tiny view, its edge a few dozen blocks off, under a low sun: there the ground is cut open at the edge and the
+# light comes in through it (TerrainRenderer.openToLight), toward the sun and away from it.
+option viewDistance 3
+time set day
+waitframes 400
+camera set ~ ~25 ~ 0 30
+selftest faceculling off
+screenshot fc-tiny-morning-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-tiny-morning-exact nohud frames=5
+selftest faceculling off
+screenshot fc-tiny-morning-whole2 nohud frames=5
+assert image @last fc-tiny-morning-whole tolerance=0 max=0 diff=fc-tiny-morning-drift
+assert image fc-tiny-morning-exact fc-tiny-morning-whole tolerance=0 max=0 diff=fc-tiny-morning-exact-diff
+selftest faceculling on
+screenshot fc-tiny-morning-culled nohud frames=5
+assert image @last fc-tiny-morning-whole tolerance=0 max=0 diff=fc-tiny-morning-diff
+camera set ~ ~25 ~ 180 30
+selftest faceculling off
+screenshot fc-tiny-back-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-tiny-back-exact nohud frames=5
+selftest faceculling off
+screenshot fc-tiny-back-whole2 nohud frames=5
+assert image @last fc-tiny-back-whole tolerance=0 max=0 diff=fc-tiny-back-drift
+assert image fc-tiny-back-exact fc-tiny-back-whole tolerance=0 max=0 diff=fc-tiny-back-exact-diff
+selftest faceculling on
+screenshot fc-tiny-back-culled nohud frames=5
+assert image @last fc-tiny-back-whole tolerance=0 max=0 diff=fc-tiny-back-diff
+time set 11500
+waitframes 400
+camera set ~ ~25 ~ 0 30
+selftest faceculling off
+screenshot fc-tiny-evening-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-tiny-evening-exact nohud frames=5
+selftest faceculling off
+screenshot fc-tiny-evening-whole2 nohud frames=5
+assert image @last fc-tiny-evening-whole tolerance=0 max=0 diff=fc-tiny-evening-drift
+assert image fc-tiny-evening-exact fc-tiny-evening-whole tolerance=0 max=0 diff=fc-tiny-evening-exact-diff
+selftest faceculling on
+screenshot fc-tiny-evening-culled nohud frames=5
+assert image @last fc-tiny-evening-whole tolerance=0 max=0 diff=fc-tiny-evening-diff
+option viewDistance 0
+time set noon
+waitframes 400
+# Fast graphics: the leaves are solid cubes then, and their faces turned away from the sun go too.
+option graphics fast
+camera set ~ ~25 ~ 0 15
+selftest faceculling off
+screenshot fc-fast-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-fast-exact nohud frames=5
+selftest faceculling off
+screenshot fc-fast-whole2 nohud frames=5
+assert image @last fc-fast-whole tolerance=0 max=0 diff=fc-fast-drift
+assert image fc-fast-exact fc-fast-whole tolerance=0 max=0 diff=fc-fast-exact-diff
+selftest faceculling on
+screenshot fc-fast-culled nohud frames=5
+assert image @last fc-fast-whole tolerance=0 max=0 diff=fc-fast-diff
+option graphics fancy
+# Every kind of block in every state, at random, in the open and lit by the morning's sun.
+time set day
+waitframes 400
+selftest scramble ~-12 ~-6 ~4 16 seed=7 exclude=51
+camera set ~-20 ~8 ~-6 -45 20
+selftest faceculling off
+screenshot fc-scramble-a-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-scramble-a-exact nohud frames=5
+selftest faceculling off
+screenshot fc-scramble-a-whole2 nohud frames=5
+assert image @last fc-scramble-a-whole tolerance=0 max=0 diff=fc-scramble-a-drift
+assert image fc-scramble-a-exact fc-scramble-a-whole tolerance=0 max=0 diff=fc-scramble-a-exact-diff
+selftest faceculling on
+screenshot fc-scramble-a-culled nohud frames=5
+assert image @last fc-scramble-a-whole tolerance=0 max=0 diff=fc-scramble-a-diff
+camera set ~14 ~16 ~30 140 35
+selftest faceculling off
+screenshot fc-scramble-b-whole nohud steady frames=3000
+selftest faceculling exact
+screenshot fc-scramble-b-exact nohud frames=5
+selftest faceculling off
+screenshot fc-scramble-b-whole2 nohud frames=5
+assert image @last fc-scramble-b-whole tolerance=0 max=0 diff=fc-scramble-b-drift
+assert image fc-scramble-b-exact fc-scramble-b-whole tolerance=0 max=0 diff=fc-scramble-b-exact-diff
+selftest faceculling on
+screenshot fc-scramble-b-culled nohud frames=5
+assert image @last fc-scramble-b-whole tolerance=0 max=0 diff=fc-scramble-b-diff

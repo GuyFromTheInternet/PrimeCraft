@@ -2,7 +2,7 @@ package net.minecraft.client.gui;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 
 public class SlideButton extends Button {
     public float value = 1.0F;
@@ -33,9 +33,11 @@ public class SlideButton extends Button {
 
                 minecraft.options.set(this.option, this.value);
                 this.msg = minecraft.options.getMessage(this.option);
+                // An option of a few steps holds the handle at the step it is on.
+                this.value = minecraft.options.getProgressValue(this.option);
             }
 
-            GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+            RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
             this.blitSprite(minecraft.textures, "widget/button", 200, 20, 0, 0, this.x + (int)(this.value * (this.w - 8)), this.y, 4, 20);
             this.blitSprite(minecraft.textures, "widget/button", 200, 20, 196, 0, this.x + (int)(this.value * (this.w - 8)) + 4, this.y, 4, 20);
         }
@@ -54,6 +56,7 @@ public class SlideButton extends Button {
 
             minecraft.options.set(this.option, this.value);
             this.msg = minecraft.options.getMessage(this.option);
+            this.value = minecraft.options.getProgressValue(this.option);
             this.sliding = true;
             return true;
         } else {

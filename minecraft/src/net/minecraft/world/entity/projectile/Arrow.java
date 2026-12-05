@@ -273,8 +273,4 @@ public class Arrow extends Entity {
             }
         }
     }
-
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
 }

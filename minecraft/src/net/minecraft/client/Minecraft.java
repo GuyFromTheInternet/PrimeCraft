@@ -1,11 +1,8 @@
 package net.minecraft.client;
 
 import java.awt.BorderLayout;
-import java.awt.Canvas;
-import java.awt.Color;
-import java.awt.Component;
 import java.awt.Frame;
-import java.awt.Graphics;
+import java.awt.GraphicsEnvironment;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.io.File;
@@ -18,6 +15,7 @@ import net.minecraft.client.gamemode.GameMode;
 import net.minecraft.client.gui.AchievementPopup;
 import net.minecraft.client.gui.ChatScreen;
 import net.minecraft.client.gui.DeathScreen;
+import net.minecraft.client.gui.EffectsScreen;
 import net.minecraft.client.gui.ErrorScreen;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.Gui;
@@ -34,9 +32,11 @@ import net.minecraft.client.multiplayer.ClientConnection;
 import net.minecraft.client.multiplayer.ConnectScreen;
 import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.particle.ParticleEngine;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.platform.Mouse;
+import net.minecraft.client.platform.Window;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
-import net.minecraft.client.renderer.Chunk;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -44,6 +44,9 @@ import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.Textures;
 import net.minecraft.client.renderer.TileRenderer;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.gpu.FrameProfiler;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.client.renderer.terrain.TerrainRenderer;
 import net.minecraft.client.renderer.ptexture.ClockTexture;
 import net.minecraft.client.renderer.ptexture.CompassTexture;
 import net.minecraft.client.renderer.ptexture.FireTexture;
@@ -55,6 +58,7 @@ import net.minecraft.client.renderer.ptexture.WaterTexture;
 import net.minecraft.client.skins.TexturePackRepository;
 import net.minecraft.client.sound.SoundEngine;
 import net.minecraft.client.title.TitleScreen;
+import net.minecraft.locale.I18n;
 import net.minecraft.stats.Achievements;
 import net.minecraft.stats.DescriptionFormatter;
 import net.minecraft.stats.PlayerStats;
@@ -78,14 +82,8 @@ import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.LWJGLException;
-import org.lwjgl.input.Controllers;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.Display;
-import org.lwjgl.opengl.DisplayMode;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.util.glu.GLU;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.opengl.GL11C;
 import util.Mth;
 
 public abstract class Minecraft implements Runnable {
@@ -96,7 +94,6 @@ public abstract class Minecraft implements Runnable {
     private boolean onCrashCalled = false;
     public int width;
     public int height;
-    private OpenGLCapabilities openGLCapabilities;
     private Timer timer = new Timer(20.0F);
     public Level level;
     public LevelRenderer levelRenderer;
@@ -105,8 +102,8 @@ public abstract class Minecraft implements Runnable {
     public ParticleEngine particleEngine;
     public User user = null;
     public String serverDomain;
-    public Canvas parent;
-    public boolean appletMode = true;
+    /** The game window; null until {@link #init()} opens it. */
+    public Window window;
     public volatile boolean pause = false;
     public Textures textures;
     public Font font;
@@ -116,15 +113,12 @@ public abstract class Minecraft implements Runnable {
     private BackgroundDownloader bgLoader;
     private int ticks = 0;
     private int missTime = 0;
-    private int orgWidth;
-    private int orgHeight;
     public AchievementPopup achievementPopup = new AchievementPopup(this);
     public Gui gui;
     public boolean noRender = false;
     public HumanoidModel humanoidModel = new HumanoidModel(0.0F);
     public HitResult hitResult = null;
     public Options options;
-    protected MinecraftApplet minecraftApplet;
     public SoundEngine soundEngine = new SoundEngine();
     public MouseHandler mouseHandler;
     public TexturePackRepository skins;
@@ -152,11 +146,9 @@ public abstract class Minecraft implements Runnable {
     /** The automated test harness driving this game, or null in normal play. */
     public TestHarness harness;
 
-    public Minecraft(Component component, Canvas parent, MinecraftApplet minecraftApplet, int width, int height, boolean fullscreen) {
+    public Minecraft(int width, int height, boolean fullscreen) {
         Stats.init();
-        this.orgHeight = height;
         this.fullscreen = fullscreen;
-        this.minecraftApplet = minecraftApplet;
         new Thread("Timer hack thread") {
             {
                 this.setDaemon(true);
@@ -172,14 +164,8 @@ public abstract class Minecraft implements Runnable {
                 }
             }
         };
-        this.parent = parent;
         this.width = width;
         this.height = height;
-        this.fullscreen = fullscreen;
-        if (minecraftApplet == null || "true".equals(minecraftApplet.getParameter("stand-alone"))) {
-            this.appletMode = false;
-        }
-
         instance = this;
     }
 
@@ -195,44 +181,17 @@ public abstract class Minecraft implements Runnable {
         this.connectToPort = connectToPort;
     }
 
-    public void init() throws IOException, LWJGLException {
-        if (this.parent != null) {
-            Graphics g = this.parent.getGraphics();
-            if (g != null) {
-                g.setColor(Color.BLACK);
-                g.fillRect(0, 0, this.width, this.height);
-                g.dispose();
-            }
-
-            Display.setParent(this.parent);
-        } else if (this.fullscreen) {
-            Display.setFullscreen(true);
-            this.width = Display.getDisplayMode().getWidth();
-            this.height = Display.getDisplayMode().getHeight();
-            if (this.width <= 0) {
-                this.width = 1;
-            }
-
-            if (this.height <= 0) {
-                this.height = 1;
-            }
-        } else {
-            Display.setDisplayMode(new DisplayMode(this.width, this.height));
+    public void init() throws IOException {
+        Window.initPlatform();
+        this.window = new Window("Minecraft Minecraft Beta 1.7.3", this.width, this.height, this.harness == null || !this.harness.wantsOffscreen());
+        RenderSystem.init();
+        if (this.fullscreen) {
+            this.window.setFullscreen(true);
         }
 
-        Display.setTitle("Minecraft Minecraft Beta 1.7.3");
-
-        try {
-            Display.create();
-        } catch (LWJGLException e) {
-            e.printStackTrace();
-
-            try {
-                Thread.sleep(1000L);
-            } catch (InterruptedException e2) {
-            }
-
-            Display.create();
+        if (this.harness == null || !this.harness.wantsOffscreen()) {
+            this.width = Math.max(1, this.window.getFramebufferWidth());
+            this.height = Math.max(1, this.window.getFramebufferHeight());
         }
 
         if (this.harness != null) {
@@ -257,30 +216,17 @@ public abstract class Minecraft implements Runnable {
             }
         });
         this.renderLoadingScreen();
-        Keyboard.create();
-        Mouse.create();
-        this.mouseHandler = new MouseHandler(this.parent);
-
-        try {
-            Controllers.create();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-
+        this.mouseHandler = new MouseHandler();
         this.checkGlError("Pre startup");
-        GL11.glEnable(3553);
-        GL11.glShadeModel(7425);
-        GL11.glClearDepth(1.0);
-        GL11.glEnable(2929);
-        GL11.glDepthFunc(515);
-        GL11.glEnable(3008);
-        GL11.glAlphaFunc(516, 0.1F);
-        GL11.glCullFace(1029);
-        GL11.glMatrixMode(5889);
-        GL11.glLoadIdentity();
-        GL11.glMatrixMode(5888);
+        RenderSystem.enableTexture();
+        RenderSystem.enableDepthTest();
+        RenderSystem.depthFunc(515);
+        RenderSystem.enableAlphaTest();
+        RenderSystem.alphaThreshold(0.1F);
+        RenderSystem.matrixMode(RenderSystem.PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.matrixMode(RenderSystem.MODELVIEW);
         this.checkGlError("Startup");
-        this.openGLCapabilities = new OpenGLCapabilities();
         this.soundEngine.init(this.options);
         this.textures.addDynamicTexture(this.lavaTexture);
         this.textures.addDynamicTexture(this.waterTexture);
@@ -293,8 +239,8 @@ public abstract class Minecraft implements Runnable {
         this.textures.addDynamicTexture(new FireTexture(1));
         this.levelRenderer = new LevelRenderer(this, this.textures);
         this.textures.reloadAtlases();
-        GL11.glViewport(0, 0, this.width, this.height);
-        this.particleEngine = new ParticleEngine(this.level, this.textures);
+        RenderSystem.viewport(0, 0, this.width, this.height);
+        this.particleEngine = new ParticleEngine(this.level, this.textures, this.gameRenderer.atmosphere.air);
 
         if (this.harness == null) {
             try {
@@ -315,22 +261,22 @@ public abstract class Minecraft implements Runnable {
         }
     }
 
-    private void renderLoadingScreen() throws LWJGLException {
+    private void renderLoadingScreen() {
         ScreenSizeCalculator ssc = new ScreenSizeCalculator(this.options, this.width, this.height);
-        GL11.glClear(16640);
-        GL11.glMatrixMode(5889);
-        GL11.glLoadIdentity();
-        GL11.glOrtho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 1000.0, 3000.0);
-        GL11.glMatrixMode(5888);
-        GL11.glLoadIdentity();
-        GL11.glTranslatef(0.0F, 0.0F, -2000.0F);
-        GL11.glViewport(0, 0, this.width, this.height);
-        GL11.glClearColor(0.0F, 0.0F, 0.0F, 0.0F);
+        RenderSystem.clear(16640);
+        RenderSystem.matrixMode(RenderSystem.PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.ortho(0.0, ssc.exactWidth, ssc.exactHeight, 0.0, 1000.0, 3000.0);
+        RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+        RenderSystem.loadIdentity();
+        RenderSystem.translate(0.0F, 0.0F, -2000.0F);
+        RenderSystem.viewport(0, 0, this.width, this.height);
+        RenderSystem.clearColor(0.0F, 0.0F, 0.0F, 0.0F);
         Tesselator t = Tesselator.instance;
-        GL11.glDisable(2896);
-        GL11.glEnable(3553);
-        GL11.glDisable(2912);
-        GL11.glBindTexture(3553, this.textures.loadTexture("/title/mojang.png"));
+        RenderSystem.disableLighting();
+        RenderSystem.enableTexture();
+        RenderSystem.disableFog();
+        RenderSystem.bindTexture(this.textures.loadTexture("/title/mojang.png"));
         t.begin();
         t.color(16777215);
         t.vertexUV(0.0, this.height, 0.0, 0.0, 0.0);
@@ -340,14 +286,14 @@ public abstract class Minecraft implements Runnable {
         t.end();
         short w = 256;
         short h = 256;
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         t.color(16777215);
         this.blit((ssc.getWidth() - w) / 2, (ssc.getHeight() - h) / 2, 0, 0, w, h);
-        GL11.glDisable(2896);
-        GL11.glDisable(2912);
-        GL11.glEnable(3008);
-        GL11.glAlphaFunc(516, 0.1F);
-        Display.swapBuffers();
+        RenderSystem.disableLighting();
+        RenderSystem.disableFog();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.alphaThreshold(0.1F);
+        this.window.update();
     }
 
     public void blit(int x, int y, int sx, int sy, int w, int h) {
@@ -462,12 +408,11 @@ public abstract class Minecraft implements Runnable {
     }
 
     private void checkGlError(String s) {
-        int err = GL11.glGetError();
+        int err = GL11C.glGetError();
         if (err != 0) {
-            String str = GLU.gluErrorString(err);
             System.out.println("########## GL ERROR ##########");
             System.out.println("@ " + s);
-            System.out.println(err + ": " + str);
+            System.out.println(err + ": 0x" + Integer.toHexString(err));
         }
     }
 
@@ -475,9 +420,6 @@ public abstract class Minecraft implements Runnable {
         try {
             this.stats.beforeSave();
             this.stats.saveNow();
-            if (this.minecraftApplet != null) {
-                this.minecraftApplet.clearMemory();
-            }
 
             try {
                 if (this.bgLoader != null) {
@@ -499,10 +441,12 @@ public abstract class Minecraft implements Runnable {
             }
 
             this.soundEngine.destroy();
-            Mouse.destroy();
-            Keyboard.destroy();
         } finally {
-            Display.destroy();
+            if (this.window != null) {
+                this.window.destroy();
+                Window.terminatePlatform();
+            }
+
             if (this.harness != null) {
                 this.harness.onShutdown();
             }
@@ -532,13 +476,9 @@ public abstract class Minecraft implements Runnable {
 
             while (this.running) {
                 try {
-                    if (this.minecraftApplet != null && !this.minecraftApplet.isActive()) {
-                        break;
-                    }
-
                     AABB.resetPool();
                     Vec3.resetPool();
-                    if (this.parent == null && Display.isCloseRequested()) {
+                    if (this.window.shouldClose()) {
                         this.stop();
                     }
 
@@ -559,7 +499,9 @@ public abstract class Minecraft implements Runnable {
                         this.harness.beginFrame();
                     }
 
+                    FrameProfiler.beginFrame();
                     long now2 = System.nanoTime();
+                    FrameProfiler.begin(FrameProfiler.TICK);
 
                     for (int i = 0; i < this.timer.ticks; i++) {
                         this.ticks++;
@@ -573,18 +515,22 @@ public abstract class Minecraft implements Runnable {
                         }
                     }
 
+                    FrameProfiler.end(FrameProfiler.TICK);
                     long elapsed = System.nanoTime() - now2;
                     this.checkGlError("Pre render");
                     TileRenderer.fancyGraphics = this.options.fancyGraphics;
                     this.soundEngine.update(this.player, this.timer.a);
-                    GL11.glEnable(3553);
+                    RenderSystem.enableTexture();
                     if (this.level != null) {
+                        FrameProfiler.begin(FrameProfiler.LIGHT_ENGINE);
                         this.level.updateLights();
+                        FrameProfiler.end(FrameProfiler.LIGHT_ENGINE);
                     }
 
-                    if (!Keyboard.isKeyDown(65)) {
-                        Display.update();
-                    }
+                    FrameProfiler.begin(FrameProfiler.SWAP);
+                    this.window.setVsync(this.options.vsync);
+                    this.window.update();
+                    FrameProfiler.end(FrameProfiler.SWAP);
 
                     if (this.player != null && this.player.isInWall()) {
                         this.options.thirdPersonView = false;
@@ -617,30 +563,18 @@ public abstract class Minecraft implements Runnable {
                     }
 
                     Thread.yield();
-                    if (Keyboard.isKeyDown(65)) {
-                        Display.update();
-                    }
-
                     this.checkScreenshot();
+                    FrameProfiler.endFrame();
                     if (this.harness != null) {
                         this.harness.endFrame();
                     }
 
-                    if (this.parent != null
-                        && !this.fullscreen
-                        && (this.harness == null || !this.harness.isOffscreen())
-                        && (this.parent.getWidth() != this.width || this.parent.getHeight() != this.height)) {
-                        this.width = this.parent.getWidth();
-                        this.height = this.parent.getHeight();
-                        if (this.width <= 0) {
-                            this.width = 1;
-                        }
-
-                        if (this.height <= 0) {
-                            this.height = 1;
-                        }
-
-                        this.resize(this.width, this.height);
+                    // A minimised window has no pixels; the game keeps its last size until it is restored.
+                    if ((this.harness == null || !this.harness.isOffscreen())
+                        && this.window.getFramebufferWidth() > 0
+                        && this.window.getFramebufferHeight() > 0
+                        && (this.window.getFramebufferWidth() != this.width || this.window.getFramebufferHeight() != this.height)) {
+                        this.resize(this.window.getFramebufferWidth(), this.window.getFramebufferHeight());
                     }
 
                     this.checkGlError("Post render");
@@ -650,8 +584,8 @@ public abstract class Minecraft implements Runnable {
                         System.currentTimeMillis() >= now + 1000L;
                         frames = 0
                     ) {
-                        this.fpsString = frames + " fps, " + Chunk.updates + " chunk updates";
-                        Chunk.updates = 0;
+                        this.fpsString = frames + " fps, " + TerrainRenderer.updates + " chunk updates";
+                        TerrainRenderer.updates = 0;
                         now += 1000L;
                     }
                 } catch (LevelConflictException e) {
@@ -677,7 +611,7 @@ public abstract class Minecraft implements Runnable {
     public void onOutOfMemory() {
         try {
             memoryReserve = new byte[0];
-            this.levelRenderer.deleteChunkLists();
+            this.levelRenderer.deleteChunks();
         } catch (Throwable e) {
         }
 
@@ -698,7 +632,7 @@ public abstract class Minecraft implements Runnable {
     }
 
     private void checkScreenshot() {
-        if (Keyboard.isKeyDown(60)) {
+        if (Keyboard.isKeyDown(GLFW.GLFW_KEY_F2)) {
             if (!this.wasDown) {
                 this.wasDown = true;
                 this.gui.addMessage(Screenshot.grab(workDir, this.width, this.height));
@@ -718,15 +652,15 @@ public abstract class Minecraft implements Runnable {
         tickTimes[frameTimePos & frameTimes.length - 1] = tickTime;
         frameTimes[frameTimePos++ & frameTimes.length - 1] = now - this.lastTimer;
         this.lastTimer = now;
-        GL11.glClear(256);
-        GL11.glMatrixMode(5889);
-        GL11.glLoadIdentity();
-        GL11.glOrtho(0.0, this.width, this.height, 0.0, 1000.0, 3000.0);
-        GL11.glMatrixMode(5888);
-        GL11.glLoadIdentity();
-        GL11.glTranslatef(0.0F, 0.0F, -2000.0F);
-        GL11.glLineWidth(1.0F);
-        GL11.glDisable(3553);
+        RenderSystem.clear(256);
+        RenderSystem.matrixMode(RenderSystem.PROJECTION);
+        RenderSystem.loadIdentity();
+        RenderSystem.ortho(0.0, this.width, this.height, 0.0, 1000.0, 3000.0);
+        RenderSystem.matrixMode(RenderSystem.MODELVIEW);
+        RenderSystem.loadIdentity();
+        RenderSystem.translate(0.0F, 0.0F, -2000.0F);
+        RenderSystem.lineWidth(1.0F);
+        RenderSystem.disableTexture();
         Tesselator t = Tesselator.instance;
         t.begin(7);
         int hh = (int)(nsPerFrame / 200000L);
@@ -779,7 +713,7 @@ public abstract class Minecraft implements Runnable {
         }
 
         t.end();
-        GL11.glEnable(3553);
+        RenderSystem.enableTexture();
     }
 
     public void stop() {
@@ -792,7 +726,7 @@ public abstract class Minecraft implements Runnable {
             return;
         }
 
-        if (Display.isActive()) {
+        if (this.window.isFocused()) {
             if (!this.mouseGrabbed) {
                 this.mouseGrabbed = true;
                 this.mouseHandler.grab();
@@ -816,7 +750,7 @@ public abstract class Minecraft implements Runnable {
 
     /** Whether the game should behave as focused. Always true under the test harness, whose window may be hidden. */
     public boolean isWindowActive() {
-        return this.harness != null || Display.isActive();
+        return this.harness != null || this.window.isFocused();
     }
 
     public void pauseGame() {
@@ -837,7 +771,8 @@ public abstract class Minecraft implements Runnable {
                     int y = this.hitResult.y;
                     int z = this.hitResult.z;
                     this.gameMode.continueDestroyBlock(x, y, z, this.hitResult.f);
-                    this.particleEngine.crack(x, y, z, this.hitResult.f);
+                    // The chip flies from where the blow lands, under the crosshair.
+                    this.particleEngine.crack(x, y, z, this.hitResult.f, this.hitResult.pos);
                 } else {
                     this.gameMode.stopDestroyBlock();
                 }
@@ -901,45 +836,14 @@ public abstract class Minecraft implements Runnable {
     }
 
     public void toggleFullScreen() {
-        try {
-            this.fullscreen = !this.fullscreen;
-            if (this.fullscreen) {
-                Display.setDisplayMode(Display.getDesktopDisplayMode());
-                this.width = Display.getDisplayMode().getWidth();
-                this.height = Display.getDisplayMode().getHeight();
-                if (this.width <= 0) {
-                    this.width = 1;
-                }
+        if (this.harness != null && this.harness.isOffscreen()) {
+            return;
+        }
 
-                if (this.height <= 0) {
-                    this.height = 1;
-                }
-            } else {
-                if (this.parent != null) {
-                    this.width = this.parent.getWidth();
-                    this.height = this.parent.getHeight();
-                } else {
-                    this.width = this.orgWidth;
-                    this.height = this.orgHeight;
-                }
-
-                if (this.width <= 0) {
-                    this.width = 1;
-                }
-
-                if (this.height <= 0) {
-                    this.height = 1;
-                }
-            }
-
-            if (this.screen != null) {
-                this.resize(this.width, this.height);
-            }
-
-            Display.setFullscreen(this.fullscreen);
-            Display.update();
-        } catch (Exception e) {
-            e.printStackTrace();
+        this.fullscreen = !this.fullscreen;
+        this.window.setFullscreen(this.fullscreen);
+        if (this.window.getFramebufferWidth() > 0 && this.window.getFramebufferHeight() > 0) {
+            this.resize(this.window.getFramebufferWidth(), this.window.getFramebufferHeight());
         }
     }
 
@@ -1107,38 +1011,42 @@ public abstract class Minecraft implements Runnable {
             while (Keyboard.next()) {
                 this.player.setKey(Keyboard.getEventKey(), Keyboard.getEventKeyState());
                 if (Keyboard.getEventKeyState()) {
-                    if (Keyboard.getEventKey() == 87) {
+                    if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F11) {
                         this.toggleFullScreen();
                     } else {
                         if (this.screen != null) {
                             this.screen.keyboardEvent();
                         } else {
-                            if (Keyboard.getEventKey() == 1) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_ESCAPE) {
                                 this.pauseGame();
                             }
 
-                            if (Keyboard.getEventKey() == 31 && Keyboard.isKeyDown(61)) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_S && Keyboard.isKeyDown(GLFW.GLFW_KEY_F3)) {
                                 this.reloadSound();
                             }
 
-                            if (Keyboard.getEventKey() == 59) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F1) {
                                 this.options.hideGui = !this.options.hideGui;
                             }
 
-                            if (Keyboard.getEventKey() == 61) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F3) {
                                 this.options.renderDebug = !this.options.renderDebug;
                             }
 
-                            if (Keyboard.getEventKey() == 63) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F5) {
                                 this.options.thirdPersonView = !this.options.thirdPersonView;
                             }
 
-                            if (Keyboard.getEventKey() == 66) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F8) {
                                 this.options.smoothCamera = !this.options.smoothCamera;
                             }
 
                             if (Keyboard.getEventKey() == this.options.keyInventory.key) {
                                 this.setScreen(new InventoryScreen(this.player));
+                            }
+
+                            if (Keyboard.getEventKey() == this.options.keyEffects.key) {
+                                this.setScreen(new EffectsScreen());
                             }
 
                             if (Keyboard.getEventKey() == this.options.keyDrop.key) {
@@ -1151,13 +1059,13 @@ public abstract class Minecraft implements Runnable {
                         }
 
                         for (int i = 0; i < 9; i++) {
-                            if (Keyboard.getEventKey() == 2 + i) {
+                            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_1 + i) {
                                 this.player.inventory.selected = i;
                             }
                         }
 
                         if (Keyboard.getEventKey() == this.options.keyFog.key) {
-                            this.options.toggle(Options.Option.RENDER_DISTANCE, !Keyboard.isKeyDown(42) && !Keyboard.isKeyDown(54) ? 1 : -1);
+                            this.options.toggle(Options.Option.RENDER_DISTANCE, !Keyboard.isShiftDown() ? 1 : -1);
                         }
                     }
                 }
@@ -1237,6 +1145,7 @@ public abstract class Minecraft implements Runnable {
 
     private void reloadSound() {
         System.out.println("FORCING RELOAD!");
+        this.soundEngine.destroy();
         this.soundEngine = new SoundEngine();
         this.soundEngine.init(this.options);
         this.bgLoader.forceReload();
@@ -1263,11 +1172,11 @@ public abstract class Minecraft implements Runnable {
             if (level.isNew) {
                 this.stats.award(Stats.createWorld, 1);
                 this.stats.award(Stats.startGame, 1);
-                this.setLevel(level, "Generating level");
+                this.setLevel(level, I18n.get("menu.generatingLevel"));
             } else {
                 this.stats.award(Stats.loadWorld, 1);
                 this.stats.award(Stats.startGame, 1);
-                this.setLevel(level, "Loading level");
+                this.setLevel(level, I18n.get("menu.loadingLevel"));
             }
         }
     }
@@ -1295,7 +1204,7 @@ public abstract class Minecraft implements Runnable {
 
             Level level = null;
             level = new Level(this.level, Dimension.getNew(-1));
-            this.setLevel(level, "Entering the Nether", this.player);
+            this.setLevel(level, I18n.get("menu.enteringNether"), this.player);
         } else {
             x *= scale;
             z *= scale;
@@ -1306,7 +1215,7 @@ public abstract class Minecraft implements Runnable {
 
             Level level = null;
             level = new Level(this.level, this.harness != null ? this.harness.overworldDimension() : Dimension.getNew(0));
-            this.setLevel(level, "Leaving the Nether", this.player);
+            this.setLevel(level, I18n.get("menu.leavingNether"), this.player);
         }
 
         this.player.level = this.level;
@@ -1397,15 +1306,15 @@ public abstract class Minecraft implements Runnable {
     }
 
     private void convertLevel(String levelId, String levelName) {
-        this.progressRenderer.progressStart("Converting World to " + this.storageSource.getName());
-        this.progressRenderer.progressStage("This may take a while :)");
+        this.progressRenderer.progressStart(I18n.get("menu.convertingLevel", this.storageSource.getName()));
+        this.progressRenderer.progressStage(I18n.get("menu.convertingInfo"));
         this.storageSource.convertLevel(levelId, this.progressRenderer);
         this.selectLevel(levelId, levelName, 0L);
     }
 
     private void prepareLevel(String message) {
         this.progressRenderer.progressStart(message);
-        this.progressRenderer.progressStage("Building terrain");
+        this.progressRenderer.progressStage(I18n.get("menu.generatingTerrain"));
         short r = 128;
         int pp = 0;
         int max = r * 2 / 16 + 1;
@@ -1432,7 +1341,7 @@ public abstract class Minecraft implements Runnable {
             }
         }
 
-        this.progressRenderer.progressStage("Simulating world for a bit");
+        this.progressRenderer.progressStage(I18n.get("menu.simulating"));
         short maxTicks = 2000;
         this.level.prepare();
     }
@@ -1452,10 +1361,6 @@ public abstract class Minecraft implements Runnable {
         } else if (category.equalsIgnoreCase("newmusic")) {
             this.soundEngine.addMusic(name, file);
         }
-    }
-
-    public OpenGLCapabilities getOpenGLCapabilities() {
-        return this.openGLCapabilities;
     }
 
     public String gatherStats1() {
@@ -1527,82 +1432,110 @@ public abstract class Minecraft implements Runnable {
         this.player.entityId = oldId;
         this.player.prepareForTick();
         this.gameMode.adjustPlayer(this.player);
-        this.prepareLevel("Respawning");
+        this.prepareLevel(I18n.get("menu.respawning"));
         if (this.screen instanceof DeathScreen) {
             this.setScreen(null);
         }
     }
 
-    public static void start(String name, String sessionId) throws LWJGLException {
-        startAndConnectTo(name, sessionId, null);
-    }
-
-    public static void startAndConnectTo(String userName, String sessionId, String ip) {
-        boolean fullscreen = false;
-        String name = userName;
-        final Frame frame = new Frame("Minecraft");
-        Canvas canvas = new Canvas();
-        frame.setLayout(new BorderLayout());
-        frame.add(canvas, "Center");
-        canvas.setPreferredSize(new java.awt.Dimension(854, 480));
-        frame.pack();
-        frame.setLocationRelativeTo(null);
-        final Minecraft minecraft = new Minecraft(frame, canvas, null, 854, 480, fullscreen) {
+    /**
+     * Runs the game on this thread until it quits, which must be the program's first thread for GLFW. The user name
+     * and session come from the launcher; {@code ip} ("host:port"), when given, connects straight to a server.
+     */
+    public static void startAndConnectTo(String userName, String sessionId, String ip, int width, int height, boolean fullscreen) {
+        final Minecraft minecraft = new Minecraft(width, height, fullscreen) {
             public void onCrash(CrashReport crashReport) {
-                frame.removeAll();
-                frame.add(new CrashInfoPanel(crashReport), "Center");
-                frame.validate();
+                crashReport.e.printStackTrace();
+                showCrashWindow(crashReport);
             }
         };
-        final Thread thread = new Thread(minecraft, "Minecraft main thread");
-        thread.setPriority(10);
         minecraft.serverDomain = "www.minecraft.net";
-        if (name != null && sessionId != null) {
-            minecraft.user = new User(name, sessionId);
+        if (userName != null && sessionId != null) {
+            minecraft.user = new User(userName, sessionId);
         } else {
             minecraft.user = new User("Player" + System.currentTimeMillis() % 1000L, "");
         }
 
         if (ip != null) {
             String[] parts = ip.split(":");
-            minecraft.connectTo(parts[0], Integer.parseInt(parts[1]));
+            minecraft.connectTo(parts[0], parts.length > 1 ? Integer.parseInt(parts[1]) : 25565);
         }
 
-        frame.setVisible(true);
+        Thread.currentThread().setName("Minecraft main thread");
+        minecraft.run();
+    }
+
+    /** Shows a crash report in a window of its own, the game's window being gone; closing it ends the program. */
+    private static void showCrashWindow(CrashReport crashReport) {
+        if (GraphicsEnvironment.isHeadless()) {
+            return;
+        }
+
+        Frame frame = new Frame("Minecraft");
+        frame.setLayout(new BorderLayout());
+        frame.add(new CrashInfoPanel(crashReport), "Center");
+        frame.setSize(854, 480);
+        frame.setLocationRelativeTo(null);
         frame.addWindowListener(new WindowAdapter() {
             public void windowClosing(WindowEvent windowEvent) {
-                minecraft.stop();
-
-                try {
-                    thread.join();
-                } catch (InterruptedException e) {
-                    e.printStackTrace();
-                }
-
                 System.exit(0);
             }
         });
-        thread.start();
+        frame.setVisible(true);
     }
 
     public ClientConnection getConnection() {
         return this.player instanceof MultiplayerLocalPlayer ? ((MultiplayerLocalPlayer)this.player).connection : null;
     }
 
-    public static void main(String[] args) throws LWJGLException {
-        String name = null;
-        String sessionId = null;
-        name = "Player" + System.currentTimeMillis() % 1000L;
-        if (args.length > 0) {
-            name = args[0];
+    /**
+     * Starts the game. Arguments: an optional user name and session id first, as b1.7.3 took them, then any of
+     * {@code --username <name>}, {@code --session <id>}, {@code --gameDir <folder>}, {@code --server <host[:port]>},
+     * {@code --width <pixels>}, {@code --height <pixels>} and {@code --fullscreen}. Options a launcher passes that the
+     * game has no use for, such as {@code --assetsDir}, are ignored with their values.
+     */
+    public static void main(String[] args) {
+        String name = "Player" + System.currentTimeMillis() % 1000L;
+        String sessionId = "-";
+        String server = null;
+        int width = 854;
+        int height = 480;
+        boolean fullscreen = false;
+        int positional = 0;
+        for (int i = 0; i < args.length; i++) {
+            String arg = args[i];
+            String value = i + 1 < args.length ? args[i + 1] : null;
+            if (arg.equals("--fullscreen")) {
+                fullscreen = true;
+            } else if (arg.startsWith("--")) {
+                if (value == null) {
+                    break;
+                }
+
+                i++;
+                if (arg.equals("--username")) {
+                    name = value;
+                } else if (arg.equals("--session") || arg.equals("--accessToken")) {
+                    sessionId = value;
+                } else if (arg.equals("--gameDir")) {
+                    setWorkingDirectory(new File(value));
+                } else if (arg.equals("--server")) {
+                    server = value;
+                } else if (arg.equals("--width")) {
+                    width = Math.max(1, Integer.parseInt(value));
+                } else if (arg.equals("--height")) {
+                    height = Math.max(1, Integer.parseInt(value));
+                }
+            } else if (positional == 0) {
+                name = arg;
+                positional++;
+            } else if (positional == 1) {
+                sessionId = arg;
+                positional++;
+            }
         }
 
-        sessionId = "-";
-        if (args.length > 1) {
-            sessionId = args[1];
-        }
-
-        start(name, sessionId);
+        startAndConnectTo(name, sessionId, server, width, height, fullscreen);
     }
 
     public static boolean isGuiVisible() {

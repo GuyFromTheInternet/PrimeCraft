@@ -2,9 +2,9 @@ package net.minecraft.client.gui;
 
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.platform.Mouse;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 
 public abstract class ScrolledSelectionList {
     private final Minecraft minecraft;
@@ -175,11 +175,11 @@ public abstract class ScrolledSelectionList {
         }
 
         this.capYPosition();
-        GL11.glDisable(2896);
-        GL11.glDisable(2912);
+        RenderSystem.disableLighting();
+        RenderSystem.disableFog();
         Tesselator t = Tesselator.instance;
-        GL11.glBindTexture(3553, this.minecraft.textures.loadTexture("/gui/background.png"));
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.bindTexture(this.minecraft.textures.loadTexture("/gui/background.png"));
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         float s = 32.0F;
         t.begin();
         t.color(2105376);
@@ -201,8 +201,8 @@ public abstract class ScrolledSelectionList {
                 if (this.renderSelection && this.isSelectedItem(i)) {
                     int xItem0 = this.width / 2 - 110;
                     int xItem1 = this.width / 2 + 110;
-                    GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
-                    GL11.glDisable(3553);
+                    RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
+                    RenderSystem.disableTexture();
                     t.begin();
                     t.color(8421504);
                     t.vertexUV(xItem0, y + h + 2, 0.0, 0.0, 1.0);
@@ -215,22 +215,21 @@ public abstract class ScrolledSelectionList {
                     t.vertexUV(xItem1 - 1, y - 1, 0.0, 1.0, 0.0);
                     t.vertexUV(xItem0 + 1, y - 1, 0.0, 0.0, 0.0);
                     t.end();
-                    GL11.glEnable(3553);
+                    RenderSystem.enableTexture();
                 }
 
                 this.renderItem(i, rowX, y, h, t);
             }
         }
 
-        GL11.glDisable(2929);
+        RenderSystem.disableDepthTest();
         byte d = 4;
         this.renderHoleBackground(0, this.y0, 255, 255);
         this.renderHoleBackground(this.y1, this.height, 255, 255);
-        GL11.glEnable(3042);
-        GL11.glBlendFunc(770, 771);
-        GL11.glDisable(3008);
-        GL11.glShadeModel(7425);
-        GL11.glDisable(3553);
+        RenderSystem.enableBlend();
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.disableAlphaTest();
+        RenderSystem.disableTexture();
         t.begin();
         t.color(0, 0);
         t.vertexUV(this.x0, this.y0 + d, 0.0, 0.0, 1.0);
@@ -287,16 +286,15 @@ public abstract class ScrolledSelectionList {
         }
 
         this.renderDecorations(xm, ym);
-        GL11.glEnable(3553);
-        GL11.glShadeModel(7424);
-        GL11.glEnable(3008);
-        GL11.glDisable(3042);
+        RenderSystem.enableTexture();
+        RenderSystem.enableAlphaTest();
+        RenderSystem.disableBlend();
     }
 
     private void renderHoleBackground(int y0, int y1, int a0, int a1) {
         Tesselator t = Tesselator.instance;
-        GL11.glBindTexture(3553, this.minecraft.textures.loadTexture("/gui/background.png"));
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.bindTexture(this.minecraft.textures.loadTexture("/gui/background.png"));
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         float s = 32.0F;
         t.begin();
         t.color(4210752, a1);

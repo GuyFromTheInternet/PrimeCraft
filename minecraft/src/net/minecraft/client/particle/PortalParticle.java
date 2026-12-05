@@ -2,6 +2,7 @@ package net.minecraft.client.particle;
 
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.LightColor;
 
 public class PortalParticle extends Particle {
     private float oSize;
@@ -25,6 +26,7 @@ public class PortalParticle extends Particle {
         this.lifetime = (int)(Math.random() * 10.0) + 40;
         this.noPhysics = true;
         this.sprite = ParticleSprites.GENERIC[(int)(Math.random() * 8.0)];
+        // It keeps to its own path into the portal: the wind does not take it (see Particle#drift).
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -36,19 +38,23 @@ public class PortalParticle extends Particle {
         super.render(t, a, xa, ya, za, xa2, za2);
     }
 
-    public float getBrightness(float a) {
-        float br = super.getBrightness(a);
-        float pos = (float)this.age / this.lifetime;
+    /** Glows faintly, and lights up as it nears the portal. */
+    public int getLightColor(float a) {
+        int light = super.getLightColor(a);
+        float pos = Math.min((float)this.age / this.lifetime, 1.0F);
         pos *= pos;
         pos *= pos;
-        return br * (1.0F - pos) + pos;
+        int block = light & 0xFF;
+        block += (int)((240 - block) * pos);
+        return LightColor.glowing(light & 0xFF0000 | block, Math.round(15.0F * (0.35F + 0.65F * pos)));
     }
 
     public void tick() {
         this.xo = this.x;
         this.yo = this.y;
         this.zo = this.z;
-        float pos = (float)this.age / this.lifetime;
+        // At the portal once its life is over, where it shrinks away.
+        float pos = Math.min((float)this.age / this.lifetime, 1.0F);
         float a = pos;
         pos = -pos + pos * pos * 2.0F;
         pos = 1.0F - pos;

@@ -21,6 +21,11 @@ public class LockedChestTile extends Tile {
         this.iconFront = register.registerIcon(this.getTextureName() + "_front");
     }
 
+    /** A locked chest gives off light, but nothing on it glows. */
+    public int getGlow(LevelSource level, int x, int y, int z, int face) {
+        return 0;
+    }
+
     public Icon getTexture(LevelSource level, int x, int y, int z, int face) {
         if (face == 1) {
             return this.iconTop;

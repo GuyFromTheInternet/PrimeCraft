@@ -10,6 +10,7 @@ import java.util.Random;
 import java.util.Set;
 import java.util.TreeSet;
 import net.minecraft.Pos;
+import net.minecraft.locale.I18n;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Lightning;
 import net.minecraft.world.entity.player.Player;
@@ -69,6 +70,16 @@ public class Level implements LevelSource {
      * saving run on keeps going; -1 lets the time of day follow the clock as usual.
      */
     public long fixedDayTime = -1L;
+    /**
+     * How many ticks the clock goes on by each tick: 1, or more to run the day by faster (the effects screen's fast
+     * time). The time of day goes on smoothly between ticks all the same, and what keeps the pace of the ticks goes by
+     * {@link #getTickTime()}, which fast time leaves alone.
+     */
+    public int dayTimeSpeed = 1;
+    /** How many ticks fast time has put the clock on beyond the ticks that went by. */
+    private long skippedTicks;
+    /** Ticks since the world last saved itself, counted apart from the clock, which may run faster. */
+    private int ticksSinceSave;
     public final Dimension dimension;
     protected List<LevelListener> listeners = new ArrayList<>();
     protected ChunkSource chunkSource;
@@ -222,12 +233,12 @@ public class Level implements LevelSource {
     public void save(boolean force, ProgressListener progressListener) {
         if (this.chunkSource.shouldSave()) {
             if (progressListener != null) {
-                progressListener.progressStartNoAbort("Saving level");
+                progressListener.progressStartNoAbort(I18n.get("menu.savingLevel"));
             }
 
             this.saveLevelData();
             if (progressListener != null) {
-                progressListener.progressStage("Saving chunks");
+                progressListener.progressStage(I18n.get("menu.savingChunks"));
             }
 
             this.chunkSource.save(force, progressListener);
@@ -591,8 +602,8 @@ public class Level implements LevelSource {
                     }
                 } else if (layer == LightLayer.Block) {
                     int t = this.getTile(x, y, z);
-                    if (Tile.lightEmission[t] > expected) {
-                        expected = Tile.lightEmission[t];
+                    if (Tile.ownEmission(t) > expected) {
+                        expected = Tile.ownEmission(t);
                     }
                 }
 
@@ -654,6 +665,45 @@ public class Level implements LevelSource {
 
     public float getBrightness(int x, int y, int z) {
         return this.dimension.brightnessRamp[this.getRawBrightness(x, y, z)];
+    }
+
+    public int getLightColor(int x, int y, int z, int minBlock) {
+        int sky;
+        int block;
+        if (x < -32000000 || z < -32000000 || x >= 32000000 || z > 32000000) {
+            sky = 15;
+            block = 15;
+        } else if (LightColor.takesNeighbourLight(this.getTile(x, y, z))) {
+            sky = Math.max(this.getRenderLight(LightLayer.Sky, x, y + 1, z), this.getRenderLight(LightLayer.Sky, x + 1, y, z));
+            sky = Math.max(sky, Math.max(this.getRenderLight(LightLayer.Sky, x - 1, y, z), this.getRenderLight(LightLayer.Sky, x, y, z + 1)));
+            sky = Math.max(sky, this.getRenderLight(LightLayer.Sky, x, y, z - 1));
+            block = Math.max(this.getRenderLight(LightLayer.Block, x, y + 1, z), this.getRenderLight(LightLayer.Block, x + 1, y, z));
+            block = Math.max(block, Math.max(this.getRenderLight(LightLayer.Block, x - 1, y, z), this.getRenderLight(LightLayer.Block, x, y, z + 1)));
+            block = Math.max(block, this.getRenderLight(LightLayer.Block, x, y, z - 1));
+        } else {
+            sky = this.getRenderLight(LightLayer.Sky, x, y, z);
+            block = this.getRenderLight(LightLayer.Block, x, y, z);
+        }
+
+        return LightColor.pack(sky, Math.max(block, minBlock));
+    }
+
+    /** One layer of light at a block as it is drawn: none below the world, and above it the same as at the top. */
+    private int getRenderLight(LightLayer layer, int x, int y, int z) {
+        if (y < 0) {
+            return 0;
+        }
+
+        if (y >= 128) {
+            y = 127;
+        }
+
+        int light = this.getChunk(x >> 4, z >> 4).getBrightness(layer, x & 15, y, z & 15);
+        if (layer == LightLayer.Sky && light > 0) {
+            LevelChunk.touchedSky = true;
+        }
+
+        return light;
     }
 
     public boolean isDay() {
@@ -1024,7 +1074,7 @@ public class Level implements LevelSource {
             return this.dimension.getTimeOfDay(this.fixedDayTime, 0.0F);
         }
 
-        return this.dimension.getTimeOfDay(this.levelData.getTime(), a);
+        return this.dimension.getTimeOfDay(this.levelData.getTime(), a * this.dayTimeSpeed);
     }
 
     public Vec3 getCloudColor(float a) {
@@ -1116,7 +1166,7 @@ public class Level implements LevelSource {
         } else {
             if (this.hasChunksAt(x - r, y - r, z - r, x + r, y + r, z + r)) {
                 if (tileId > 0) {
-                    td.delay(tickDelay + this.levelData.getTime());
+                    td.delay(tickDelay + this.getTickTime());
                 }
 
                 if (!this.tickNextTickSet.contains(td)) {
@@ -1693,12 +1743,13 @@ public class Level implements LevelSource {
         this.chunkSource.tick();
         this.updateSkyDarken();
 
-        long time = this.levelData.getTime() + 1L;
-        if (time % this.saveInterval == 0L) {
+        if (++this.ticksSinceSave >= this.saveInterval) {
+            this.ticksSinceSave = 0;
             this.save(false, null);
         }
 
-        this.levelData.setTime(time);
+        this.levelData.setTime(this.levelData.getTime() + this.dayTimeSpeed);
+        this.skippedTicks += this.dayTimeSpeed - 1;
         this.tickPendingTicks(false);
         this.tickTiles();
     }
@@ -1901,7 +1952,7 @@ public class Level implements LevelSource {
 
         for (int i = 0; i < count; i++) {
             TickNextTickData td = this.tickNextTickList.first();
-            if (!force && td.delay > this.levelData.getTime()) {
+            if (!force && td.delay > this.getTickTime()) {
                 break;
             }
 
@@ -2202,6 +2253,15 @@ public class Level implements LevelSource {
 
     public long getTime() {
         return this.levelData.getTime();
+    }
+
+    /**
+     * The clock less what fast time has put it on ({@link #dayTimeSpeed}): for what goes at the pace of the ticks
+     * whatever the sky does, such as scheduled block ticks, a redstone torch burning out, when chunks are saved, and the
+     * waves and the wind. Setting the time moves it as much as the clock.
+     */
+    public long getTickTime() {
+        return this.levelData.getTime() - this.skippedTicks;
     }
 
     public Pos getSharedSpawnPos() {

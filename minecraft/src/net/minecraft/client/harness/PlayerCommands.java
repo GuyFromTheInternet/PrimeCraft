@@ -4,9 +4,10 @@ import java.util.Locale;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.gamemode.CreativeMode;
 import net.minecraft.client.gamemode.SurvivalMode;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.world.item.ItemInstance;
-import org.lwjgl.input.Keyboard;
+import org.lwjgl.glfw.GLFW;
 
 /** The local player: position, facing, inventory, movement keys and mouse buttons. */
 final class PlayerCommands {
@@ -29,13 +30,13 @@ final class PlayerCommands {
             case "backward":
                 return h.mc.options.keyDown.key;
             case "enter":
-                return Keyboard.KEY_RETURN;
+                return GLFW.GLFW_KEY_ENTER;
             case "esc":
-                return Keyboard.KEY_ESCAPE;
+                return GLFW.GLFW_KEY_ESCAPE;
             case "backspace":
-                return Keyboard.KEY_BACK;
+                return GLFW.GLFW_KEY_BACKSPACE;
             case "shift":
-                return Keyboard.KEY_LSHIFT;
+                return GLFW.GLFW_KEY_LEFT_SHIFT;
             default:
                 break;
         }
@@ -45,7 +46,7 @@ final class PlayerCommands {
             try {
                 code = Integer.parseInt(name);
             } catch (NumberFormatException e) {
-                throw new HarnessException("Unknown key '" + name + "'; use an LWJGL key name such as W, SPACE, LSHIFT or ESCAPE, or forward/back/left/right/jump/sneak");
+                throw new HarnessException("Unknown key '" + name + "'; use a key name such as W, SPACE, LSHIFT or ESCAPE, or forward/back/left/right/jump/sneak");
             }
         }
 
@@ -74,9 +75,18 @@ final class PlayerCommands {
 
             return null;
         });
-        r.add("tp", "<x> <y> <z> [yaw] [pitch]", "Move the player so its feet are at x y z, optionally facing yaw/pitch (degrees; yaw 0 is south, pitch 90 straight down).",
+        r.add("tp", "<x> <y>|ground <z> [yaw] [pitch]", "Move the player so its feet are at x y z, optionally facing yaw/pitch (degrees; yaw 0 is south, pitch 90 straight down). "
+                + "'ground' for y stands it on the top solid block there (a fixed place to start from in a world whose spawn the game picks at random).",
             (h, a, out) -> {
-                double[] pos = a.nextPos();
+                double x = a.nextCoord(0);
+                boolean ground = a.accept("ground");
+                double y = ground ? 0.0 : a.nextCoord(1);
+                double z = a.nextCoord(2);
+                if (ground) {
+                    y = h.level().getTopSolidBlock(util.Mth.floor(x), util.Mth.floor(z));
+                }
+
+                double[] pos = {x, y, z};
                 LocalPlayer p = h.player();
                 float yaw = a.hasNext() ? a.nextFloat("yaw") : p.yRot;
                 float pitch = a.hasNext() ? a.nextFloat("pitch") : p.xRot;

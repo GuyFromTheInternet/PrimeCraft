@@ -2,6 +2,7 @@ package net.minecraft.client.gui;
 
 import net.minecraft.client.Options;
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Keyboard;
 
 public class ControlsScreen extends Screen {
     private Screen lastScreen;
@@ -44,7 +45,7 @@ public class ControlsScreen extends Screen {
     }
 
     protected void keyPressed(char eventCharacter, int eventKey) {
-        if (this.selectedKey >= 0) {
+        if (this.selectedKey >= 0 && eventKey != Keyboard.KEY_NONE) {
             this.options.setKey(this.selectedKey, eventKey);
             this.buttons.get(this.selectedKey).msg = this.options.getKeyMessage(this.selectedKey);
             this.selectedKey = -1;

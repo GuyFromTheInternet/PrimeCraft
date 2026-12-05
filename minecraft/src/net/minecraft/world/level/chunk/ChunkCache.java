@@ -77,6 +77,7 @@ public class ChunkCache implements ChunkSource {
 
             this.chunks[slot] = newChunk;
             newChunk.lightLava();
+            newChunk.relightFacedLights();
             if (this.chunks[slot] != null) {
                 this.chunks[slot].load();
             }
@@ -124,7 +125,7 @@ public class ChunkCache implements ChunkSource {
         try {
             LevelChunk levelChunk = this.storage.load(this.level, x, z);
             if (levelChunk != null) {
-                levelChunk.lastSaveTime = this.level.getTime();
+                levelChunk.lastSaveTime = this.level.getTickTime();
             }
 
             return levelChunk;
@@ -147,7 +148,7 @@ public class ChunkCache implements ChunkSource {
     private void save(LevelChunk levelChunk) {
         if (this.storage != null) {
             try {
-                levelChunk.lastSaveTime = this.level.getTime();
+                levelChunk.lastSaveTime = this.level.getTickTime();
                 this.storage.save(this.level, levelChunk);
             } catch (IOException saves) {
                 saves.printStackTrace();

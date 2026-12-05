@@ -1,11 +1,5 @@
 package net.minecraft.client.harness;
 
-import java.awt.BorderLayout;
-import java.awt.Canvas;
-import java.awt.Dimension;
-import java.awt.Frame;
-import java.awt.event.WindowAdapter;
-import java.awt.event.WindowEvent;
 import net.minecraft.client.CrashReport;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.User;
@@ -45,21 +39,9 @@ public class HarnessMain {
         }
 
         Minecraft.setWorkingDirectory(config.gameDir);
-        final Frame frame = new Frame("Minecraft test harness");
-        final Canvas canvas = new Canvas();
-        frame.setLayout(new BorderLayout());
-        frame.add(canvas, "Center");
-        if (config.visible) {
-            canvas.setPreferredSize(new Dimension(config.width, config.height));
-        } else {
-            // The window only hosts the OpenGL context; it is never shown and everything is drawn offscreen.
-            canvas.setPreferredSize(new Dimension(64, 64));
-            frame.setUndecorated(true);
-            frame.setFocusableWindowState(false);
-        }
-
-        frame.pack();
-        final Minecraft minecraft = new Minecraft(frame, canvas, null, config.width, config.height, false) {
+        // Without --window visible the game's window stays hidden: it only hosts the OpenGL context, and every frame is
+        // drawn offscreen at the requested size.
+        final Minecraft minecraft = new Minecraft(config.width, config.height, false) {
             public void onCrash(CrashReport report) {
                 System.out.println("[harness] CRASH: " + report.title);
                 report.e.printStackTrace(System.out);
@@ -73,17 +55,7 @@ public class HarnessMain {
         };
         minecraft.serverDomain = "www.minecraft.net";
         minecraft.user = new User(config.userName, "-");
-        minecraft.harness = new TestHarness(minecraft, config, frame, canvas);
-        final Thread thread = new Thread(minecraft, "Minecraft main thread");
-        if (config.visible) {
-            frame.setLocationRelativeTo(null);
-            frame.addWindowListener(new WindowAdapter() {
-                public void windowClosing(WindowEvent e) {
-                    minecraft.stop();
-                }
-            });
-            frame.setVisible(true);
-        }
+        minecraft.harness = new TestHarness(minecraft, config);
 
         if (config.timeoutSeconds > 0) {
             Thread watchdog = new Thread("Harness watchdog") {
@@ -104,6 +76,8 @@ public class HarnessMain {
             watchdog.start();
         }
 
-        thread.start();
+        // GLFW wants the game on the program's first thread.
+        Thread.currentThread().setName("Minecraft main thread");
+        minecraft.run();
     }
 }

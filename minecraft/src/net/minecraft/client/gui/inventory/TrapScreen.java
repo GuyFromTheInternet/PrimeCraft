@@ -1,9 +1,10 @@
 package net.minecraft.client.gui.inventory;
 
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import net.minecraft.locale.I18n;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.TrapMenu;
 import net.minecraft.world.level.tile.entity.DispenserTileEntity;
-import org.lwjgl.opengl.GL11;
 
 public class TrapScreen extends AbstractContainerScreen {
     public TrapScreen(Inventory inventory, DispenserTileEntity trap) {
@@ -11,13 +12,13 @@ public class TrapScreen extends AbstractContainerScreen {
     }
 
     protected void renderLabels() {
-        this.font.draw("Dispenser", 60, 6, 4210752);
-        this.font.draw("Inventory", 8, this.imageHeight - 96 + 2, 4210752);
+        this.font.draw(I18n.get("container.dispenser"), 60, 6, 4210752);
+        this.font.draw(I18n.get("container.inventory"), 8, this.imageHeight - 96 + 2, 4210752);
     }
 
     protected void renderBg(float a) {
         int tex = this.minecraft.textures.loadTexture("/gui/trap.png");
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         this.minecraft.textures.bind(tex);
         int xo = (this.width - this.imageWidth) / 2;
         int yo = (this.height - this.imageHeight) / 2;

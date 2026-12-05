@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
 import java.util.Locale;
-import net.minecraft.client.renderer.Chunk;
+import net.minecraft.client.renderer.terrain.TerrainRenderer;
 import net.minecraft.world.entity.Painting;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemInstance;
@@ -156,7 +156,7 @@ final class MetaCommands {
                 out.line("no world loaded");
             }
 
-            out.printf("chunk updates this second: %d", Chunk.updates);
+            out.printf("chunk updates this second: %d", TerrainRenderer.updates);
             return null;
         });
         r.add("list", "<blocks|items|entities|mobs|paintings|screens|commands>", "List the names the other commands accept.", (h, a, out) -> {

@@ -1,12 +1,14 @@
 package net.minecraft.client.renderer.entity;
 
 import net.minecraft.client.model.SpiderModel;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.monster.Spider;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.world.level.LightColor;
 
 public class SpiderRenderer extends MobRenderer<Spider> {
     public SpiderRenderer() {
-        super(new SpiderModel(), 1.0F);
+        super(new SpiderModel());
         this.setArmor(new SpiderModel());
     }
 
@@ -24,11 +26,14 @@ public class SpiderRenderer extends MobRenderer<Spider> {
         }
 
         this.bindTexture("/mob/spider_eyes.png");
-        float br = (1.0F - spider.getBrightness(1.0F)) * 0.5F;
-        GL11.glEnable(3042);
-        GL11.glDisable(3008);
-        GL11.glBlendFunc(770, 771);
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, br);
+        // The eyes glow by themselves, and show the more the darker it is.
+        float br = (1.0F - WorldLight.luminance(spider.getLightColor(1.0F))) * 0.5F;
+        WorldLight.setLight(LightColor.glowing(LightColor.FULL_BRIGHT, 15));
+
+        RenderSystem.enableBlend();
+        RenderSystem.disableAlphaTest();
+        RenderSystem.blendFunc(770, 771);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, br);
         return true;
     }
 }

@@ -17,6 +17,8 @@ public class BubbleParticle extends Particle {
         this.yd = ya * 0.2F + (float)(Math.random() * 2.0 - 1.0) * 0.02F;
         this.zd = za * 0.2F + (float)(Math.random() * 2.0 - 1.0) * 0.02F;
         this.lifetime = (int)(8.0 / (Math.random() * 0.8 + 0.2));
+        // It bursts: quickly.
+        this.endTicks = 2;
     }
 
     public void tick() {

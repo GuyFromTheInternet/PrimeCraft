@@ -1,8 +1,5 @@
 package net.minecraft.client.harness;
 
-import java.awt.Canvas;
-import java.awt.EventQueue;
-import java.awt.Frame;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
@@ -31,7 +28,7 @@ import net.minecraft.world.level.storage.LevelData;
 import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL11C;
 import util.Mth;
 
 /**
@@ -39,11 +36,11 @@ import util.Mth;
  * scripts and the socket on other threads and run here, on the game thread, one at a time between frames.
  */
 public final class TestHarness {
+    /** The seed the animated textures' randoms start from, whenever the harness starts them over. */
+    private static final long ANIMATION_SEED = 0L;
     public final Minecraft mc;
     public final HarnessConfig config;
     public final CommandRegistry commands = new CommandRegistry();
-    private final Frame frame;
-    private final Canvas canvas;
     private final LinkedBlockingQueue<Request> queue = new LinkedBlockingQueue<>();
     private Request current;
     private HarnessCommand.Pending pending;
@@ -113,20 +110,22 @@ public final class TestHarness {
         }
     }
 
-    public TestHarness(Minecraft mc, HarnessConfig config, Frame frame, Canvas canvas) {
+    public TestHarness(Minecraft mc, HarnessConfig config) {
         this.mc = mc;
         this.config = config;
-        this.frame = frame;
-        this.canvas = canvas;
         MetaCommands.register(this.commands);
         WorldCommands.register(this.commands);
         BlockCommands.register(this.commands);
         EntityCommands.register(this.commands);
         PlayerCommands.register(this.commands);
         CameraCommands.register(this.commands);
+        SkyCommands.register(this.commands);
+        ParticleCommands.register(this.commands);
         GuiCommands.register(this.commands);
         CaptureCommands.register(this.commands);
         AssertCommands.register(this.commands);
+        BenchCommands.register(this.commands);
+        SelfTestCommands.register(this.commands);
     }
 
     // ---------------------------------------------------------------- hooks called by Minecraft
@@ -146,8 +145,13 @@ public final class TestHarness {
         options.music = 0.0F;
         options.sound = 0.0F;
         options.fpsLimit = 0;
+        // Frames are shown as soon as they are drawn, not at the screen's refresh: benches time the game, not the screen.
+        options.vsync = false;
         // Normal difficulty: peaceful would delete every hostile mob the moment it is spawned.
         options.difficulty = 2;
+        // Pictures are taken in the game's own look: the default brightness, with bloom.
+        options.gamma = 0.0F;
+        options.bloom = true;
         options.save();
         this.mc.soundEngine.updateOptions();
         this.startupOptions = CameraCommands.optionValues(options);
@@ -243,6 +247,11 @@ public final class TestHarness {
 
     public boolean showToasts() {
         return this.toasts;
+    }
+
+    /** Whether the game should draw offscreen, its window kept hidden; known before the window exists. */
+    public boolean wantsOffscreen() {
+        return !this.config.visible;
     }
 
     /** Whether the game draws into the offscreen target rather than a window. */
@@ -424,7 +433,22 @@ public final class TestHarness {
         setWeather(level, false, false);
         this.applyDayTime();
         this.setOriginToPlayer();
+        // A free camera not in use keeps the world it was made in (see cameraToPlayer): let go of it with that world.
+        if (!this.cameraDetached) {
+            this.camera = null;
+        }
         this.variables.put("world", name);
+        // The animated textures start over too, like the clouds, now that the clock and the compass have the time and
+        // the place to point at.
+        this.restartAnimations();
+    }
+
+    /**
+     * Starts the animated textures over from the same frame (Textures.resetAnimations), so that what a frozen world shows
+     * does not depend on how many ticks went by before it froze.
+     */
+    void restartAnimations() {
+        this.mc.textures.resetAnimations(ANIMATION_SEED);
     }
 
     /**
@@ -440,6 +464,7 @@ public final class TestHarness {
 
         this.mouseOverride = false;
         this.cloudsHidden = false;
+        this.mc.gameRenderer.atmosphere.clearForced();
         this.worldFrozen = false;
         this.stepTicks = 0;
         this.timeFrozen = true;
@@ -836,9 +861,13 @@ public final class TestHarness {
         this.mc.cameraTargetPlayer = this.camera;
     }
 
-    /** Back to looking through the player's eyes. */
+    /**
+     * Back to looking through the player's eyes. The free camera is let go: an entity keeps the world it was made in,
+     * and one kept here would keep that world, every chunk of it, after the next one replaced it.
+     */
     public void cameraToPlayer() {
         this.cameraDetached = false;
+        this.camera = null;
         if (this.mc.player != null) {
             this.mc.cameraTargetPlayer = this.mc.player;
         }
@@ -867,17 +896,24 @@ public final class TestHarness {
             this.renderTarget.resize(width, height);
             this.renderTarget.bind();
         } else {
-            EventQueue.invokeLater(() -> {
-                this.canvas.setPreferredSize(new java.awt.Dimension(width, height));
-                this.frame.pack();
-            });
+            // The game picks up the window's new size at the end of the frame.
+            this.mc.window.setFramebufferSize(width, height);
         }
     }
 
     /** Reads the frame that was just drawn. Only valid at the end of a frame, which is when commands run. */
+    /** The frame just drawn, without making it the last image (@last). */
+    public BufferedImage peekFrame() {
+        if (this.renderTarget == null) {
+            GL11C.glReadBuffer(GL11C.GL_BACK);
+        }
+
+        return Images.readFrame(this.mc.width, this.mc.height);
+    }
+
     public BufferedImage readFrame() {
         if (this.renderTarget == null) {
-            GL11.glReadBuffer(GL11.GL_BACK);
+            GL11C.glReadBuffer(GL11C.GL_BACK);
         }
 
         BufferedImage image = Images.readFrame(this.mc.width, this.mc.height);

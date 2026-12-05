@@ -7,6 +7,7 @@ import net.minecraft.client.gui.ChatScreen;
 import net.minecraft.client.gui.ControlsScreen;
 import net.minecraft.client.gui.CreateWorldScreen;
 import net.minecraft.client.gui.DeathScreen;
+import net.minecraft.client.gui.EffectsScreen;
 import net.minecraft.client.gui.InBedScreen;
 import net.minecraft.client.gui.JoinMultiplayerScreen;
 import net.minecraft.client.gui.OptionsScreen;
@@ -18,6 +19,7 @@ import net.minecraft.client.gui.StatisticsScreen;
 import net.minecraft.client.gui.VideoSettingsScreen;
 import net.minecraft.client.gui.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.inventory.InventoryScreen;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.title.TitleScreen;
 import net.minecraft.world.inventory.Slot;
@@ -25,7 +27,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
 import net.minecraft.world.level.tile.entity.SignTileEntity;
 import net.minecraft.world.level.tile.entity.TileEntity;
-import org.lwjgl.input.Keyboard;
+import org.lwjgl.glfw.GLFW;
 
 /** Opening, reading and operating screens: menus, inventories, containers, chat and signs. */
 final class GuiCommands {
@@ -37,6 +39,7 @@ final class GuiCommands {
      */
     private static final String[][] SCREEN_NAMES = {
         {"InventoryScreen", "inventory"},
+        {"EffectsScreen", "effects"},
         {"ChatScreen", "chat"},
         {"PauseScreen", "pause", "menu"},
         {"OptionsScreen", "options"},
@@ -105,13 +108,13 @@ final class GuiCommands {
         }
 
         switch (code) {
-            case Keyboard.KEY_RETURN:
+            case GLFW.GLFW_KEY_ENTER:
                 return '\r';
-            case Keyboard.KEY_BACK:
+            case GLFW.GLFW_KEY_BACKSPACE:
                 return '\b';
-            case Keyboard.KEY_TAB:
+            case GLFW.GLFW_KEY_TAB:
                 return '\t';
-            case Keyboard.KEY_SPACE:
+            case GLFW.GLFW_KEY_SPACE:
                 return ' ';
             default:
                 return '\0';
@@ -121,7 +124,7 @@ final class GuiCommands {
     /** The key that types a character on a US keyboard, or 0 when none matters. */
     static int keyForChar(char c) {
         if (c == ' ') {
-            return Keyboard.KEY_SPACE;
+            return GLFW.GLFW_KEY_SPACE;
         }
 
         if (c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
@@ -345,6 +348,10 @@ final class GuiCommands {
             case "chat":
                 h.level();
                 screen = new ChatScreen();
+                break;
+            case "effects":
+                h.level();
+                screen = new EffectsScreen();
                 break;
             case "pause":
             case "menu":

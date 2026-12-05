@@ -12,6 +12,7 @@
 /minecraft/game/
 /minecraft/md5/
 /minecraft/reobf/
+/minecraft/sources.txt
 /minecraft/src_original/
 /minecraft/.classpath
 /minecraft/.project
@@ -26,5 +27,11 @@
 /temp/
 /logs/
 
-# Test harness output
+# Test harness output: harness.sh's own folder, and the folders and logs of runs given another HARNESS_DIR (parallel
+# runs, A/B pictures, benchmarks)
 /harness-run/
+/harness-*/
+/harness-*.log
+
+# Reference material, not part of PrimeCraft: Mojang's Minecraft 26.1 client jar and its decompiled source
+/reference/

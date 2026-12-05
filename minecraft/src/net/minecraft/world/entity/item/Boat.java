@@ -326,10 +326,6 @@ public class Boat extends Entity {
     protected void readAdditionalSaveData(CompoundTag tag) {
     }
 
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
-
     public boolean interact(Player player) {
         if (this.rider != null && this.rider instanceof Player && this.rider != player) {
             return true;

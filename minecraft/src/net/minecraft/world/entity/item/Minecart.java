@@ -657,10 +657,6 @@ public class Minecart extends Entity implements Container {
         }
     }
 
-    public float getShadowHeightOffs() {
-        return 0.0F;
-    }
-
     public void push(Entity e) {
         if (!this.level.isOnline) {
             if (e != this.rider) {

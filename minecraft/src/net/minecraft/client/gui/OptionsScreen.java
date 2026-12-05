@@ -50,8 +50,10 @@ public class OptionsScreen extends Screen {
             position++;
         }
 
-        this.buttons.add(new Button(101, this.width / 2 - 100, this.height / 6 + 96 + 12, language.getElement("options.video")));
-        this.buttons.add(new Button(100, this.width / 2 - 100, this.height / 6 + 120 + 12, language.getElement("options.controls")));
+        // Video settings and controls share a row, as the options above do, to leave a row for the language.
+        this.buttons.add(new Button(101, this.width / 2 - 155, this.height / 6 + 96 + 12, 150, 20, language.getElement("options.video")));
+        this.buttons.add(new Button(100, this.width / 2 + 5, this.height / 6 + 96 + 12, 150, 20, language.getElement("options.controls")));
+        this.buttons.add(new Button(102, this.width / 2 - 100, this.height / 6 + 120 + 12, language.getElement("options.language")));
         this.buttons.add(new Button(200, this.width / 2 - 100, this.height / 6 + 168, language.getElement("gui.done")));
     }
 
@@ -70,6 +72,11 @@ public class OptionsScreen extends Screen {
             if (button.id == 100) {
                 this.minecraft.options.save();
                 this.minecraft.setScreen(new ControlsScreen(this, this.options));
+            }
+
+            if (button.id == 102) {
+                this.minecraft.options.save();
+                this.minecraft.setScreen(new LanguageSelectScreen(this, this.options));
             }
 
             if (button.id == 200) {

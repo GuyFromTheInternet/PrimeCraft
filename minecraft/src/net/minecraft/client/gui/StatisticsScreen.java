@@ -6,16 +6,16 @@ import java.util.Comparator;
 import java.util.List;
 import net.minecraft.client.Lighting;
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Mouse;
 import net.minecraft.client.renderer.Tesselator;
 import net.minecraft.client.renderer.entity.ItemRenderer;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.locale.I18n;
 import net.minecraft.stats.ItemStat;
 import net.minecraft.stats.PlayerStats;
 import net.minecraft.stats.Stat;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.item.Item;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
 
 public class StatisticsScreen extends Screen {
     private static ItemRenderer itemRenderer = new ItemRenderer();
@@ -85,14 +85,12 @@ public class StatisticsScreen extends Screen {
 
     private void renderSlotItem(int x, int y, int id) {
         this.renderSlot(x + 1, y + 1);
-        GL11.glEnable(32826);
-        GL11.glPushMatrix();
-        GL11.glRotatef(180.0F, 1.0F, 0.0F, 0.0F);
+        RenderSystem.pushMatrix();
+        RenderSystem.rotate(180.0F, 1.0F, 0.0F, 0.0F);
         Lighting.turnOn();
-        GL11.glPopMatrix();
+        RenderSystem.popMatrix();
         itemRenderer.renderGuiItem(this.font, this.minecraft.textures, id, 0, Item.items[id].getIcon(0), x + 2, y + 2);
         Lighting.turnOff();
-        GL11.glDisable(32826);
     }
 
     private void renderSlot(int x, int y) {
@@ -101,7 +99,7 @@ public class StatisticsScreen extends Screen {
 
     /** Draws the 18x18 GUI sprite {@code sprite}. */
     private void renderSlot(int x, int y, String sprite) {
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         this.blitSprite(this.minecraft.textures, sprite, x, y, 18, 18);
     }
 
@@ -229,7 +227,7 @@ public class StatisticsScreen extends Screen {
 
         protected void renderItem(int i, int x, int y, int h, Tesselator t) {
             Stat stat = Stats.general.get(i);
-            StatisticsScreen.this.drawString(StatisticsScreen.this.font, stat.name, x + 2, y + 1, i % 2 == 0 ? 16777215 : 9474192);
+            StatisticsScreen.this.drawString(StatisticsScreen.this.font, stat.getName(), x + 2, y + 1, i % 2 == 0 ? 16777215 : 9474192);
             String str = stat.formatValue(StatisticsScreen.this.stats.getValue(stat));
             StatisticsScreen.this.drawString(
                 StatisticsScreen.this.font, str, x + 2 + 213 - StatisticsScreen.this.font.width(str), y + 1, i % 2 == 0 ? 16777215 : 9474192

@@ -64,6 +64,11 @@ public class PortalTexture extends DynamicTexture {
         return Tile.portalTile.getTexture(0);
     }
 
+    public void restart(long seed) {
+        super.restart(seed);
+        this.time = 0;
+    }
+
     public void tick() {
         this.time++;
         byte[] source = this.frames[this.time & 31];

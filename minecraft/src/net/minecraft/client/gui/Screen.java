@@ -6,10 +6,11 @@ import java.awt.datatransfer.Transferable;
 import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.platform.Keyboard;
+import net.minecraft.client.platform.Mouse;
 import net.minecraft.client.renderer.Tesselator;
-import org.lwjgl.input.Keyboard;
-import org.lwjgl.input.Mouse;
-import org.lwjgl.opengl.GL11;
+import net.minecraft.client.renderer.gpu.RenderSystem;
+import org.lwjgl.glfw.GLFW;
 
 public class Screen extends GuiComponent {
     protected Minecraft minecraft;
@@ -29,7 +30,7 @@ public class Screen extends GuiComponent {
     }
 
     protected void keyPressed(char eventCharacter, int eventKey) {
-        if (eventKey == 1) {
+        if (eventKey == GLFW.GLFW_KEY_ESCAPE) {
             this.minecraft.setScreen(null);
             this.minecraft.grabMouse();
         }
@@ -94,20 +95,18 @@ public class Screen extends GuiComponent {
     }
 
     public void mouseEvent() {
+        int xm = Mouse.getEventX() * this.width / this.minecraft.width;
+        int ym = Mouse.getEventY() * this.height / this.minecraft.height;
         if (Mouse.getEventButtonState()) {
-            int xm = Mouse.getEventX() * this.width / this.minecraft.width;
-            int ym = this.height - Mouse.getEventY() * this.height / this.minecraft.height - 1;
             this.mouseClicked(xm, ym, Mouse.getEventButton());
         } else {
-            int xm = Mouse.getEventX() * this.width / this.minecraft.width;
-            int ym = this.height - Mouse.getEventY() * this.height / this.minecraft.height - 1;
             this.mouseReleased(xm, ym, Mouse.getEventButton());
         }
     }
 
     public void keyboardEvent() {
         if (Keyboard.getEventKeyState()) {
-            if (Keyboard.getEventKey() == 87) {
+            if (Keyboard.getEventKey() == GLFW.GLFW_KEY_F11) {
                 this.minecraft.toggleFullScreen();
                 return;
             }
@@ -154,11 +153,11 @@ public class Screen extends GuiComponent {
     }
 
     public void renderDirtBackground(int vo) {
-        GL11.glDisable(2896);
-        GL11.glDisable(2912);
+        RenderSystem.disableLighting();
+        RenderSystem.disableFog();
         Tesselator t = Tesselator.instance;
-        GL11.glBindTexture(3553, this.minecraft.textures.loadTexture("/gui/background.png"));
-        GL11.glColor4f(1.0F, 1.0F, 1.0F, 1.0F);
+        RenderSystem.bindTexture(this.minecraft.textures.loadTexture("/gui/background.png"));
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         float s = 32.0F;
         t.begin();
         t.color(4210752);

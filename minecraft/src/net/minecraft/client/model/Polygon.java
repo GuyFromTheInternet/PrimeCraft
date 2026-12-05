@@ -33,11 +33,11 @@ public class Polygon {
         this.vertices = newVertices;
     }
 
-    public void render(Tesselator t, float scale) {
+    /** Adds the polygon to the quads being built, with its normal: see {@link Cube}. */
+    public void addTo(Tesselator t, float scale) {
         Vec3 v0 = this.vertices[1].pos.vectorTo(this.vertices[0].pos);
         Vec3 v1 = this.vertices[1].pos.vectorTo(this.vertices[2].pos);
         Vec3 n = v1.cross(v0).normalize();
-        t.begin();
         if (this.flipNormal) {
             t.normal(-((float)n.x), -((float)n.y), -((float)n.z));
         } else {
@@ -48,7 +48,5 @@ public class Polygon {
             Vertex v = this.vertices[i];
             t.vertexUV((float)v.pos.x * scale, (float)v.pos.y * scale, (float)v.pos.z * scale, v.u, v.v);
         }
-
-        t.end();
     }
 }

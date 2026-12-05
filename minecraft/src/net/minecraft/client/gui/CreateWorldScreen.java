@@ -4,8 +4,8 @@ import java.util.Random;
 import net.minecraft.SharedConstants;
 import net.minecraft.client.gamemode.SurvivalMode;
 import net.minecraft.client.locale.Language;
+import net.minecraft.client.platform.Keyboard;
 import net.minecraft.world.level.storage.LevelStorageSource;
-import org.lwjgl.input.Keyboard;
 import util.Mth;
 
 public class CreateWorldScreen extends Screen {

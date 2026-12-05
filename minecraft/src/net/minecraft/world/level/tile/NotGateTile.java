@@ -17,7 +17,7 @@ public class NotGateTile extends TorchTile {
 
     private boolean isToggledTooFrequently(Level level, int x, int y, int z, boolean add) {
         if (add) {
-            recentToggles.add(new NotGateTile.Toggle(x, y, z, level.getTime()));
+            recentToggles.add(new NotGateTile.Toggle(x, y, z, level.getTickTime()));
         }
 
         int count = 0;
@@ -103,7 +103,7 @@ public class NotGateTile extends TorchTile {
     public void tick(Level level, int x, int y, int z, Random random) {
         boolean signal = this.hasNeighborSignal(level, x, y, z);
 
-        while (recentToggles.size() > 0 && level.getTime() - recentToggles.get(0).when > 100L) {
+        while (recentToggles.size() > 0 && level.getTickTime() - recentToggles.get(0).when > 100L) {
             recentToggles.remove(0);
         }
 

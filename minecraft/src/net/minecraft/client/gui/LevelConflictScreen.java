@@ -1,6 +1,7 @@
 package net.minecraft.client.gui;
 
 import net.minecraft.client.title.TitleScreen;
+import net.minecraft.locale.I18n;
 
 public class LevelConflictScreen extends Screen {
     private int frame = 0;
@@ -11,7 +12,7 @@ public class LevelConflictScreen extends Screen {
 
     public void init() {
         this.buttons.clear();
-        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 120 + 12, "Back to title screen"));
+        this.buttons.add(new Button(0, this.width / 2 - 100, this.height / 4 + 120 + 12, I18n.get("gui.toMenu")));
     }
 
     protected void buttonClicked(Button button) {
@@ -24,11 +25,11 @@ public class LevelConflictScreen extends Screen {
 
     public void render(int xm, int ym, float a) {
         this.renderBackground();
-        this.drawCenteredString(this.font, "Level save conflict", this.width / 2, this.height / 4 - 60 + 20, 16777215);
-        this.drawString(this.font, "Minecraft detected a conflict in the level save data.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 0, 10526880);
-        this.drawString(this.font, "This could be caused by two copies of the game", this.width / 2 - 140, this.height / 4 - 60 + 60 + 18, 10526880);
-        this.drawString(this.font, "accessing the same level.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 27, 10526880);
-        this.drawString(this.font, "To prevent level corruption, the current game has quit.", this.width / 2 - 140, this.height / 4 - 60 + 60 + 45, 10526880);
+        this.drawCenteredString(this.font, I18n.get("levelConflict.title"), this.width / 2, this.height / 4 - 60 + 20, 16777215);
+        this.drawString(this.font, I18n.get("levelConflict.line1"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 0, 10526880);
+        this.drawString(this.font, I18n.get("levelConflict.line2"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 18, 10526880);
+        this.drawString(this.font, I18n.get("levelConflict.line3"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 27, 10526880);
+        this.drawString(this.font, I18n.get("levelConflict.line4"), this.width / 2 - 140, this.height / 4 - 60 + 60 + 45, 10526880);
         super.render(xm, ym, a);
     }
 }

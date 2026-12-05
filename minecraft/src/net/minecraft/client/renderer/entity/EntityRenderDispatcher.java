@@ -4,6 +4,7 @@ import java.util.HashMap;
 import java.util.Map;
 import net.minecraft.client.Options;
 import net.minecraft.client.gui.Font;
+import net.minecraft.client.renderer.LightVolume;
 import net.minecraft.client.model.ChickenModel;
 import net.minecraft.client.model.CowModel;
 import net.minecraft.client.model.HumanoidModel;
@@ -17,6 +18,8 @@ import net.minecraft.client.model.WolfModel;
 import net.minecraft.client.model.ZombieModel;
 import net.minecraft.client.renderer.ItemInHandRenderer;
 import net.minecraft.client.renderer.Textures;
+import net.minecraft.client.renderer.WorldLight;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Lightning;
 import net.minecraft.world.entity.Mob;
@@ -48,7 +51,6 @@ import net.minecraft.world.entity.projectile.ThrownEgg;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.tile.Tile;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class EntityRenderDispatcher {
@@ -59,6 +61,8 @@ public class EntityRenderDispatcher {
     public static double yOff;
     public static double zOff;
     public Textures textures;
+    /** The light round the camera, which a falling block is lit by as the block it was (FallingTileRenderer). */
+    public LightVolume lightVolume;
     public ItemInHandRenderer itemInHandRenderer;
     public Level level;
     public Mob player;
@@ -71,20 +75,20 @@ public class EntityRenderDispatcher {
 
     private EntityRenderDispatcher() {
         this.renderers.put(Spider.class, new SpiderRenderer());
-        this.renderers.put(Pig.class, new PigRenderer(new PigModel(), new PigModel(0.5F), 0.7F));
-        this.renderers.put(Sheep.class, new SheepRenderer(new SheepModel(), new SheepFurModel(), 0.7F));
-        this.renderers.put(Cow.class, new CowRenderer(new CowModel(), 0.7F));
-        this.renderers.put(Wolf.class, new WolfRenderer(new WolfModel(), 0.5F));
-        this.renderers.put(Chicken.class, new ChickenRenderer(new ChickenModel(), 0.3F));
+        this.renderers.put(Pig.class, new PigRenderer(new PigModel(), new PigModel(0.5F)));
+        this.renderers.put(Sheep.class, new SheepRenderer(new SheepModel(), new SheepFurModel()));
+        this.renderers.put(Cow.class, new CowRenderer(new CowModel()));
+        this.renderers.put(Wolf.class, new WolfRenderer(new WolfModel()));
+        this.renderers.put(Chicken.class, new ChickenRenderer(new ChickenModel()));
         this.renderers.put(Creeper.class, new CreeperRenderer());
-        this.renderers.put(Skeleton.class, new HumanoidMobRenderer(new SkeletonModel(), 0.5F));
-        this.renderers.put(Zombie.class, new HumanoidMobRenderer(new ZombieModel(), 0.5F));
-        this.renderers.put(Slime.class, new SlimeRenderer(new SlimeModel(16), new SlimeModel(0), 0.25F));
+        this.renderers.put(Skeleton.class, new HumanoidMobRenderer(new SkeletonModel()));
+        this.renderers.put(Zombie.class, new HumanoidMobRenderer(new ZombieModel()));
+        this.renderers.put(Slime.class, new SlimeRenderer(new SlimeModel(16), new SlimeModel(0)));
         this.renderers.put(Player.class, new PlayerRenderer());
-        this.renderers.put(Giant.class, new GiantMobRenderer(new ZombieModel(), 0.5F, 6.0F));
+        this.renderers.put(Giant.class, new GiantMobRenderer(new ZombieModel(), 6.0F));
         this.renderers.put(Ghast.class, new GhastRenderer());
-        this.renderers.put(Squid.class, new SquidRenderer(new SquidModel(), 0.7F));
-        this.renderers.put(Mob.class, new MobRenderer(new HumanoidModel(), 0.5F));
+        this.renderers.put(Squid.class, new SquidRenderer(new SquidModel()));
+        this.renderers.put(Mob.class, new MobRenderer(new HumanoidModel()));
         this.renderers.put(Entity.class, new DefaultRenderer());
         this.renderers.put(Painting.class, new PaintingRenderer());
         this.renderers.put(Arrow.class, new ArrowRenderer());
@@ -147,8 +151,8 @@ public class EntityRenderDispatcher {
         double y = entity.yOld + (entity.y - entity.yOld) * a;
         double z = entity.zOld + (entity.z - entity.zOld) * a;
         float r = entity.yRotO + (entity.yRot - entity.yRotO) * a;
-        float br = entity.getBrightness(a);
-        GL11.glColor3f(br, br, br);
+        WorldLight.forEntity(entity, a);
+        RenderSystem.color(1.0F, 1.0F, 1.0F);
         this.render(entity, x - xOff, y - yOff, z - zOff, r, a);
     }
 
@@ -156,7 +160,10 @@ public class EntityRenderDispatcher {
         EntityRenderer renderer = this.getRenderer(entity);
         if (renderer != null) {
             renderer.render(entity, x, y, z, rot, a);
-            renderer.postRender(entity, x, y, z, rot, a);
+            // The fire round it casts no shadow from the sun.
+            if (!RenderSystem.isShadowPass()) {
+                renderer.postRender(entity, x, y, z, rot, a);
+            }
         }
     }
 

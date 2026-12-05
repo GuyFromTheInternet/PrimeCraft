@@ -1,10 +1,11 @@
 package net.minecraft.client.particle;
 
 import net.minecraft.client.renderer.Tesselator;
+import net.minecraft.client.renderer.WorldLight;
 import net.minecraft.client.renderer.entity.EntityRenderDispatcher;
+import net.minecraft.client.renderer.gpu.RenderSystem;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.level.Level;
-import org.lwjgl.opengl.GL11;
 import util.Mth;
 
 public class TakeAnimationParticle extends Particle {
@@ -20,6 +21,8 @@ public class TakeAnimationParticle extends Particle {
         this.target = target;
         this.lifeTime = 3;
         this.yOffs = yOffs;
+        // At its end it is where the player takes it in.
+        this.endTicks = 0;
     }
 
     public void render(Tesselator t, float a, float xa, float ya, float za, float xa2, float za2) {
@@ -37,11 +40,12 @@ public class TakeAnimationParticle extends Particle {
         int xTile = Mth.floor(xx);
         int yTile = Mth.floor(yy + this.heightOffset / 2.0F);
         int zTile = Mth.floor(zz);
-        float br = this.level.getBrightness(xTile, yTile, zTile);
+        int light = this.level.getLightColor(xTile, yTile, zTile, 0);
+        WorldLight.setLight(light);
         xx -= xOff;
         yy -= yOff;
         zz -= zOff;
-        GL11.glColor4f(br, br, br, 1.0F);
+        RenderSystem.color(1.0F, 1.0F, 1.0F, 1.0F);
         EntityRenderDispatcher.instance.render(this.item, (float)xx, (float)yy, (float)zz, this.item.yRot, a);
     }
 

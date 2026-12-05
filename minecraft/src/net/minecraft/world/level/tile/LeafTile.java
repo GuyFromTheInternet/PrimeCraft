@@ -52,10 +52,23 @@ public class LeafTile extends TransparentTile {
             return FoliageColor.getBirchColor();
         }
 
-        level.getBiomeSource().getBiomeBlock(x, z, 1, 1);
-        double temperature = level.getBiomeSource().temperatures[0];
-        double downfall = level.getBiomeSource().downfalls[0];
-        return FoliageColor.get(temperature, downfall);
+        return level.getFoliageColor(x, z);
+    }
+
+    /**
+     * Now and then lets a leaf fall from the underside of the leaves, where nothing solid lies below them (see
+     * FallingLeafParticle): as often as in later versions on a still day, more in the rain's wind, and most in a storm's;
+     * a sprig of needles from the spruce more rarely.
+     */
+    public void animateTick(Level level, int x, int y, int z, Random random) {
+        float chance = 0.01F + 0.015F * level.getRainLevel(1.0F) + 0.025F * level.getThunderLevel(1.0F);
+        if ((level.getData(x, y, z) & 3) == 1) {
+            chance *= 0.3F;
+        }
+
+        if (random.nextFloat() < chance && !level.getMaterial(x, y - 1, z).blocksMotion()) {
+            level.addParticle("leaf", x + 0.1 + random.nextFloat() * 0.8, y - 0.03, z + 0.1 + random.nextFloat() * 0.8, 0.0, 0.0, 0.0);
+        }
     }
 
     public void onRemove(Level level, int x, int y, int z) {

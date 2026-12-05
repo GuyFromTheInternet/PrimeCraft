@@ -1,0 +1,52 @@
+# The wind particles feel, as the ground and the blocks round them leave it (LocalWind): checked in percent of the
+# weather's wind there in the open 2 m up, which the gusts do not change. The wind blows within 50 degrees of east (+x).
+reset
+spawning off
+hud off
+time set 6000
+weather clear
+freeze on
+step 1
+# The open field: slower toward the ground, by the log of the height.
+assert wind 20.5 66 40.5 >=99
+assert wind 20.5 66 40.5 <=101
+assert wind 20.5 64.1 40.5 >=18
+assert wind 20.5 64.1 40.5 <=28
+assert wind 20.5 74 40.5 >=140
+# A wall 3 high and 21 long across the wind: the air eddies back right behind it, and comes back by ten times its height.
+fill 0 64 -30 0 66 -10 stone
+assert wind 3.5 65 -20.5 <0
+assert wind 10.5 65 -20.5 <25
+assert wind 30.5 65 -20.5 >=50
+# Before it, the air goes down the face low and up it high.
+assert wind -1.5 64.5 -20.5 up <-5
+assert wind -1.5 66.5 -20.5 up >5
+# Over its top, the wind is not sheltered.
+assert wind 1.5 68 -20.5 >=100
+# A closed room is still.
+fill 20 64 -60 26 67 -54 stone hollow
+assert wind 23.5 65 -56.5 >=-0.5
+assert wind 23.5 65 -56.5 <=0.5
+# A window to the wind lets a draught in; with no way out it is weak, with a window across the room it blows through.
+fill 40 64 -60 46 67 -54 stone hollow
+fill 40 65 -58 40 65 -56 air
+assert wind 43.5 65.5 -57.5 >2
+assert wind 43.5 65.5 -57.5 <25
+fill 60 64 -60 66 67 -54 stone hollow
+fill 60 65 -58 60 65 -56 air
+fill 66 65 -59 66 65 -55 air
+assert wind 63.5 65.5 -57.5 >40
+# A roof on four posts, with nothing upwind: the wind blows through under it.
+fill 80 64 -90 80 66 -90 log
+fill 84 64 -90 84 66 -90 log
+fill 80 64 -86 80 66 -86 log
+fill 84 64 -86 84 66 -86 log
+fill 80 67 -90 84 67 -86 wood
+assert wind 82.5 65 -88.5 >40
+# A hedge lets half the air through; a wall of stone hardly any.
+fill 100 64 -30 100 66 -10 leaves
+assert wind 101.5 65 -20.5 >20
+assert wind 101.5 65 -20.5 <60
+# The bottom of a pit, with nothing upwind, is sheltered by its own sides.
+fill 120 60 39 122 63 41 air
+assert wind 121.5 60.5 40.5 <10
