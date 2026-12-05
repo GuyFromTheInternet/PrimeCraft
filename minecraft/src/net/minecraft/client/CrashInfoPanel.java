@@ -15,8 +15,8 @@ import java.io.StringWriter;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import javax.imageio.ImageIO;
+import net.minecraft.client.platform.Window;
 import org.lwjgl.Version;
-import org.lwjgl.opengl.GL11C;
 
 public class CrashInfoPanel extends Panel {
     public CrashInfoPanel(CrashReport report) {
@@ -43,8 +43,10 @@ public class CrashInfoPanel extends Panel {
                 + System.getProperty("java.vm.vendor")
                 + "\n";
             msg = msg + "LWJGL: " + Version.getVersion() + "\n";
-            vendor = GL11C.glGetString(7936);
-            msg = msg + "OpenGL: " + GL11C.glGetString(7937) + " version " + GL11C.glGetString(7938) + ", " + GL11C.glGetString(7936) + "\n";
+            // As the window found it: asking OpenGL here, with no context current, would abort the program.
+            vendor = Window.openGlVendor();
+            String openGl = Window.describeOpenGl();
+            msg = msg + "OpenGL: " + (openGl != null ? openGl : "none, no window was opened") + "\n";
         } catch (Throwable e) {
             msg = msg + "[failed to get system properties (" + e + ")]\n";
         }
@@ -54,7 +56,14 @@ public class CrashInfoPanel extends Panel {
         String text = "";
         text = text + "\n";
         text = text + "\n";
-        if (stacktrace.contains("Pixel format not accelerated")) {
+        if (stacktrace.contains(Window.NEEDS_OPENGL)) {
+            text = text + "      This computer cannot run PrimeCraft      \n";
+            text = text + "      -----------------------------------      \n";
+            text = text + "\n";
+            text = text + "PrimeCraft draws with OpenGL 4.6, and it could not get it here (see the error below).\n";
+            text = text + "On Windows and Linux, updating the video card drivers may fix this, if the card supports OpenGL 4.6.\n";
+            text = text + "macOS stops at OpenGL 4.1, so PrimeCraft cannot run on a Mac.\n";
+        } else if (stacktrace.contains("Pixel format not accelerated")) {
             text = text + "      Bad video card drivers!      \n";
             text = text + "      -----------------------      \n";
             text = text + "\n";

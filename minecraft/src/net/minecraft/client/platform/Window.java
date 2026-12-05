@@ -1,12 +1,16 @@
 package net.minecraft.client.platform;
 
+import org.lwjgl.PointerBuffer;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWErrorCallback;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11C;
 import org.lwjgl.opengl.GLUtil;
 import org.lwjgl.system.Callback;
+import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.system.Platform;
 
 /**
  * The game window and its OpenGL context, made with GLFW.
@@ -17,7 +21,15 @@ import org.lwjgl.system.MemoryUtil;
  * <p>Set the system property {@code primecraft.glDebug} to get a debug context whose messages go to standard error.
  */
 public final class Window {
+    /** Begins every error that comes of the computer lacking the OpenGL the game draws with (see CrashInfoPanel). */
+    public static final String NEEDS_OPENGL = "PrimeCraft needs OpenGL 4.6";
     private static GLFWErrorCallback errorCallback;
+    /**
+     * The OpenGL the window was given, as its renderer, version and vendor, and the vendor alone; null until a window is
+     * open. Crash reports read these rather than ask OpenGL: with no context current, LWJGL aborts the whole program.
+     */
+    private static volatile String openGl;
+    private static volatile String openGlVendor;
     private final long handle;
     private int framebufferWidth;
     private int framebufferHeight;
@@ -34,11 +46,42 @@ public final class Window {
 
     /** Starts GLFW. Call once, before making a window, on the thread that will run the game. */
     public static void initPlatform() {
+        if (Platform.get() == Platform.MACOSX) {
+            // Said plainly here: GLFW would refuse first, its windows wanting the process's first thread, and past that no
+            // Mac offers more than OpenGL 4.1.
+            throw new IllegalStateException(NEEDS_OPENGL + ", and macOS stops at OpenGL 4.1: PrimeCraft does not run on macOS");
+        }
+
         errorCallback = GLFWErrorCallback.createPrint(System.err);
         GLFW.glfwSetErrorCallback(errorCallback);
         if (!GLFW.glfwInit()) {
-            throw new IllegalStateException("GLFW could not start");
+            throw new IllegalStateException("GLFW could not start" + lastGlfwError());
         }
+    }
+
+    /** What GLFW last said went wrong on this thread, as ": " and its words, or nothing if it said nothing. */
+    private static String lastGlfwError() {
+        try (MemoryStack stack = MemoryStack.stackPush()) {
+            PointerBuffer description = stack.mallocPointer(1);
+            if (GLFW.glfwGetError(description) == GLFW.GLFW_NO_ERROR || description.get(0) == MemoryUtil.NULL) {
+                return "";
+            }
+
+            return ": " + MemoryUtil.memUTF8(description.get(0));
+        }
+    }
+
+    /**
+     * The OpenGL the game's window was given, as its renderer, version and vendor; or null if no window was opened. For
+     * crash reports, which must not ask OpenGL themselves.
+     */
+    public static String describeOpenGl() {
+        return openGl;
+    }
+
+    /** The vendor of the OpenGL the game's window was given, or "" if no window was opened. */
+    public static String openGlVendor() {
+        return openGlVendor == null ? "" : openGlVendor;
     }
 
     /** Stops GLFW once every window is gone. */
@@ -69,11 +112,13 @@ public final class Window {
         GLFW.glfwWindowHint(GLFW.GLFW_OPENGL_DEBUG_CONTEXT, debug ? GLFW.GLFW_TRUE : GLFW.GLFW_FALSE);
         this.handle = GLFW.glfwCreateWindow(width, height, title, MemoryUtil.NULL, MemoryUtil.NULL);
         if (this.handle == MemoryUtil.NULL) {
-            throw new IllegalStateException("Could not open a window with OpenGL; PrimeCraft needs a graphics driver with OpenGL 4.6");
+            throw new IllegalStateException(NEEDS_OPENGL + ", and this computer's graphics driver could not open a window with it" + lastGlfwError());
         }
 
         GLFW.glfwMakeContextCurrent(this.handle);
         GL.createCapabilities();
+        openGlVendor = GL11C.glGetString(GL11C.GL_VENDOR);
+        openGl = GL11C.glGetString(GL11C.GL_RENDERER) + " version " + GL11C.glGetString(GL11C.GL_VERSION) + ", " + openGlVendor;
         if (debug) {
             this.debugCallback = GLUtil.setupDebugMessageCallback(System.err);
         }
