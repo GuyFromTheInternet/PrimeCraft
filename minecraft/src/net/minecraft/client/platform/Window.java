@@ -46,17 +46,28 @@ public final class Window {
 
     /** Starts GLFW. Call once, before making a window, on the thread that will run the game. */
     public static void initPlatform() {
-        if (Platform.get() == Platform.MACOSX) {
-            // Said plainly here: GLFW would refuse first, its windows wanting the process's first thread, and past that no
-            // Mac offers more than OpenGL 4.1.
-            throw new IllegalStateException(NEEDS_OPENGL + ", and macOS stops at OpenGL 4.1: PrimeCraft does not run on macOS");
-        }
-
         errorCallback = GLFWErrorCallback.createPrint(System.err);
         GLFW.glfwSetErrorCallback(errorCallback);
-        if (!GLFW.glfwInit()) {
-            throw new IllegalStateException("GLFW could not start" + lastGlfwError());
+        boolean started;
+        try {
+            started = GLFW.glfwInit();
+        } catch (IllegalStateException e) {
+            // LWJGL refuses GLFW on macOS off the process's first thread: the JVM was not started with -XstartOnFirstThread.
+            throw new IllegalStateException(onMac("GLFW could not start: " + e.getMessage()), e);
         }
+
+        if (!started) {
+            throw new IllegalStateException(onMac("GLFW could not start" + lastGlfwError()));
+        }
+    }
+
+    /**
+     * Why the game could not start, said first on a Mac: macOS's own OpenGL stops at 4.1, so the game runs there only on
+     * an OpenGL 4.6 the user has put in its place (such as Mesa's Zink over a Vulkan driver), which also needs the JVM
+     * started with -XstartOnFirstThread.
+     */
+    private static String onMac(String why) {
+        return Platform.get() == Platform.MACOSX ? NEEDS_OPENGL + ", and macOS's own OpenGL stops at 4.1 (" + why + ")" : why;
     }
 
     /** What GLFW last said went wrong on this thread, as ": " and its words, or nothing if it said nothing. */

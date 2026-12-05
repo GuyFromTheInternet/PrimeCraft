@@ -62,7 +62,7 @@ public class CrashInfoPanel extends Panel {
             text = text + "\n";
             text = text + "PrimeCraft draws with OpenGL 4.6, and it could not get it here (see the error below).\n";
             text = text + "On Windows and Linux, updating the video card drivers may fix this, if the card supports OpenGL 4.6.\n";
-            text = text + "macOS stops at OpenGL 4.1, so PrimeCraft cannot run on a Mac.\n";
+            text = text + "macOS's own OpenGL stops at 4.1, so PrimeCraft does not run on a Mac as it comes.\n";
         } else if (stacktrace.contains("Pixel format not accelerated")) {
             text = text + "      Bad video card drivers!      \n";
             text = text + "      -----------------------      \n";
