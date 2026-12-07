@@ -45,13 +45,19 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges:
-- **WP07 + WP23:** where Java calls `Math.sin` and `Math.cos` (`Player.drop`, and `Boat`'s `tick` and
-  `positionRider`), WP07's code calls `pc_core::java::{sin, cos}`. Keep Java's promotions: `Math.cos(dir2)` with a
-  float `dir2` is `java::cos(dir2 as f64)`.
-- **WP07 + WP10:** `pc_storage::entities` stands in for `EntityIO` (docs/reports/WP10.md). Its `load_entity` and
-  `save_entity`, marked `// WP07:`, call WP07's entity loading and saving, and the stand-in `StoredEntity` goes. The
-  storage round-trip tests still pass.
+each one when the second package merges. None is open now.
+
+Closed at WP07's merge:
+- **WP07 + WP23:** the boat (`tick`, `positionRider`) and `Player.drop` call `pc_core::java::{sin, cos}`, and
+  `entity_parity`'s `java_math_matches` checks them against the JVM bit for bit.
+- **WP07 + WP10:** `pc_storage::entities` loads a chunk's entities with `entity_io::load_static` and saves them with
+  `Entity.save`. The stand-in `StoredEntity` is gone. The storage's round trips, and Java's dump of its test world
+  with each entity's saved tag, still match.
+- Java's `Mob` is abstract, so `EntityIO` makes no "Mob" (id 48) and skips its tags (`entity_io::can_make`). WP07
+  had made one.
+
+Closed at WP14's merge: grass, foliage and water colours, the last part of WP02 + WP03. They are in
+`pc_world::level::colormap`, where the level and the meshing read them, and `pc_render::colormap::load` fills them.
 
 Moved at WP15's merge:
 - **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
@@ -74,7 +80,6 @@ Closed at WP02's merge:
     `level.recalc_heightmap_detached(&mut chunk)`, then inserting it: Java's order.
   - Chunks don't keep the `BiomeBlock`, as b1.7.3's didn't. Biomes are asked of the biome source, which gives the
     same answer every time; a package may cache them where it measures a need (WP14 per meshing job).
-  - Still open: grass and foliage colours (WP14).
 - **WP01 + WP02:**
   - Block entities and item stacks read and write pc-nbt's `CompoundTag`. The stand-in `pc_world::tag` is gone.
   - `LevelData` stays in pc-storage. The level keeps its running part as `pc_world::level::LevelInfo`, and WP10
@@ -98,26 +103,26 @@ Closed at WP02's merge:
 | WP02 | world core | done |
 | WP03 | noise, biomes, dimensions, terrain | done |
 | WP04 | GPU layer, textures, core shaders | done |
-| WP05 | block behaviour, block entities | wave 3 |
-| WP06 | items, crafting, inventories | wave 3 |
-| WP07 | entities, pathfinding | in progress (wave 2) |
+| WP05 | block behaviour, block entities | in progress (wave 3) |
+| WP06 | items, crafting, inventories | in progress (wave 3) |
+| WP07 | entities, pathfinding | done |
 | WP08 | light engine | done |
-| WP09 | population, features, Konsent | wave 3 |
+| WP09 | population, features, Konsent | wave 3, after WP05 |
 | WP10 | storage | done |
 | WP11 | server | wave 4 |
-| WP12 | protocol | wave 3 |
+| WP12 | protocol | in progress (wave 3) |
 | WP13 | client play | wave 4 |
-| WP14 | terrain rendering | in progress (wave 2) |
+| WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
-| WP16 | world light and shadows | wave 3 |
-| WP17 | entity, item and hand rendering | wave 3 |
-| WP18 | weather and particles | wave 3 |
+| WP16 | world light and shadows | in progress (wave 3) |
+| WP17 | entity, item and hand rendering | in progress (wave 3) |
+| WP18 | weather and particles | in progress (wave 3) |
 | WP19 | interface | wave 4 |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
 | WP23 | Java's Math.sin and Math.cos | done |
-| WP24 | b1.7.3's light for exact runs | in progress (started at WP08's merge) |
+| WP24 | b1.7.3's light for exact runs | done |
 
 ---
 
@@ -302,6 +307,13 @@ From WP10 (docs/reports/WP10.md): `PlaceholderBlockEntity` keeps the tag it was 
 chest's items survive a save. Each subclass you port takes over its id. `crates/storage/tests/java_world.rs` loads and
 saves every kind of block entity but the piston, byte for byte, and must still pass.
 
+From WP07 (docs/reports/WP07.md):
+- Entities reach blocks through the `Block` trait: `entity_inside`, `step_on` and `handle_entity_inside` are called
+  where Java called them, with the entity as `&mut dyn Entity`. `handle_entity_inside` does nothing by default:
+  flowing water's push is yours.
+- An entity that is acting is out of the level's arena, so looking up its own id finds nothing (deviation 7).
+- `get_destroy_progress` takes the level, since a player under water digs slower.
+
 **Acceptance**
 - **Scripted scenes compared tick by tick against the JVM:**
   - water and lava flow on a test layout;
@@ -331,6 +343,11 @@ saves every kind of block entity but the piston, byte for byte, and must still p
 From WP10 (docs/reports/WP10.md): `MapSavedData` implements `pc_world::saved_data::SavedData`. `pc_storage`'s
 `SavedDataStorage` keeps it in `data/map_<n>.dat`, and `get_next_id("map")` gives the number. The storage tests use a
 raw stand-in until yours lands.
+
+From WP07 (docs/reports/WP07.md): `pc_world::entity::player::inventory` has what a player needs: picking up,
+dig and attack speeds, armour, dropping and saving. Its `Container` side is yours. The menus are marked `// WP06:` in
+`player.rs` (`closeContainer`, `Player.remove`, a menu that is no longer valid) and in `minecart.rs` (a chest
+minecart's `openContainer`).
 
 **Acceptance**
 - **Crafting:** every recipe, and every 3×3 grid of a sampled set, gives the same result as the JVM.
@@ -413,6 +430,9 @@ From WP03 (docs/reports/WP03.md):
 `BasicTree` calls `Math.sin` and `Math.cos` with random angles: use `pc_core::java::{sin, cos}` (WP23). Its
 `Math.pow(v, 2.0)` is `v * v` (PORTING.md, "Maths functions").
 
+From WP07: `postProcessSpawnMobs` makes its animals with `entity_io::new_entity`, from
+`Biome::get_mobs(MobCategory::Creature)`.
+
 **Acceptance**
 - **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
   and the spawned animals' kinds and positions.
@@ -484,6 +504,21 @@ From WP08 (docs/reports/WP08.md, "A new chunk's light"):
   measure.
 - **Exact runs** drain light as b1.7.3 did, through WP24's path.
 
+From WP24 (docs/reports/WP24.md, "Where the Java game drains light"), in exact runs:
+- **The dedicated server,** each tick and for each level in order: `tick()`, then `while update_lights() {}`, then
+  `tick_entities()`. At start, drain until false after each chunk of the spawn area.
+- **The integrated server,** each tick: lightning, `tick_entities()`, `tick()`, then one `update_lights()`. At the
+  start of a world, on respawning and on changing dimension, drain until false after each of `prepareLevel`'s
+  17 × 17 spots.
+
+From WP07 (docs/reports/WP07.md):
+- `Level::explode` does nothing until `Explosion` is ported. Creepers, TNT and fireballs already call it.
+- The mob spawner reads `Biome::get_mobs` and `MobCategory`, and makes mobs with `entity_io::new_entity`.
+- Respawning at a bed: `get_bed_respawn_position` does not make the four chunks round the bed first, as Java's
+  server did. Loading a sleeping player stands it up without freeing the bed (deviation 6).
+- Entity ids come from a counter per level. `EntityArena::with_id_counter` shares one counter between the levels
+  that Java's one static counter served.
+
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
@@ -502,6 +537,10 @@ From WP08 (docs/reports/WP08.md, "A new chunk's light"):
   compression on workers;
 - the in-memory link carrying the same packets unencoded.
 
+From WP07 (docs/reports/WP07.md): `SynchedEntityData` writes b1.7.3's wire format itself (`pack_all_into`,
+`pack_dirty`, `unpack`, `assign_values`): use it or not. An entity a packet names by numeric id comes from
+`entity_io::new_by_id`. `Level::broadcast_entity_event` reaches the players through `LevelListener::entity_event`.
+
 **Acceptance**
 - every packet round-trips through the encoding (property tests);
 - a dedicated server and a client connect over TCP on localhost and play;
@@ -516,6 +555,20 @@ From WP08 (docs/reports/WP08.md, "A new chunk's light"):
 From WP08 (docs/reports/WP08.md): a chunk the server sends with its light comes in `LightState::Joined`. The client's
 level runs `update_lights` for the edits it makes itself. One run after a huge edit took 25 ms: split it over frames if
 that shows.
+
+From WP24 (docs/reports/WP24.md): the client's level drains light once a frame, after the frame's ticks and before
+drawing. In exact runs it hears `tile_changed` for each light value set, and `LevelRenderer::tile_changed` marks the
+blocks round it dirty, as Java's did.
+
+From WP14 (docs/reports/WP14.md, "Open questions"), the client's frame in `Drawing::draw`:
+- make the `LevelRenderer` before the atlas loads, and call `pc_render::colormap::load` after it;
+- call `set_level` when the level changes and `set_options` when the options do;
+- each frame: `prepare_frame`, WP16's shadow pass (`render_shadow_casters`), `SkyFrame::begin`, `render_level`,
+  `SkyFrame::finish`;
+- the level's listener calls `tile_changed`, `set_tiles_dirty` and `falling_block_moved`.
+
+From WP07 (docs/reports/WP07.md): the client defines its own players (`LocalPlayer`, `RemotePlayer`) on the `Player`
+trait, with the macros `crates/world/tests/entity_parity.rs` uses for its player.
 
 **Delivers**
 - the client's level and chunk cache, filled from packets;
@@ -646,6 +699,10 @@ From WP08 (docs/reports/WP08.md): the light engine tells listeners once per sect
 (`LevelListener::section_light_changed`). By default that marks the section's blocks dirty, so its mesh is built
 again. Decide with WP14's renderer whether a light change rebuilds the mesh or only updates the light it reads.
 
+From WP14 (docs/reports/WP14.md): fill the `// WP16:` marks in `pc_render::level_renderer`: the world light on and
+off around the layers, `lightVolume.blocksChanged` in `tile_changed`, and a `FallingCover` for `render_falling`.
+`NeutralLight` stands in for the world light until then. The shadow pass draws terrain with `render_shadow_casters`.
+
 **Acceptance**
 - the numbers each computes on the CPU match the JVM for test scenes;
 - shadow frames look right in offscreen screenshots.
@@ -677,6 +734,14 @@ From WP15 (docs/reports/WP15.md):
 - The rainbow tesselates about 20,000 vertices each frame, as the Java does: 0.56 ms of CPU while it shows. Building
   it once would change no pixel. Measure and decide once the frame is yours.
 
+From WP14 (docs/reports/WP14.md): the `// WP17:` marks in `level_renderer.rs` are yours: entities, block entities
+(`TerrainRenderer::block_entities` lists them by position), the selection outline, cracks
+(`tesselate_in_world_fixed`), and the entities' shadows. `BlockRenderer::render_tile` draws a block as an item, and
+`render_falling` draws falling sand and gravel.
+
+From WP07 (docs/reports/WP07.md): `Lightning::is_flashing`, `PrimedTnt::get_flash` and `Painting::motive` are there to
+draw.
+
 **Acceptance**
 - model geometry and animation poses match the JVM for sampled times;
 - offscreen frames of every mob.
@@ -702,6 +767,9 @@ pc-render cannot build pc-client's particles, so both move to the client's parti
 
 From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air.tick(wind, angle)` in `air_wind` and
 `air_angle`, at a `// WP18:` mark; give it its `Wind` there. Rain streaks are yours.
+
+From WP14 (docs/reports/WP14.md): particles go at the `// WP18:` marks in `level_renderer.rs`. Entities and blocks
+make them by name through `Level::add_particle`, which the level's listener passes on (`LevelListener::add_particle`).
 
 **Acceptance**
 - particle motion matches the JVM tick by tick for the same random and wind;
@@ -768,6 +836,9 @@ From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air
   forced values, `settle` and `add_shooting_star` (docs/reports/WP15.md); `crates/render/examples/sky_scene.rs`
   shows the sky's inputs from flags.
 
+From WP24 (docs/reports/WP24.md): A/B runs should drive both games through a schedule that is deterministic in Java:
+`tickbench` with `light=frame` or `light=drain`, or `step` and `wait` where no tick queues more than 499 light boxes.
+
 **Acceptance**
 - the Java suites pass;
 - A/B runs against the Java game's harness agree on world hashes in exact mode.
@@ -784,6 +855,9 @@ From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air
 - the statistics and achievement screens, and the achievement popup.
 
 `ItemStack`'s stat awards (`crafted`, `mine_block`, `hurt_enemy`) are stubs marked `// WP22:` (docs/reports/WP02.md).
+
+From WP07 (docs/reports/WP07.md): `Player::award_stat` does nothing by default, and `PlayerStat` names what the player
+counts. The tool wear (`snap`) is marked `// WP22:` in `player.rs`.
 
 **Acceptance**
 - ids and requirements match a JVM dump;
