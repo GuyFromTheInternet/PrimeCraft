@@ -34,6 +34,7 @@ it may touch, what it needs first, and how to tell it is done.
 wave 1 (now):     WP01 nbt+files   WP02 world core   WP03 terrain gen   WP04 gpu   WP20 audio
 wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01)   WP14 terrain render (+WP04)
                               WP15 sky (needs only WP04: started at WP04's merge)
+                              WP23 Java's Math.sin and cos (needs nothing: started at WP15's merge)
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
 wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
@@ -43,7 +44,9 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges. None is open now.
+each one when the second package merges:
+- **WP07 + WP23:** where Java calls `Math.sin` and `Math.cos` (`Player.drop`, `Boat`), WP07's code calls
+  `pc_core::java::{sin, cos}`.
 
 Moved at WP15's merge:
 - **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
@@ -99,6 +102,7 @@ Closed at WP02's merge:
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
+| WP23 | Java's Math.sin and Math.cos | in progress (started at WP15's merge) |
 
 ---
 
@@ -382,6 +386,9 @@ From WP03 (docs/reports/WP03.md):
 - The level sources keep every noise generator as a public field, `forestNoise` included.
 - They keep no `Random`, so `postProcess` makes its own `JavaRandom`, seeded as b1.7.3 seeds it.
 - `Biome::get_tree_feature` returns a `TreeKind` after the same random draws; build the feature from it.
+
+`BasicTree` calls `Math.sin` and `Math.cos` with random angles: use `pc_core::java::{sin, cos}` (WP23). Its
+`Math.pow(v, 2.0)` is `v * v` (PORTING.md, "Maths functions").
 
 **Acceptance**
 - **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
@@ -728,3 +735,29 @@ From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air
 **Acceptance**
 - ids and requirements match a JVM dump;
 - stats files round-trip with the Java game's.
+
+---
+
+## WP23: Java's Math.sin and Math.cos
+
+**Needs:** nothing. **Owns:** `crates/core/src/java_math.rs` (new), the re-export of its two functions from
+`pc_core::java`, their parity test and its data, and `tools/java-ref/MathRef.java`.
+
+HotSpot on x86-64 does not compute `Math.sin` and `Math.cos` with fdlibm, as `StrictMath` does. It uses stubs from
+Intel's maths library (`src/hotspot/cpu/x86/stubGenerator_x86_64_sin.cpp` and `_cos.cpp` in OpenJDK). Over 2,000,000
+inputs, Rust's `f64::sin` and `f64::cos` differ from them in 0.54% of cases, and fdlibm in 3.3% (PORTING.md, "Maths
+functions"). The interpreter and the JIT use the same stubs and agree. Gameplay calls them with arbitrary angles: the
+boat's motion and the player's thrown items (WP07), and big trees (WP09). A table cannot cover that.
+
+**Delivers**
+- `pc_core::java::sin` and `pc_core::java::cos`, bit-identical to JDK 25.0.1's `Math.sin` and `Math.cos` on x86-64
+  for every double: NaN, infinities, signed zeros, subnormals, and huge arguments with their own reduction;
+- ported statement by statement from the stubs of the JDK on this machine (25.0.1+8), in plain Rust that gives the
+  same results on every platform;
+- the licence: the stubs are GPL-2.0. The file keeps their copyright and licence notices, and README's "Legal"
+  section names it.
+
+**Acceptance**
+- a parity test matches the JVM bit for bit over many millions of inputs, covering every range the stubs treat
+  separately, without running Java;
+- a benchmark against `f64::sin` and `f64::cos`.

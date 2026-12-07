@@ -57,14 +57,20 @@ Most mismatches between a port and the Java come from here.
 - **Maths functions.**
   - `Mth.sin` and `Mth.cos` are the table in `pc_core::mth`: never `f32::sin`.
   - `Math.sqrt` is exact in both languages.
-  - For `Math.sin`, `cos`, `tan`, `atan2`, `exp`, `log` and `pow`, Rust's versions can differ from Java's in the last
-    bit. Where those bits reach anything saved, compared or generated, port fdlibm into `pc_core::java` as
-    `strict_log` was, with a parity test. Elsewhere, such as a sky colour, a particle or an animation, `f64::sin` will
-    do.
-  - `Math` is not `StrictMath`. HotSpot computes `Math.sin` and `Math.cos` with its own intrinsics, which can differ
-    from fdlibm. When the inputs are a fixed set, take the JVM's results as a table: WP03 did this for the Nether's
-    17 cosines. When they are not, port HotSpot's routine into `pc_core::java`. Either way, the parity test is what
-    tells you.
+  - Rust's `sin`, `cos`, `tan`, `atan`, `atan2` and `exp` come from the platform's C library and differ from Java's
+    in the last bit. Measured on this machine over 2,000,000 inputs each, against JDK 25: `atan2` differs in 17.8% of
+    cases, `tan` in 4.4%, `atan` in 0.64%, and `sin`, `cos` and `exp` in 0.54%. Where those bits reach anything
+    saved, compared or generated, such as entity motion, rotation or world generation, use `pc_core::java`:
+    - `Math.atan2` and `Math.atan` are fdlibm's, the same as `StrictMath`: `pc_core::java::{atan2, atan}` (WP07).
+    - `Math.sin` and `Math.cos` are not fdlibm's. HotSpot on x86-64 computes them with its own routine, which differs
+      from fdlibm in 3.3% of cases. `pc_core::java::{sin, cos}` port that routine (WP23). The interpreter and the
+      JIT agree. The reference is HotSpot on x86-64, as on this machine.
+    - `Math.pow(x, 2.0)` equals `x * x` (checked over the same 2,000,000 inputs). In world code the only other
+      exponent is `MusicTile`'s, for a sound's pitch.
+    - When the inputs are a fixed set, a table of the JVM's results also works: WP03 did this for the Nether's 17
+      cosines.
+  - Elsewhere, such as a sky colour, a particle or an animation, Rust's own functions will do. Either way, the parity
+    test is what tells you.
 - **Strings.** `String.hashCode` is `pc_core::java::string_hash`. Java strings are UTF-16: where code indexes or
   measures them, as the font, chat and signs do, count UTF-16 units the way Java does.
 
