@@ -8,5 +8,9 @@ publish.workspace = true
 
 [dependencies]
 
+[[bench]]
+name = "java_math"
+harness = false
+
 [lints]
 workspace = true
