@@ -8,9 +8,11 @@
 //!
 //! A frame of the world, for the caller (the client's frame, at its `// WP14:` mark):
 //! 1. [`LevelRenderer::prepare_frame`], before anything of the frame is drawn (the shadow map included);
-//! 2. the sky ([`crate::sky::frame::SkyFrame::begin`]);
+//! 2. the sky ([`crate::game_renderer::GameRenderer::begin`]);
 //! 3. [`LevelRenderer::render_level`] for each eye;
-//! 4. the clouds and the rest ([`crate::sky::frame::SkyFrame::finish`]).
+//! 4. the clouds and the rest ([`crate::game_renderer::GameRenderer::finish`]).
+//!
+//! The entities, the block entities, the cracks and the outline are in [`entities`] (WP17).
 
 use crate::culling::{Culler, Frustum, FrustumCuller};
 use crate::gpu::frame_profiler::{CHUNK_UPDATE, CULL, TERRAIN, TRANSLUCENT};
@@ -28,6 +30,9 @@ use pc_world::light::light_color;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
+
+mod entities;
+pub use entities::{DESTROY_STAGES, register_destroy_stages};
 
 /// The options the terrain is drawn with, as `Options` has them (WP13 brings the options themselves).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -84,6 +89,10 @@ pub struct LevelRenderer {
     atlas_reloaded: Arc<AtomicBool>,
     /// Set when the grid must be made again before the next frame.
     all_changed: bool,
+    /// `destroyProgress`: how far the block being dug is broken, 0 to 1, for its cracks. The game mode sets it (WP13).
+    pub destroy_progress: f32,
+    /// `noEntityRenderFrames`: frames left, after the grid is made, before entities are drawn.
+    no_entity_render_frames: i32,
 }
 
 impl LevelRenderer {
@@ -97,7 +106,7 @@ impl LevelRenderer {
     pub fn with_threads(textures: &mut Textures, options: TerrainOptions, threads: usize) -> Self {
         let atlas = textures.atlas_mut(AtlasKind::Blocks);
         atlas.add_registrar(block_icons::register_block_icons);
-        // WP17: the cracks over a block being broken register destroy_stage_0 to 9 here.
+        atlas.add_registrar(register_destroy_stages);
         let atlas_reloaded = Arc::new(AtomicBool::new(true));
         let flag = atlas_reloaded.clone();
         atlas.add_reload_listener(move || flag.store(true, Ordering::Release));
@@ -109,6 +118,8 @@ impl LevelRenderer {
             last_view_distance: -1,
             atlas_reloaded,
             all_changed: false,
+            destroy_progress: 0.0,
+            no_entity_render_frames: 2,
         }
     }
 
@@ -160,6 +171,7 @@ impl LevelRenderer {
             self.terrain.set_look(icons, self.options.mesh_settings());
         }
         self.last_view_distance = self.options.view_distance;
+        self.no_entity_render_frames = 2;
         let camera = if self.has_level { camera } else { None };
         self.terrain.all_changed(rs, self.last_view_distance, camera);
     }
@@ -202,6 +214,23 @@ impl LevelRenderer {
         camera: &TerrainCamera,
         eye: usize,
     ) -> Result<usize, StitcherError> {
+        let drawn = self.render_solid(rs, scene, textures, level, camera, eye)?;
+        self.render_translucent(rs, textures, camera, eye)?;
+        Ok(drawn)
+    }
+
+    /// The first half of [`LevelRenderer::render_level`]: the sections in view, the frame's building and the solid
+    /// blocks. The entities go between it and [`LevelRenderer::render_translucent`].
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_solid(
+        &mut self,
+        rs: &mut RenderSystem,
+        scene: &mut SceneTarget,
+        textures: &mut Textures,
+        level: &Level,
+        camera: &TerrainCamera,
+        eye: usize,
+    ) -> Result<usize, StitcherError> {
         if !self.has_level || !self.terrain.has_grid() {
             return Ok(0);
         }
@@ -233,8 +262,23 @@ impl LevelRenderer {
         }
         rs.alpha_threshold(0.1);
         rs.end_section(TERRAIN);
-        // WP17: the entities and block entities (renderEntities), lit by the light round them. WP18: the lit
-        // particles, the particles, and under water the cracks and the outline.
+        Ok(drawn)
+    }
+
+    /// The second half of [`LevelRenderer::render_level`]: the water and ice, blended.
+    pub fn render_translucent(
+        &mut self,
+        rs: &mut RenderSystem,
+        textures: &mut Textures,
+        camera: &TerrainCamera,
+        eye: usize,
+    ) -> Result<(), StitcherError> {
+        if !self.has_level || !self.terrain.has_grid() {
+            return Ok(());
+        }
+        // The entities and block entities (`render_entities`), lit by the light round them, are drawn by the
+        // caller between the two layers (GameRenderer). WP18: the lit particles, the particles, and under water the
+        // cracks and the outline.
 
         rs.begin_section(TRANSLUCENT);
         rs.blend_func(BlendFunc::ALPHA);
@@ -265,8 +309,9 @@ impl LevelRenderer {
         rs.enable_cull();
         rs.disable_blend();
         rs.end_section(TRANSLUCENT);
-        // WP17: the cracks and the outline over the block looked at, unlit. WP16: worldLight.turnOff() there.
-        Ok(drawn)
+        // The cracks and the outline over the block looked at, unlit (`render_hit`, `render_hit_outline`), are the
+        // caller's next. WP16: worldLight.turnOff() there.
+        Ok(())
     }
 
     /// Works out which sections are in view this frame, for the camera at its place at the partial tick.
@@ -333,7 +378,8 @@ impl LevelRenderer {
         rs.set_terrain(true);
         let drawn = self.terrain.render_shadow(rs, culler, x, y, z);
         rs.set_terrain(false);
-        // WP17: the entities and block entities within reach cast their shadows here, faded in with their sections.
+        // The entities and block entities within reach cast theirs next: `render_entity_shadow_casters` (WP16 calls
+        // it after this).
         Ok(drawn)
     }
 

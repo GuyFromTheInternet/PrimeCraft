@@ -267,6 +267,11 @@ impl TerrainRenderer {
         self.settings
     }
 
+    /// The block atlas's coordinates the sections are built with.
+    pub fn icons(&self) -> &Arc<BlockIcons> {
+        &self.icons
+    }
+
     /// Draws blocks with these settings and icons from now on; [`TerrainRenderer::all_changed`] must follow.
     pub fn set_look(&mut self, icons: Arc<BlockIcons>, settings: MeshSettings) {
         self.icons = icons;
