@@ -35,6 +35,7 @@ wave 1 (now):     WP01 nbt+files   WP02 world core   WP03 terrain gen   WP04 gpu
 wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01)   WP14 terrain render (+WP04)
                               WP15 sky (needs only WP04: started at WP04's merge)
                               WP23 Java's Math.sin and cos (needs nothing: started at WP15's merge)
+                              WP24 b1.7.3's light for exact runs (needs WP08: started at its merge)
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
 wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
@@ -53,6 +54,12 @@ each one when the second package merges:
 
 Moved at WP15's merge:
 - **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
+
+Closed at WP08's merge:
+- **WP08 + WP10:** a chunk read with its light comes in `LightState::Joined`, so the engine does not light it again
+  (`decode_level`; the test `the_light_engine_does_not_relight_saved_chunks`). Joining it to its neighbours still
+  settles stale light that b1.7.3 saved by a border: in the Java game's 3 × 3 test world about 870 of 590,000 values
+  change, and about 3,900 round the Nether's lava.
 
 Closed at WP02's merge:
 - **WP02 + WP03:**
@@ -90,7 +97,7 @@ Closed at WP02's merge:
 | WP05 | block behaviour, block entities | wave 3 |
 | WP06 | items, crafting, inventories | wave 3 |
 | WP07 | entities, pathfinding | in progress (wave 2) |
-| WP08 | light engine | in progress (wave 2) |
+| WP08 | light engine | done |
 | WP09 | population, features, Konsent | wave 3 |
 | WP10 | storage | done |
 | WP11 | server | wave 4 |
@@ -106,6 +113,7 @@ Closed at WP02's merge:
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
 | WP23 | Java's Math.sin and Math.cos | in progress (started at WP15's merge) |
+| WP24 | b1.7.3's light for exact runs | in progress (started at WP08's merge) |
 
 ---
 
@@ -463,6 +471,15 @@ From WP10 (docs/reports/WP10.md, "How the chunk cache (WP11) uses it"):
 - **Region files:** the cache still closes all at 256 files, as b1.7.3 did. Swap in an LRU only if a large server's
   profile asks for it.
 
+From WP08 (docs/reports/WP08.md, "A new chunk's light"):
+- **New chunks:** insert them `Unlit`, populate, then run `update_lights`. Lighting each chunk before populating
+  changed one block in 98 chunks checked; this order changed none.
+- **The Nether's source never calls `recalcHeightmap`:** its heightmaps stay 0. The order above
+  (`LevelChunk::from_blocks`, then `recalc_heightmap_detached`) is the overworld's.
+- **Workers:** `light_chunk` can light new chunks on workers, with the same result. Whether that pays is yours to
+  measure.
+- **Exact runs** drain light as b1.7.3 did, through WP24's path.
+
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
@@ -491,6 +508,10 @@ From WP10 (docs/reports/WP10.md, "How the chunk cache (WP11) uses it"):
 ## WP13: client play
 
 **Needs:** WP07, WP12. **Owns:** `pc_client::{level, player, gamemode, connection}`, the play half of `pc_client::game`.
+
+From WP08 (docs/reports/WP08.md): a chunk the server sends with its light comes in `LightState::Joined`. The client's
+level runs `update_lights` for the edits it makes itself. One run after a huge edit took 25 ms: split it over frames if
+that shows.
 
 **Delivers**
 - the client's level and chunk cache, filled from packets;
@@ -617,6 +638,10 @@ From WP15 (docs/reports/WP15.md): implement `pc_render::sky::WorldLightColor` (`
 in `crates/render/src/sky/frame.rs`. The sun's direction for `SunShadow` is the atmosphere's `sun_x`, `sun_y`, `sun_z`
 and `sun_height`.
 
+From WP08 (docs/reports/WP08.md): the light engine tells listeners once per section per run
+(`LevelListener::section_light_changed`). By default that marks the section's blocks dirty, so its mesh is built
+again. Decide with WP14's renderer whether a light change rebuilds the mesh or only updates the light it reads.
+
 **Acceptance**
 - the numbers each computes on the CPU match the JVM for test scenes;
 - shadow frames look right in offscreen screenshots.
@@ -733,6 +758,8 @@ From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air
 **Delivers**
 - every command of the Java harness, with the same arguments and replies;
 - scripts, the socket protocol, screenshots, `report.txt`;
+- exact runs drain light as the Java game does at the same points (WP24's report says where), so that light, and the
+  spawning and growth that read it, match;
 - the Java suites (`tools/harness/suites/*.txt`) run unchanged. The `atmosphere` command has the atmosphere's
   forced values, `settle` and `add_shooting_star` (docs/reports/WP15.md); `crates/render/examples/sky_scene.rs`
   shows the sky's inputs from flags.
@@ -783,3 +810,32 @@ boat's motion and the player's thrown items (WP07), and big trees (WP09). A tabl
 - a parity test matches the JVM bit for bit over many millions of inputs, covering every range the stubs treat
   separately, without running Java;
 - a benchmark against `f64::sin` and `f64::cos`.
+
+---
+
+## WP24: b1.7.3's light for exact runs
+
+**Needs:** WP08. **Owns:** a new module in `pc_world::light` for b1.7.3's drain, the switch between it and the engine
+in `Level::update_lights`, their tests, and additions to `tools/java-ref/LightRef.java`.
+
+WP08's engine gives correct light where b1.7.3 left it stale (ARCHITECTURE.md): generated lava lights its cave,
+borders join, boxes over 32,768 blocks are checked. That is the game's light. Exact runs compare world hashes with the
+Java game (WP11, WP21), and stale light changes what they compare: monsters spawn in the dark by cave lava in b1.7.3,
+crops and grass read light, and the light itself is saved. So exact runs need b1.7.3's own light.
+
+**Delivers**
+- b1.7.3's drain, ported statement by statement: `Level.updateLights` (up to 500 boxes a call, last in first out,
+  with its recursion guard) and `LightUpdate.update` (the box, its 32,768-block limit, the rule for each place, and
+  the requests it makes for neighbours). WP08 already ported the rule, the box and the queue: build on them;
+- in exact runs, nothing else lights: no `light_chunk` for new chunks, no border joins, no tracking of raw sky writes.
+  New chunks keep the light b1.7.3 gave them;
+- `Level::update_lights` returns what Java's did (true while boxes are left), so callers can drain as Java's callers
+  did: until empty on the server, once a frame on the Java client;
+- where the Java game drains (its server, its client, its harness's `step` and `settle`), written down for WP11, WP13
+  and WP21.
+
+**Acceptance**
+- the light parity stages of WP08 reproduce b1.7.3's own values, stale ones included (the dark lava: 18, 165 and 1859
+  block values per stage), bit for bit;
+- the big dig reproduces b1.7.3's light after each phase, its 74 places off the rule included;
+- outside exact runs nothing changes: WP08's tests pass as they are.
