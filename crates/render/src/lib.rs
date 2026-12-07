@@ -10,6 +10,7 @@ pub mod culling;
 pub mod font;
 pub mod gpu;
 pub mod level_renderer;
+pub mod light;
 pub mod model;
 pub mod ptexture;
 pub mod sky;
