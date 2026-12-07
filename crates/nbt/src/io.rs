@@ -242,6 +242,13 @@ pub fn inflate_zlib(bytes: &[u8]) -> (Vec<u8>, Option<NbtError>) {
     (i.data, i.stop.as_ref().map(Stop::to_error))
 }
 
+/// Checks the gzip header at the start of `bytes`, as `new GZIPInputStream(in)` does before anything is read: its
+/// error if the header is bad or cut short. b1.7.3's `RegionFile.readChunk` returns null for a version-1 chunk whose
+/// header fails here, where other damage only shows when the chunk is read.
+pub fn check_gzip_header(bytes: &[u8]) -> Result<()> {
+    compress::read_header(bytes).map(|_| ()).map_err(|s| s.to_error())
+}
+
 /// As [`inflate_zlib`], for gzip.
 pub fn inflate_gzip(bytes: &[u8]) -> (Vec<u8>, Option<NbtError>) {
     let i = compress::inflate_gzip(bytes, DEFAULT_INFLATE_LIMIT);

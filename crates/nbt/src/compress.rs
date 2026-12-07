@@ -131,7 +131,7 @@ pub(crate) fn inflate_gzip(input: &[u8], limit: usize) -> Inflated {
 }
 
 /// `GZIPInputStream.readHeader`: the header's length, or why it is bad.
-fn read_header(input: &[u8]) -> Result<usize, Stop> {
+pub(crate) fn read_header(input: &[u8]) -> Result<usize, Stop> {
     const FHCRC: u8 = 2;
     const FEXTRA: u8 = 4;
     const FNAME: u8 = 8;
