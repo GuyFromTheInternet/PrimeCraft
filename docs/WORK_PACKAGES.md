@@ -45,10 +45,10 @@ A package can start as soon as everything it depends on is merged.
 | WP | name | status |
 |---|---|---|
 | WP00 | shell | done |
-| WP01 | NBT, region files, level.dat | wave 1 |
-| WP02 | world core | wave 1 |
-| WP03 | noise, biomes, dimensions, terrain | wave 1 |
-| WP04 | GPU layer, textures, core shaders | wave 1 |
+| WP01 | NBT, region files, level.dat | in progress (wave 1) |
+| WP02 | world core | in progress (wave 1) |
+| WP03 | noise, biomes, dimensions, terrain | in progress (wave 1) |
+| WP04 | GPU layer, textures, core shaders | in progress (wave 1) |
 | WP05 | block behaviour, block entities | wave 3 |
 | WP06 | items, crafting, inventories | wave 3 |
 | WP07 | entities, pathfinding | wave 2 |
@@ -64,7 +64,7 @@ A package can start as soon as everything it depends on is merged.
 | WP17 | entity, item and hand rendering | wave 3 |
 | WP18 | weather and particles | wave 3 |
 | WP19 | interface | wave 4 |
-| WP20 | audio | wave 1 |
+| WP20 | audio | in progress (wave 1) |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
 
