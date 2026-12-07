@@ -1,10 +1,13 @@
-//! `world.level.tile.ChestTile`: the chest, single or double, facing away from solid blocks. Its random lives in the
-//! level's [`crate::level::BlockRuntime`]; opening and dropping its contents are WP05's.
+//! `world.level.tile.ChestTile`: the chest, single or double, facing away from solid blocks. Its random for spilling
+//! its contents lives in the level's [`crate::level::BlockRuntime`].
 
-use super::entity::{entity_tile_methods, entity_tile_props};
+use super::entity::{drop_container_items, entity_tile_methods, entity_tile_on_remove, entity_tile_props};
 use super::{Block, BlockProps, Icon, blocks};
-use crate::level::LevelSource;
+use crate::block_entity::ChestBlockEntity;
+use crate::entity::Entity;
+use crate::level::{Level, LevelSource};
 use crate::material;
+use pc_core::pos::BlockPos;
 
 pub struct ChestBlock {
     props: BlockProps,
@@ -19,6 +22,50 @@ impl ChestBlock {
         ChestBlock { props: entity_tile_props(id, &material::WOOD, true) }
     }
 
+    /// `isFullChest`: a chest with a chest beside it.
+    fn is_full_chest(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        let id = self.props.id;
+        if level.get_tile(x, y, z) != id {
+            false
+        } else {
+            level.get_tile(x - 1, y, z) == id
+                || level.get_tile(x + 1, y, z) == id
+                || level.get_tile(x, y, z - 1) == id
+                || level.get_tile(x, y, z + 1) == id
+        }
+    }
+
+    /// What `use` opens: the chests whose slots the menu shows, in slot order, and the menu's name. Java nested
+    /// `CompoundContainer`s, chest by chest; their slots run in the order of this list. The block entities are got
+    /// as Java's `getTileEntity` got them, in the same order, so a missing one is made the same way.
+    pub fn container_places(&self, level: &mut Level, x: i32, y: i32, z: i32) -> (&'static str, Vec<BlockPos>) {
+        let id = self.props.id;
+        let _ = level.get_tile_entity_mut(x, y, z);
+        let mut places = vec![BlockPos::new(x, y, z)];
+        let mut name = "Chest";
+        if level.get_tile(x - 1, y, z) == id {
+            let _ = level.get_tile_entity_mut(x - 1, y, z);
+            places.insert(0, BlockPos::new(x - 1, y, z));
+            name = "Large chest";
+        }
+        if level.get_tile(x + 1, y, z) == id {
+            let _ = level.get_tile_entity_mut(x + 1, y, z);
+            places.push(BlockPos::new(x + 1, y, z));
+            name = "Large chest";
+        }
+        if level.get_tile(x, y, z - 1) == id {
+            let _ = level.get_tile_entity_mut(x, y, z - 1);
+            places.insert(0, BlockPos::new(x, y, z - 1));
+            name = "Large chest";
+        }
+        if level.get_tile(x, y, z + 1) == id {
+            let _ = level.get_tile_entity_mut(x, y, z + 1);
+            places.push(BlockPos::new(x, y, z + 1));
+            name = "Large chest";
+        }
+        (name, places)
+    }
+
     fn get_double_icon(front: bool, left: bool) -> Icon {
         match (front, left) {
             (true, true) => Icon::new("chest_double_front_left"),
@@ -31,7 +78,71 @@ impl ChestBlock {
 
 impl Block for ChestBlock {
     block_props!();
-    entity_tile_methods!("Chest");
+    entity_tile_methods!("Chest", keep_on_remove);
+
+    /// Not beside two chests, nor beside a double chest.
+    fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        let id = self.props.id;
+        let mut chest_count = 0;
+        if level.get_tile(x - 1, y, z) == id {
+            chest_count += 1;
+        }
+        if level.get_tile(x + 1, y, z) == id {
+            chest_count += 1;
+        }
+        if level.get_tile(x, y, z - 1) == id {
+            chest_count += 1;
+        }
+        if level.get_tile(x, y, z + 1) == id {
+            chest_count += 1;
+        }
+        if chest_count > 1 {
+            false
+        } else {
+            !self.is_full_chest(level, x - 1, y, z)
+                && !self.is_full_chest(level, x + 1, y, z)
+                && !self.is_full_chest(level, x, y, z - 1)
+                && !self.is_full_chest(level, x, y, z + 1)
+        }
+    }
+
+    fn on_remove(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let items: Vec<_> = level
+            .get_tile_entity_mut(x, y, z)
+            .and_then(|e| e.downcast_mut::<ChestBlockEntity>())
+            .map(|c| (0..c.get_container_size()).filter_map(|i| c.get_item(i).cloned()).collect())
+            .unwrap_or_default();
+        drop_container_items(level, |r| &mut r.chest_random, x, y, z, items);
+        entity_tile_on_remove(self, level, x, y, z);
+    }
+
+    /// Opens the chest, or the double chest, unless a solid block sits on it or on its other half.
+    fn use_(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) -> bool {
+        let id = self.props.id;
+        let _ = level.get_tile_entity_mut(x, y, z);
+        if level.is_solid_tile(x, y + 1, z) {
+            return true;
+        }
+        if level.get_tile(x - 1, y, z) == id && level.is_solid_tile(x - 1, y + 1, z) {
+            return true;
+        }
+        if level.get_tile(x + 1, y, z) == id && level.is_solid_tile(x + 1, y + 1, z) {
+            return true;
+        }
+        if level.get_tile(x, y, z - 1) == id && level.is_solid_tile(x, y + 1, z - 1) {
+            return true;
+        }
+        if level.get_tile(x, y, z + 1) == id && level.is_solid_tile(x, y + 1, z + 1) {
+            return true;
+        }
+        let (name, places) = self.container_places(level, x, y, z);
+        if level.is_online {
+            return true;
+        }
+        // WP06: player.openContainer(the chests at `places`, in order, named `name`).
+        let _ = (player, name, places);
+        true
+    }
 
     fn get_texture_at(&self, level: &dyn LevelSource, x: i32, y: i32, z: i32, face: i32) -> Icon {
         if face == 1 || face == 0 {

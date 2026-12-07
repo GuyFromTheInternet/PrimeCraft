@@ -1,10 +1,12 @@
-//! `world.level.tile.SignTile`: the sign, on a post (63) or on a wall (68, facing data 2-5).
+//! `world.level.tile.SignTile`: the sign, on a post (63) or on a wall (68, facing data 2-5). It drops as a sign item
+//! when what holds it goes.
 
 use super::entity::{entity_tile_methods, entity_tile_props};
 use super::{Block, BlockProps, FULL_CUBE, shape};
-use crate::level::LevelSource;
+use crate::ids::item;
+use crate::level::{Level, LevelSource};
 use crate::material;
-use pc_core::Aabb;
+use pc_core::{Aabb, JavaRandom};
 
 pub struct SignBlock {
     props: BlockProps,
@@ -57,6 +59,38 @@ impl Block for SignBlock {
 
     fn get_render_shape(&self) -> i32 {
         -1
+    }
+
+    fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {
+        item::SIGN
+    }
+
+    /// Drops the sign when the block under a standing sign, or behind a wall sign, is no longer solid.
+    fn neighbor_changed(&self, level: &mut Level, x: i32, y: i32, z: i32, _type: i32) {
+        let remove = if self.on_ground {
+            !level.get_material(x, y - 1, z).is_solid()
+        } else {
+            let face = level.get_data(x, y, z);
+            let mut remove = true;
+            if face == 2 && level.get_material(x, y, z + 1).is_solid() {
+                remove = false;
+            }
+            if face == 3 && level.get_material(x, y, z - 1).is_solid() {
+                remove = false;
+            }
+            if face == 4 && level.get_material(x + 1, y, z).is_solid() {
+                remove = false;
+            }
+            if face == 5 && level.get_material(x - 1, y, z).is_solid() {
+                remove = false;
+            }
+            remove
+        };
+        if remove {
+            let data = level.get_data(x, y, z);
+            self.spawn_resources(level, x, y, z, data);
+            level.set_tile(x, y, z, 0);
+        }
     }
 
     fn is_cube_shaped(&self) -> bool {
