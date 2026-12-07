@@ -29,6 +29,7 @@ pub mod bowl_food;
 pub mod bucket;
 pub mod cloth_block;
 pub mod coal;
+pub mod crafting;
 pub mod data;
 pub mod digger;
 pub mod door;

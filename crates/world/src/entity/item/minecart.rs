@@ -8,6 +8,7 @@ use crate::entity::item::boat::throw_rider_off;
 use crate::entity::item::item_entity::ItemEntity;
 use crate::entity::player::Player;
 use crate::ids::{block as tile, item};
+use crate::inventory::{Container, ContainerRef};
 use crate::item::ItemStack;
 use crate::level::{Level, LevelSource};
 use pc_core::{Aabb, Vec3, mth};
@@ -589,7 +590,8 @@ impl Entity for Minecart {
             }
         } else if self.type_ == 1 {
             if !level.is_online {
-                // WP06: player.openContainer(this), the chest's menu.
+                let at = ContainerRef::Entity(self.entity.id);
+                player.open_container(level, self.get_name(), self.get_container_size(), at);
             }
         } else if self.type_ == 2 {
             let inv = &mut player.player_mut().inventory;
@@ -816,5 +818,45 @@ impl Minecart {
                 }
             }
         }
+    }
+}
+
+/// The chest minecart's `Container` side, through the methods above.
+impl Container for Minecart {
+    fn get_container_size(&self) -> i32 {
+        Minecart::get_container_size(self)
+    }
+
+    fn get_item(&self, slot: i32) -> Option<&ItemStack> {
+        Minecart::get_item(self, slot)
+    }
+
+    fn get_item_mut(&mut self, slot: i32) -> Option<&mut ItemStack> {
+        self.items[slot as usize].as_mut()
+    }
+
+    fn remove_item(&mut self, slot: i32, count: i32) -> Option<ItemStack> {
+        Minecart::remove_item(self, slot, count)
+    }
+
+    fn set_item(&mut self, slot: i32, item: Option<ItemStack>) {
+        Minecart::set_item(self, slot, item)
+    }
+
+    fn get_name(&self) -> &str {
+        Minecart::get_name(self)
+    }
+
+    fn get_max_stack_size(&self) -> i32 {
+        Minecart::get_max_stack_size(self)
+    }
+
+    fn set_changed(&mut self) {
+        Minecart::set_changed(self)
+    }
+
+    fn still_valid(&self, level: &Level, player: &dyn Entity) -> bool {
+        let _ = level;
+        Minecart::still_valid(self, player.base())
     }
 }

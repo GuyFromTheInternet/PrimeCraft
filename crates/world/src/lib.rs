@@ -16,6 +16,7 @@ pub mod chunk;
 pub mod dimension;
 pub mod entity;
 pub mod ids;
+pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod light;

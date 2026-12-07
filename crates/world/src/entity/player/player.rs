@@ -15,6 +15,7 @@ use crate::entity::kind::EntityKind;
 use crate::entity::mob::{self, Mob, MobBase};
 use crate::entity::projectile::arrow::Arrow;
 use crate::ids::{block as tile, item as item_id};
+use crate::inventory::{AbstractContainerMenu, ContainerRef, InventoryMenu};
 use crate::item::ItemStack;
 use crate::level::Level;
 use crate::material;
@@ -55,13 +56,39 @@ pub enum PlayerStat {
     MineWood,
     /// `Achievements.killCow`.
     KillCow,
+    /// `Achievements.buildWorkBench`.
+    BuildWorkBench,
+    /// `Achievements.buildPickaxe`.
+    BuildPickaxe,
+    /// `Achievements.buildFurnace`.
+    BuildFurnace,
+    /// `Achievements.buildHoe`.
+    BuildHoe,
+    /// `Achievements.makeBread`.
+    MakeBread,
+    /// `Achievements.bakeCake`.
+    BakeCake,
+    /// `Achievements.buildBetterPickaxe`.
+    BuildBetterPickaxe,
+    /// `Achievements.buildSword`.
+    BuildSword,
+    /// `Achievements.acquireIron`.
+    AcquireIron,
+    /// `Achievements.cookFish`.
+    CookFish,
 }
 
 /// `Player`'s fields.
-#[derive(Clone, Debug)]
+#[derive(Debug)]
 pub struct PlayerBase {
     pub mob: MobBase,
     pub inventory: Inventory,
+    /// `inventoryMenu`: the player's own menu. `None` only while it is taken out to act on (see
+    /// [`with_open_menu`]).
+    pub inventory_menu: Option<Box<AbstractContainerMenu>>,
+    /// `containerMenu` when it is not the inventory menu: a chest's, a workbench's, a furnace's, a dispenser's.
+    /// `None` when the inventory menu is the open one.
+    pub container_menu: Option<Box<AbstractContainerMenu>>,
     pub user_type: i8,
     pub score: i32,
     pub o_bob: f32,
@@ -113,6 +140,8 @@ impl PlayerBase {
         PlayerBase {
             mob,
             inventory: Inventory::new(),
+            inventory_menu: Some(Box::new(InventoryMenu::new(!level.is_online))),
+            container_menu: None,
             user_type: 0,
             score: 0,
             o_bob: 0.0,
@@ -256,9 +285,38 @@ pub trait Player: Mob {
     /// `prepareForTick`: reads its input before the level ticks it.
     fn prepare_for_tick(&mut self, level: &mut Level);
 
-    /// `closeContainer`. WP06: back to the inventory menu.
+    /// `closeContainer`: back to the inventory menu. The server's player also tells its client and lets the menu
+    /// hear it closed (`removed`).
     fn close_container(&mut self, level: &mut Level) {
         let _ = level;
+        self.player_mut().container_menu = None;
+    }
+
+    /// `openContainer(container)`: a chest's menu (one chest, a double chest or a chest minecart). `name` and `size`
+    /// are the container's as it opens (a minecart being interacted with is out of the level); `container` is how the
+    /// menu finds it after. `Player` itself opens nothing; the server's player and the client's do.
+    fn open_container(&mut self, level: &mut Level, name: &str, size: i32, container: ContainerRef) {
+        let _ = (level, name, size, container);
+    }
+
+    /// `startCrafting(x, y, z)`: the workbench's menu.
+    fn start_crafting(&mut self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let _ = (level, x, y, z);
+    }
+
+    /// `openFurnace(furnace)`: the furnace's menu.
+    fn open_furnace(&mut self, level: &mut Level, furnace: ContainerRef) {
+        let _ = (level, furnace);
+    }
+
+    /// `openTrap(trap)`: the dispenser's menu.
+    fn open_trap(&mut self, level: &mut Level, trap: ContainerRef) {
+        let _ = (level, trap);
+    }
+
+    /// `openTextEdit(sign)`: the screen for writing on the sign at this place. WP19: the client's player opens it.
+    fn open_text_edit(&mut self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let _ = (level, x, y, z);
     }
 
     /// `take(entity, count)`: it picked up `entity` (an item or an arrow); the client animates it.
@@ -337,7 +395,10 @@ pub fn player_tick(p: &mut dyn Player, level: &mut Level) {
     }
 
     mob::mob_tick(p, level);
-    // WP06: a container menu that is no longer valid closes, back to the inventory menu.
+    if !level.is_online && p.player().container_menu.as_ref().is_some_and(|menu| !menu.still_valid(&*p, level)) {
+        p.close_container(level);
+        p.player_mut().container_menu = None;
+    }
 
     let pb = p.player_mut();
     pb.x_cloak_o = pb.x_cloak;
@@ -802,10 +863,39 @@ pub fn player_attack(p: &mut dyn Player, level: &mut Level, target: &mut dyn Ent
     }
 }
 
-/// `Player.remove`. WP06: the menus hear that it is gone.
+/// `Player.remove`: the menus hear that it is gone, the inventory menu first. With no other menu open the inventory
+/// menu hears it twice, as in Java (where `containerMenu` was then the inventory menu); the second time finds nothing
+/// to throw out.
 pub fn player_remove(p: &mut dyn Player, level: &mut Level) {
-    let _ = level;
     p.base_mut().removed = true;
+    if let Some(mut menu) = p.player_mut().inventory_menu.take() {
+        menu.removed(p, level);
+        p.player_mut().inventory_menu = Some(menu);
+    }
+    with_open_menu(p, level, |menu, p, level| menu.removed(p, level));
+}
+
+/// Acts on the open menu (`containerMenu`): the container menu if one is open, else the inventory menu. The menu is
+/// taken out of the player for the call, so that it can act on the player; it goes back after, unless the call
+/// opened another in its place.
+pub fn with_open_menu<R>(
+    p: &mut dyn Player,
+    level: &mut Level,
+    f: impl FnOnce(&mut AbstractContainerMenu, &mut dyn Player, &mut Level) -> R,
+) -> Option<R> {
+    if let Some(mut menu) = p.player_mut().container_menu.take() {
+        let r = f(&mut menu, p, level);
+        let pb = p.player_mut();
+        if pb.container_menu.is_none() {
+            pb.container_menu = Some(menu);
+        }
+        Some(r)
+    } else {
+        let mut menu = p.player_mut().inventory_menu.take()?;
+        let r = f(&mut menu, p, level);
+        p.player_mut().inventory_menu = Some(menu);
+        Some(r)
+    }
 }
 
 /// `startSleepInBed(x, y, z)`: lies down in the bed, or says why not.
