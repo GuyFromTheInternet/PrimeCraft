@@ -131,8 +131,8 @@ impl Dimension {
                     td -= 1.0;
                 }
                 let tdo = td;
-                // Java's Math.cos, in double. Checked against the JVM for every tick of the day at a = 0 and a = 1.
-                td = 1.0 - (((td as f64 * std::f64::consts::PI).cos() + 1.0) / 2.0) as f32;
+                // Java's Math.cos, in double, bit for bit for any partial tick.
+                td = 1.0 - ((pc_core::java::cos(td as f64 * std::f64::consts::PI) + 1.0) / 2.0) as f32;
                 tdo + (td - tdo) / 3.0
             }
         }

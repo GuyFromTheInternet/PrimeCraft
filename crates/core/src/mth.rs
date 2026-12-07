@@ -2,12 +2,14 @@
 //!
 //! b1.7.3 takes sine from a 65536-entry table, not from `Math.sin`. Everything that turns (mobs' heads, the camera,
 //! arrows, item drops) goes through it, so ported code must call [`sin`] and [`cos`] wherever Java called `Mth.sin`
-//! and `Mth.cos`, and `f64::sin` only where Java called `Math.sin`.
+//! and `Mth.cos`, and [`crate::java::sin`] where Java called `Math.sin`.
 
 use std::sync::LazyLock;
 
-static SIN: LazyLock<Box<[f32]>> =
-    LazyLock::new(|| (0..65536).map(|i| (i as f64 * std::f64::consts::PI * 2.0 / 65536.0).sin() as f32).collect());
+/// Built with Java's `Math.sin`, as `Mth` built it, so every entry is the JVM's on every platform.
+static SIN: LazyLock<Box<[f32]>> = LazyLock::new(|| {
+    (0..65536).map(|i| crate::java::sin(i as f64 * std::f64::consts::PI * 2.0 / 65536.0) as f32).collect()
+});
 
 /// Forces the table to be built now rather than on the first call, so no frame or tick pays for it.
 pub fn init() {
