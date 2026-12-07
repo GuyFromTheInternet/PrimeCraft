@@ -1,0 +1,16 @@
+[package]
+name = "pc-world"
+description = "Shared game rules, used by server and client alike: blocks, items, materials, recipes, chunk storage, the level traits, collision and movement physics, light rules."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-nbt.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

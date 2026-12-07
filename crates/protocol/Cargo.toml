@@ -1,0 +1,17 @@
+[package]
+name = "pc-protocol"
+description = "The server/client protocol: typed packets, and the in-memory (singleplayer) and TCP (multiplayer) links."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-world.workspace = true
+crossbeam-channel.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,723 @@
+java	lines	crate	module	rust	mode	wp	status	notes
+minecraft/src/argo/format/CompactJsonFormatter.java	80	-	-	CompactJsonFormatter	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/format/JsonEscapedString.java	19	-	-	JsonEscapedString	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/format/JsonFormatter.java	7	-	-	JsonFormatter	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/ChainedFunctor.java	42	-	-	ChainedFunctor	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/Functor.java	9	-	-	Functor	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JdomParser.java	23	-	-	JdomParser	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonArray.java	58	-	-	JsonArray	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonArrayNodeBuilder.java	26	-	-	JsonArrayNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonConstants.java	31	-	-	JsonConstants	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonFalseNodeBuilder.java	7	-	-	JsonFalseNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonFieldBuilder.java	31	-	-	JsonFieldBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonListenerToJdomAdapter.java	111	-	-	JsonListenerToJdomAdapter	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNode.java	33	-	-	JsonNode	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeBuilder.java	5	-	-	JsonNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeBuilders.java	34	-	-	JsonNodeBuilders	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeDoesNotMatchChainedJsonNodeSelectorException.java	52	-	-	JsonNodeDoesNotMatchChainedJsonNodeSelectorException	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeDoesNotMatchJsonNodeSelectorException.java	7	-	-	JsonNodeDoesNotMatchJsonNodeSelectorException	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeDoesNotMatchPathElementsException.java	52	-	-	JsonNodeDoesNotMatchPathElementsException	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeFactories.java	41	-	-	JsonNodeFactories	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeSelector.java	29	-	-	JsonNodeSelector	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeSelectors.java	153	-	-	JsonNodeSelectors	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNodeType.java	11	-	-	JsonNodeType	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNullNodeBuilder.java	7	-	-	JsonNullNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNumberNode.java	59	-	-	JsonNumberNode	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonNumberNodeBuilder.java	13	-	-	JsonNumberNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonObject.java	48	-	-	JsonObject	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonObjectNodeBuilder.java	27	-	-	JsonObjectNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonRootNode.java	6	-	-	JsonRootNode	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonStringNode.java	55	-	-	JsonStringNode	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonStringNodeBuilder.java	13	-	-	JsonStringNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/JsonTrueNodeBuilder.java	7	-	-	JsonTrueNodeBuilder	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/jdom/LeafFunctor.java	13	-	-	LeafFunctor	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/saj/InvalidSyntaxException.java	18	-	-	InvalidSyntaxException	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/saj/JsonListener.java	29	-	-	JsonListener	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/saj/PositionTrackingPushbackReader.java	73	-	-	PositionTrackingPushbackReader	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/saj/SajParser.java	433	-	-	SajParser	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/argo/saj/ThingWithPosition.java	7	-	-	ThingWithPosition	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
+minecraft/src/com/mojang/nbt/ByteArrayTag.java	35	pc-nbt	pc_nbt::tag	ByteArrayTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/ByteTag.java	32	pc-nbt	pc_nbt::tag	ByteTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/CompoundTag.java	142	pc-nbt	pc_nbt::tag	CompoundTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/DoubleTag.java	32	pc-nbt	pc_nbt::tag	DoubleTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/EndTag.java	21	pc-nbt	pc_nbt::tag	EndTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/FloatTag.java	32	pc-nbt	pc_nbt::tag	FloatTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/IntTag.java	32	pc-nbt	pc_nbt::tag	IntTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/ListTag.java	65	pc-nbt	pc_nbt::tag	ListTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/LongTag.java	32	pc-nbt	pc_nbt::tag	LongTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/NbtIo.java	46	pc-nbt	pc_nbt::io	NbtIo	faithful	WP01	todo	bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/ShortTag.java	32	pc-nbt	pc_nbt::tag	ShortTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/StringTag.java	35	pc-nbt	pc_nbt::tag	StringTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/Tag.java	102	pc-nbt	pc_nbt::tag	Tag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/net/minecraft/Direction.java	7	pc-core	pc_core::direction	Direction	faithful	WP00	done	
+minecraft/src/net/minecraft/Facing.java	8	pc-core	pc_core::direction	Facing	faithful	WP00	done	
+minecraft/src/net/minecraft/Pos.java	50	pc-core	pc_core::pos	Pos	faithful	WP00	done	
+minecraft/src/net/minecraft/SharedConstants.java	34	pc-world	pc_world::shared_constants	SharedConstants	faithful	WP19	todo	the font's characters come with the font (WP19)
+minecraft/src/net/minecraft/client/BackgroundDownloader.java	129	-	-	BackgroundDownloader	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/CrashInfoPanel.java	134	-	-	CrashInfoPanel	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/CrashReport.java	11	pc-client	pc_client::crash_report	CrashReport	redesign	WP19	todo	
+minecraft/src/net/minecraft/client/GuiMessage.java	11	pc-client	pc_client::gui::gui_message	GuiMessage	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/KeyMapping.java	11	pc-client	pc_client::options::key_mapping	KeyMapping	faithful	WP19	todo	options.txt stays compatible
+minecraft/src/net/minecraft/client/Lighting.java	19	pc-render	pc_render::light::item_lighting	Lighting	redesign	WP17	todo	fixed-function GL light for items and mobs -> shader uniforms
+minecraft/src/net/minecraft/client/MemoryTracker.java	50	-	-	MemoryTracker	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/Minecraft.java	1571	pc-client	pc_client::game	Minecraft	split	WP13+WP19	todo	the shell has the frame loop; play arrives with WP13, screens and options with WP19
+minecraft/src/net/minecraft/client/MouseHandler.java	26	pc-client	pc_client::mouse_handler	MouseHandler	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/Options.java	519	pc-client	pc_client::options::options	Options	faithful	WP19	todo	options.txt stays compatible
+minecraft/src/net/minecraft/client/ProgressRenderer.java	126	pc-client	pc_client::gui::progress_renderer	ProgressRenderer	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/Screenshot.java	69	pc-client	pc_client::screenshot	Screenshot	redesign	WP19	todo	
+minecraft/src/net/minecraft/client/StopGameException.java	4	-	-	StopGameException	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/Timer.java	65	pc-client	pc_client::timer	Timer	faithful	WP00	done	
+minecraft/src/net/minecraft/client/User.java	48	pc-client	pc_client::user	User	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/gamemode/CreativeMode.java	35	pc-client	pc_client::gamemode::creative_mode	CreativeMode	split	WP13	todo	the client always plays against a server: SurvivalMode's rules move to pc_server::ServerGameMode
+minecraft/src/net/minecraft/client/gamemode/GameMode.java	110	pc-client	pc_client::gamemode::game_mode	GameMode	split	WP13	todo	the client always plays against a server: SurvivalMode's rules move to pc_server::ServerGameMode
+minecraft/src/net/minecraft/client/gamemode/SurvivalMode.java	131	pc-client	pc_client::gamemode::survival_mode	SurvivalMode	split	WP13	todo	the client always plays against a server: SurvivalMode's rules move to pc_server::ServerGameMode
+minecraft/src/net/minecraft/client/gui/AchievementPopup.java	125	pc-client	pc_client::gui::achievement_popup	AchievementPopup	faithful	WP22	todo	
+minecraft/src/net/minecraft/client/gui/AchievementScreen.java	323	pc-client	pc_client::gui::achievement_screen	AchievementScreen	faithful	WP22	todo	
+minecraft/src/net/minecraft/client/gui/Button.java	113	pc-client	pc_client::gui::button	Button	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ChatScreen.java	76	pc-client	pc_client::gui::chat_screen	ChatScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ConfirmScreen.java	35	pc-client	pc_client::gui::confirm_screen	ConfirmScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ControlsScreen.java	68	pc-client	pc_client::gui::controls_screen	ControlsScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/CreateWorldScreen.java	140	pc-client	pc_client::gui::create_world_screen	CreateWorldScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/DeathScreen.java	48	pc-client	pc_client::gui::death_screen	DeathScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/EffectsScreen.java	570	pc-client	pc_client::gui::effects_screen	EffectsScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ErrorScreen.java	19	pc-client	pc_client::gui::error_screen	ErrorScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/Font.java	329	pc-client	pc_client::gui::font	Font	split	WP19	todo	same metrics and layout; glyphs from the user's font texture or a built-in placeholder
+minecraft/src/net/minecraft/client/gui/Gui.java	422	pc-client	pc_client::gui::gui	Gui	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/GuiComponent.java	155	pc-client	pc_client::gui::gui_component	GuiComponent	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/InBedScreen.java	54	pc-client	pc_client::gui::in_bed_screen	InBedScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/JoinMultiplayerScreen.java	100	pc-client	pc_client::gui::join_multiplayer_screen	JoinMultiplayerScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/LanguageSelectScreen.java	62	pc-client	pc_client::gui::language_select_screen	LanguageSelectScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/LevelConflictScreen.java	35	pc-client	pc_client::gui::level_conflict_screen	LevelConflictScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/OptionsScreen.java	94	pc-client	pc_client::gui::options_screen	OptionsScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/OutOfMemoryScreen.java	33	pc-client	pc_client::gui::out_of_memory_screen	OutOfMemoryScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/PauseScreen.java	74	pc-client	pc_client::gui::pause_screen	PauseScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/RenameWorldScreen.java	73	pc-client	pc_client::gui::rename_world_screen	RenameWorldScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/Screen.java	180	pc-client	pc_client::gui::screen	Screen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ScreenParticle.java	57	pc-client	pc_client::gui::screen_particle	ScreenParticle	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ScreenParticleEngine.java	40	pc-client	pc_client::gui::screen_particle_engine	ScreenParticleEngine	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ScreenSizeCalculator.java	38	pc-client	pc_client::gui::screen_size_calculator	ScreenSizeCalculator	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/ScrolledSelectionList.java	308	pc-client	pc_client::gui::scrolled_selection_list	ScrolledSelectionList	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/SelectWorldScreen.java	195	pc-client	pc_client::gui::select_world_screen	SelectWorldScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/SlideButton.java	70	pc-client	pc_client::gui::slide_button	SlideButton	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/SmallButton.java	25	pc-client	pc_client::gui::small_button	SmallButton	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/StatisticsScreen.java	500	pc-client	pc_client::gui::statistics_screen	StatisticsScreen	faithful	WP22	todo	
+minecraft/src/net/minecraft/client/gui/TextBox.java	100	pc-client	pc_client::gui::text_box	TextBox	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/VideoSettingsScreen.java	92	pc-client	pc_client::gui::video_settings_screen	VideoSettingsScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/AbstractContainerScreen.java	191	pc-client	pc_client::gui::inventory::abstract_container_screen	AbstractContainerScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/ContainerScreen.java	38	pc-client	pc_client::gui::inventory::container_screen	ContainerScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/CraftingScreen.java	32	pc-client	pc_client::gui::inventory::crafting_screen	CraftingScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/FurnaceScreen.java	38	pc-client	pc_client::gui::inventory::furnace_screen	FurnaceScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/InventoryScreen.java	82	pc-client	pc_client::gui::inventory::inventory_screen	InventoryScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/TextEditScreen.java	111	pc-client	pc_client::gui::inventory::text_edit_screen	TextEditScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/gui/inventory/TrapScreen.java	27	pc-client	pc_client::gui::inventory::trap_screen	TrapScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/harness/Args.java	319	pc-harness	pc_harness::args	Args	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/AssertCommands.java	495	pc-harness	pc_harness::assert_commands	AssertCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/BenchCommands.java	566	pc-harness	pc_harness::bench_commands	BenchCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/BlockCommands.java	393	pc-harness	pc_harness::block_commands	BlockCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/CameraCommands.java	507	pc-harness	pc_harness::camera_commands	CameraCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/CaptureCommands.java	311	pc-harness	pc_harness::capture_commands	CaptureCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/CommandRegistry.java	74	pc-harness	pc_harness::command_registry	CommandRegistry	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/EntityCommands.java	510	pc-harness	pc_harness::entity_commands	EntityCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/GuiCommands.java	579	pc-harness	pc_harness::gui_commands	GuiCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessCamera.java	44	pc-harness	pc_harness::harness_camera	HarnessCamera	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessClient.java	149	pc-harness	pc_harness::harness_client	HarnessClient	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessCommand.java	21	pc-harness	pc_harness::harness_command	HarnessCommand	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessConfig.java	174	pc-harness	pc_harness::harness_config	HarnessConfig	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessException.java	8	pc-harness	pc_harness::harness_exception	HarnessException	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessMain.java	83	pc-harness	pc_harness::harness_main	HarnessMain	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/HarnessServer.java	121	pc-harness	pc_harness::harness_server	HarnessServer	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/Images.java	213	pc-harness	pc_harness::images	Images	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/MetaCommands.java	269	pc-harness	pc_harness::meta_commands	MetaCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/ParticleCommands.java	108	pc-harness	pc_harness::particle_commands	ParticleCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/PlayerCommands.java	334	pc-harness	pc_harness::player_commands	PlayerCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/Registries.java	356	pc-harness	pc_harness::registries	Registries	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/RenderTarget.java	65	pc-harness	pc_harness::render_target	RenderTarget	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/Reply.java	83	pc-harness	pc_harness::reply	Reply	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/ScriptPending.java	131	pc-harness	pc_harness::script_pending	ScriptPending	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/ScriptRunner.java	73	pc-harness	pc_harness::script_runner	ScriptRunner	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/SelfTestCommands.java	1417	pc-harness	pc_harness::self_test_commands	SelfTestCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/SkyCommands.java	152	pc-harness	pc_harness::sky_commands	SkyCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/Snbt.java	507	pc-nbt	pc_nbt::snbt	Snbt	faithful	WP01	todo	the harness's NBT text, parsed and printed as the Java harness does
+minecraft/src/net/minecraft/client/harness/TestHarness.java	959	pc-harness	pc_harness::test_harness	TestHarness	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/TickBenchCommands.java	343	pc-harness	pc_harness::tick_bench_commands	TickBenchCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/harness/WorldCommands.java	438	pc-harness	pc_harness::world_commands	WorldCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
+minecraft/src/net/minecraft/client/locale/Language.java	97	pc-world	pc_world::locale::language	Language	faithful	WP19	todo	the server names items too, so the language is shared
+minecraft/src/net/minecraft/client/model/BoatModel.java	40	pc-render	pc_render::model::boat	BoatModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/ChickenModel.java	68	pc-render	pc_render::model::chicken	ChickenModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/CowModel.java	50	pc-render	pc_render::model::cow	CowModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/CreeperModel.java	61	pc-render	pc_render::model::creeper	CreeperModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/Cube.java	193	pc-render	pc_render::model::cube	Cube	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/GhastModel.java	43	pc-render	pc_render::model::ghast	GhastModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/HumanoidModel.java	158	pc-render	pc_render::model::humanoid	HumanoidModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/MinecartModel.java	46	pc-render	pc_render::model::minecart	MinecartModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/Model.java	17	pc-render	pc_render::model	Model	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/PigModel.java	11	pc-render	pc_render::model::pig	PigModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/Polygon.java	52	pc-render	pc_render::model::polygon	Polygon	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/QuadrupedModel.java	52	pc-render	pc_render::model::quadruped	QuadrupedModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SheepFurModel.java	26	pc-render	pc_render::model::sheep_fur	SheepFurModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SheepModel.java	13	pc-render	pc_render::model::sheep	SheepModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SignModel.java	17	pc-render	pc_render::model::sign	SignModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SkeletonModel.java	21	pc-render	pc_render::model::skeleton	SkeletonModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SlimeModel.java	36	pc-render	pc_render::model::slime	SlimeModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SpiderModel.java	118	pc-render	pc_render::model::spider	SpiderModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/SquidModel.java	41	pc-render	pc_render::model::squid	SquidModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/Vertex.java	29	pc-render	pc_render::model::vertex	Vertex	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/WolfModel.java	142	pc-render	pc_render::model::wolf	WolfModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/ZombieModel.java	23	pc-render	pc_render::model::zombie	ZombieModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/multiplayer/ClientConnection.java	693	pc-client	pc_client::connection	ClientConnection	faithful	WP13	todo	what each packet does to the client, from b1.7.3's handlers
+minecraft/src/net/minecraft/client/multiplayer/ConnectScreen.java	92	pc-client	pc_client::gui::connect_screen	ConnectScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/multiplayer/DisconnectedScreen.java	46	pc-client	pc_client::gui::disconnected_screen	DisconnectedScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/multiplayer/MultiPlayerChunkCache.java	78	pc-client	pc_client::level::chunk_cache	MultiPlayerChunkCache	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/multiplayer/MultiPlayerGameMode.java	197	pc-client	pc_client::gamemode	MultiPlayerGameMode	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/multiplayer/MultiPlayerLevel.java	260	pc-client	pc_client::level	MultiPlayerLevel	split	WP13	todo	the client's copy of the level, on pc_world::level
+minecraft/src/net/minecraft/client/multiplayer/MultiplayerLocalPlayer.java	175	pc-client	pc_client::player::local_player	MultiplayerLocalPlayer	faithful	WP13	todo	merged into LocalPlayer: every client is a multiplayer client
+minecraft/src/net/minecraft/client/multiplayer/ReceivingLevelScreen.java	43	pc-client	pc_client::gui::receiving_level_screen	ReceivingLevelScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/particle/BreakingItemParticle.java	45	pc-client	pc_client::particle::breaking_item	BreakingItemParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/BubbleParticle.java	41	pc-client	pc_client::particle::bubble	BubbleParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/ExplodeParticle.java	47	pc-client	pc_client::particle::explode	ExplodeParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/FallingLeafParticle.java	366	pc-client	pc_client::particle::falling_leaf	FallingLeafParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/FlameParticle.java	66	pc-client	pc_client::particle::flame	FlameParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/FootstepParticle.java	63	pc-client	pc_client::particle::footstep	FootstepParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/HeartParticle.java	64	pc-client	pc_client::particle::heart	HeartParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/LavaParticle.java	56	pc-client	pc_client::particle::lava	LavaParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/LocalWind.java	497	pc-client	pc_client::particle::local_wind	LocalWind	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/NoteParticle.java	68	pc-client	pc_client::particle::note	NoteParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/Particle.java	571	pc-client	pc_client::particle	Particle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/ParticleEngine.java	647	pc-client	pc_client::particle::particle_engine	ParticleEngine	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/ParticleSprites.java	58	pc-client	pc_client::particle::particle_sprites	ParticleSprites	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/PortalParticle.java	68	pc-client	pc_client::particle::portal	PortalParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/RedDustParticle.java	78	pc-client	pc_client::particle::red_dust	RedDustParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/SmokeParticle.java	75	pc-client	pc_client::particle::smoke	SmokeParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/SnowShovelParticle.java	66	pc-client	pc_client::particle::snow_shovel	SnowShovelParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/SplashParticle.java	16	pc-client	pc_client::particle::splash	SplashParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/TakeAnimationParticle.java	62	pc-client	pc_client::particle::take_animation	TakeAnimationParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/TerrainParticle.java	410	pc-client	pc_client::particle::terrain	TerrainParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/TileSurface.java	1118	pc-client	pc_client::particle::block_surface	BlockSurface	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/WaterDropParticle.java	59	pc-client	pc_client::particle::water_drop	WaterDropParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/platform/Keyboard.java	313	pc-platform	pc_platform::keyboard	Keyboard	redesign	WP00	done	winit in place of GLFW; key codes keep GLFW's numbers
+minecraft/src/net/minecraft/client/platform/Mouse.java	219	pc-platform	pc_platform::mouse	Mouse	redesign	WP00	done	winit in place of GLFW; key codes keep GLFW's numbers
+minecraft/src/net/minecraft/client/platform/Window.java	314	pc-platform	pc_platform::window	Window	redesign	WP00	done	winit in place of GLFW; key codes keep GLFW's numbers
+minecraft/src/net/minecraft/client/player/Input.java	20	pc-client	pc_client::player::input	Input	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/player/KeyboardInput.java	77	pc-client	pc_client::player::keyboard_input	KeyboardInput	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/player/LocalPlayer.java	270	pc-client	pc_client::player::local_player	LocalPlayer	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/player/RemotePlayer.java	121	pc-client	pc_client::player::remote_player	RemotePlayer	faithful	WP13	todo	
+minecraft/src/net/minecraft/client/renderer/Atmosphere.java	837	pc-render	pc_render::sky::atmosphere	Atmosphere	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/CloudRenderer.java	231	pc-render	pc_render::sky::cloud_renderer	CloudRenderer	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/DeepSkyCatalogue.java	191	pc-render	pc_render::sky::deep_sky_catalogue	DeepSkyCatalogue	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/FallingLight.java	787	pc-render	pc_render::light::falling_light	FallingLight	faithful	WP16	todo	
+minecraft/src/net/minecraft/client/renderer/GameRenderer.java	989	pc-render	pc_render::game_renderer	GameRenderer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
+minecraft/src/net/minecraft/client/renderer/HttpTexture.java	43	-	-	HttpTexture	drop	-	dropped	downloaded skins and capes from Mojang's servers
+minecraft/src/net/minecraft/client/renderer/HttpTextureProcessor.java	7	-	-	HttpTextureProcessor	drop	-	dropped	downloaded skins and capes from Mojang's servers
+minecraft/src/net/minecraft/client/renderer/ItemInHandRenderer.java	474	pc-render	pc_render::item_in_hand_renderer	ItemInHandRenderer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
+minecraft/src/net/minecraft/client/renderer/LevelRenderer.java	759	pc-render	pc_render::level_renderer	LevelRenderer	split	WP14+WP17	todo	WP14: terrain and the frame's order; WP17: entities, block entities, selection, breaking
+minecraft/src/net/minecraft/client/renderer/LightPollution.java	139	pc-render	pc_render::sky::light_pollution	LightPollution	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/LightSources.java	237	pc-render	pc_render::light::light_sources	LightSources	faithful	WP16	todo	
+minecraft/src/net/minecraft/client/renderer/LightVolume.java	607	pc-render	pc_render::light::light_volume	LightVolume	faithful	WP16	todo	
+minecraft/src/net/minecraft/client/renderer/MapDrawer.java	108	pc-render	pc_render::map_drawer	MapDrawer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
+minecraft/src/net/minecraft/client/renderer/MobSkinTextureProcessor.java	82	-	-	MobSkinTextureProcessor	drop	-	dropped	downloaded skins and capes from Mojang's servers
+minecraft/src/net/minecraft/client/renderer/SkyRenderer.java	461	pc-render	pc_render::sky::sky_renderer	SkyRenderer	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/SnowFall.java	271	pc-render	pc_render::weather::snow_fall	SnowFall	faithful	WP18	todo	
+minecraft/src/net/minecraft/client/renderer/StarCatalogue.java	313	pc-render	pc_render::sky::star_catalogue	StarCatalogue	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/StarField.java	391	pc-render	pc_render::sky::star_field	StarField	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
+minecraft/src/net/minecraft/client/renderer/SunShadow.java	373	pc-render	pc_render::light::sun_shadow	SunShadow	faithful	WP16	todo	
+minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/TileRenderer.java	2823	pc-render	pc_render::terrain::block_renderer	BlockRenderer	faithful	WP14	todo	every block's geometry exactly as b1.7.3 + PrimeCraft draw it
+minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-client	pc_client::weather::wind	Wind	faithful	WP18	todo	
+minecraft/src/net/minecraft/client/renderer/WorldLight.java	240	pc-render	pc_render::light::world_light	WorldLight	faithful	WP16	todo	
+minecraft/src/net/minecraft/client/renderer/culling/Culler.java	9	pc-render	pc_render::culling	Culler	redesign	WP14	todo	glam frustum
+minecraft/src/net/minecraft/client/renderer/culling/Frustum.java	73	pc-render	pc_render::culling	Frustum	redesign	WP14	todo	glam frustum
+minecraft/src/net/minecraft/client/renderer/culling/FrustumCuller.java	24	pc-render	pc_render::culling	FrustumCuller	redesign	WP14	todo	glam frustum
+minecraft/src/net/minecraft/client/renderer/culling/FrustumData.java	25	pc-render	pc_render::culling	FrustumData	redesign	WP14	todo	glam frustum
+minecraft/src/net/minecraft/client/renderer/entity/ArrowRenderer.java	65	pc-render	pc_render::entity::arrow	ArrowRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/BoatRenderer.java	39	pc-render	pc_render::entity::boat	BoatRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/ChickenRenderer.java	21	pc-render	pc_render::entity::chicken	ChickenRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/CowRenderer.java	14	pc-render	pc_render::entity::cow	CowRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/CreeperRenderer.java	89	pc-render	pc_render::entity::creeper	CreeperRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/DefaultRenderer.java	12	pc-render	pc_render::entity::default	DefaultRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/EntityRenderDispatcher.java	184	pc-render	pc_render::entity::entity_render_dispatcher	EntityRenderDispatcher	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/EntityRenderer.java	194	pc-render	pc_render::entity::entity	EntityRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/FallingTileRenderer.java	42	pc-render	pc_render::entity::falling_block	FallingBlockRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/FireballRenderer.java	36	pc-render	pc_render::entity::fireball	FireballRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/FishingHookRenderer.java	81	pc-render	pc_render::entity::fishing_hook	FishingHookRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/GhastRenderer.java	25	pc-render	pc_render::entity::ghast	GhastRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/GiantMobRenderer.java	18	pc-render	pc_render::entity::giant_mob	GiantMobRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/HumanoidMobRenderer.java	51	pc-render	pc_render::entity::humanoid_mob	HumanoidMobRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/ItemRenderer.java	240	pc-render	pc_render::entity::item	ItemRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/ItemSpriteRenderer.java	42	pc-render	pc_render::entity::item_sprite	ItemSpriteRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/LightningRenderer.java	107	pc-render	pc_render::entity::lightning	LightningRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/MinecartRenderer.java	86	pc-render	pc_render::entity::minecart	MinecartRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/MobRenderer.java	221	pc-render	pc_render::entity::mob	MobRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/PaintingRenderer.java	128	pc-render	pc_render::entity::painting	PaintingRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/PigRenderer.java	16	pc-render	pc_render::entity::pig	PigRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/PlayerRenderer.java	254	pc-render	pc_render::entity::player	PlayerRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/SheepRenderer.java	25	pc-render	pc_render::entity::sheep	SheepRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/SlimeRenderer.java	38	pc-render	pc_render::entity::slime	SlimeRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/SpiderRenderer.java	39	pc-render	pc_render::entity::spider	SpiderRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/SquidRenderer.java	32	pc-render	pc_render::entity::squid	SquidRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/TntRenderer.java	58	pc-render	pc_render::entity::tnt	TntRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/WolfRenderer.java	21	pc-render	pc_render::entity::wolf	WolfRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/FullscreenPass.java	31	pc-render	pc_render::gpu::fullscreen_pass	FullscreenPass	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/Matrix4f.java	213	pc-render	pc_render::gpu::matrix	Matrix4f	replace	WP04	todo	glam; the stack is a Vec<Mat4>
+minecraft/src/net/minecraft/client/renderer/gpu/MatrixStack.java	49	pc-render	pc_render::gpu::matrix	MatrixStack	replace	WP04	todo	glam; the stack is a Vec<Mat4>
+minecraft/src/net/minecraft/client/renderer/gpu/Mesh.java	62	pc-render	pc_render::gpu::mesh	Mesh	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/QuadIndexBuffer.java	52	pc-render	pc_render::gpu::quad_index_buffer	QuadIndexBuffer	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/RenderSystem.java	955	pc-render	pc_render::gpu::pipelines	RenderSystem	replace	WP04	todo	GL state machine -> a cache of wgpu pipelines keyed by the state each draw needs
+minecraft/src/net/minecraft/client/renderer/gpu/SceneTarget.java	168	pc-render	pc_render::gpu::scene_target	SceneTarget	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/Shader.java	262	pc-render	pc_render::gpu::shader	Shader	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/gpu/VertexLayout.java	110	pc-render	pc_render::gpu::vertex_layout	VertexLayout	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/ptexture/ClockTexture.java	98	pc-render	pc_render::ptexture::clock	ClockTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/CompassTexture.java	132	pc-render	pc_render::ptexture::compass	CompassTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/DynamicTexture.java	80	pc-render	pc_render::ptexture::dynamic	DynamicTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/FireTexture.java	89	pc-render	pc_render::ptexture::fire	FireTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaSideTexture.java	100	pc-render	pc_render::ptexture::lava_side	LavaSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaTexture.java	95	pc-render	pc_render::ptexture::lava	LavaTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/PortalTexture.java	96	pc-render	pc_render::ptexture::portal	PortalTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterSideTexture.java	93	pc-render	pc_render::ptexture::water_side	WaterSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterTexture.java	92	pc-render	pc_render::ptexture::water	WaterTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/terrain/BiomeCache.java	157	pc-render	pc_render::terrain::biome_cache	BiomeCache	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/BufferArena.java	190	pc-render	pc_render::terrain::buffer_arena	BufferArena	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/QuadSlicer.java	289	pc-render	pc_render::terrain::quad_slicer	QuadSlicer	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/SectionMesh.java	70	pc-render	pc_render::terrain::section_mesh	SectionMesh	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/SectionMesher.java	146	pc-render	pc_render::terrain::section_mesher	SectionMesher	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/SectionSnapshot.java	365	pc-render	pc_render::terrain::section_snapshot	SectionSnapshot	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/SectionVisibility.java	195	pc-render	pc_render::terrain::section_visibility	SectionVisibility	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/TerrainBuffer.java	433	pc-render	pc_render::terrain::terrain_buffer	TerrainBuffer	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/TerrainBuilder.java	175	pc-render	pc_render::terrain::terrain_builder	TerrainBuilder	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/TerrainRenderer.java	1494	pc-render	pc_render::terrain::terrain_renderer	TerrainRenderer	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/TerrainSection.java	133	pc-render	pc_render::terrain::terrain_section	TerrainSection	redesign	WP14	todo	
+minecraft/src/net/minecraft/client/renderer/terrain/TileCopies.java	41	-	-	BlockCopies	drop	WP14	dropped	per-thread block copies: Rust blocks keep no drawing state, so threads share them
+minecraft/src/net/minecraft/client/renderer/texture/AtlasSprite.java	115	pc-render	pc_render::texture::atlas_sprite	AtlasSprite	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/FlippedIcon.java	62	pc-render	pc_render::texture::flipped_icon	FlippedIcon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/Icon.java	33	pc-render	pc_render::texture::icon	Icon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/IconRegister.java	15	pc-render	pc_render::texture::icon_register	IconRegister	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-render	pc_render::texture::icon_registrar	IconRegistrar	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/tileentity/MobSpawnerRenderer.java	40	pc-render	pc_render::block_entity::mob_spawner	MobSpawnerRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/tileentity/PistonPieceRenderer.java	56	pc-render	pc_render::block_entity::piston_piece	PistonPieceRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/tileentity/SignRenderer.java	69	pc-render	pc_render::block_entity::sign	SignRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderDispatcher.java	104	pc-render	pc_render::block_entity::block_entity_render_dispatcher	BlockEntityRenderDispatcher	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderer.java	33	pc-render	pc_render::block_entity::block_entity	BlockEntityRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/skins/DefaultTexturePack.java	41	pc-assets	pc_assets::texture_pack::default_texture_pack	DefaultTexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
+minecraft/src/net/minecraft/client/skins/FileTexturePack.java	129	pc-assets	pc_assets::texture_pack::file_texture_pack	FileTexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
+minecraft/src/net/minecraft/client/skins/TexturePack.java	36	pc-assets	pc_assets::texture_pack::texture_pack	TexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
+minecraft/src/net/minecraft/client/skins/TexturePackRepository.java	95	pc-assets	pc_assets::texture_pack::texture_pack_repository	TexturePackRepository	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
+minecraft/src/net/minecraft/client/skins/TexturePackSelectScreen.java	137	pc-client	pc_client::gui::texture_pack_select_screen	TexturePackSelectScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/client/sound/AudioFiles.java	129	pc-audio	pc_audio::audio_files	AudioFiles	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/AudioStream.java	159	pc-audio	pc_audio::audio_stream	AudioStream	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/Sound.java	13	pc-audio	pc_audio::sound	Sound	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/SoundEngine.java	343	pc-audio	pc_audio::sound_engine	SoundEngine	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/SoundRepository.java	52	pc-audio	pc_audio::sound_repository	SoundRepository	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/title/TitleScreen.java	124	pc-client	pc_client::gui::title_screen	TitleScreen	faithful	WP19	todo	
+minecraft/src/net/minecraft/isom/IsomPreview.java	401	-	-	IsomPreview	drop	-	dropped	the isometric preview applet, not part of the game
+minecraft/src/net/minecraft/isom/IsomPreviewApplet.java	21	-	-	IsomPreviewApplet	drop	-	dropped	the isometric preview applet, not part of the game
+minecraft/src/net/minecraft/isom/Zone.java	33	-	-	Zone	drop	-	dropped	the isometric preview applet, not part of the game
+minecraft/src/net/minecraft/isom/ZoneRenderer.java	246	-	-	ZoneRenderer	drop	-	dropped	the isometric preview applet, not part of the game
+minecraft/src/net/minecraft/locale/I18n.java	38	pc-world	pc_world::locale::i18n	I18n	faithful	WP19	todo	the server names items too, so the language is shared
+minecraft/src/net/minecraft/network/Connection.java	296	pc-protocol	pc_protocol::tcp	Connection	redesign	WP12	todo	framed, encoded packets over TCP; writes flushed at the end of each tick
+minecraft/src/net/minecraft/network/packet/AddEntityPacket.java	53	pc-protocol	pc_protocol::packet	AddEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AddItemEntityPacket.java	70	pc-protocol	pc_protocol::packet	AddItemEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AddLevelEntityPacket.java	53	pc-protocol	pc_protocol::packet	AddLevelEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AddMobPacket.java	70	pc-protocol	pc_protocol::packet	AddMobPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AddPaintingPacket.java	53	pc-protocol	pc_protocol::packet	AddPaintingPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AddPlayerPacket.java	64	pc-protocol	pc_protocol::packet	AddPlayerPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/AnimatePacket.java	37	pc-protocol	pc_protocol::packet	AnimatePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/BlockRegionUpdatePacket.java	64	pc-protocol	pc_protocol::packet	BlockRegionUpdatePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ChatPacket.java	36	pc-protocol	pc_protocol::packet	ChatPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ChunkTilesUpdatePacket.java	55	pc-protocol	pc_protocol::packet	ChunkBlocksUpdatePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ChunkVisibilityPacket.java	35	pc-protocol	pc_protocol::packet	ChunkVisibilityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerAckPacket.java	40	pc-protocol	pc_protocol::packet	ContainerAckPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerClickPacket.java	66	pc-protocol	pc_protocol::packet	ContainerClickPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerClosePacket.java	32	pc-protocol	pc_protocol::packet	ContainerClosePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerOpenPacket.java	34	pc-protocol	pc_protocol::packet	ContainerOpenPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerSetContentPacket.java	49	pc-protocol	pc_protocol::packet	ContainerSetContentPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerSetDataPacket.java	31	pc-protocol	pc_protocol::packet	ContainerSetDataPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ContainerSetSlotPacket.java	45	pc-protocol	pc_protocol::packet	ContainerSetSlotPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/DisconnectPacket.java	32	pc-protocol	pc_protocol::packet	DisconnectPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/EntityEventPacket.java	28	pc-protocol	pc_protocol::packet	EntityEventPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ExplodePacket.java	63	pc-protocol	pc_protocol::packet	ExplodePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/IncreaseStatPacket.java	28	pc-protocol	pc_protocol::packet	IncreaseStatPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/InputPacket.java	40	pc-protocol	pc_protocol::packet	InputPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/InteractPacket.java	40	pc-protocol	pc_protocol::packet	InteractPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/ItemDataPacket.java	37	pc-protocol	pc_protocol::packet	ItemDataPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/KeepAlivePacket.java	20	pc-protocol	pc_protocol::packet	KeepAlivePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/LevelEventPacket.java	37	pc-protocol	pc_protocol::packet	LevelEventPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/LevelNoticePacket.java	26	pc-protocol	pc_protocol::packet	LevelNoticePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/LoginPacket.java	42	pc-protocol	pc_protocol::packet	LoginPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/MoveEntityPacket.java	101	pc-protocol	pc_protocol::packet	MoveEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/MovePlayerPacket.java	147	pc-protocol	pc_protocol::packet	MovePlayerPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/Packet.java	209	pc-protocol	pc_protocol::packet	Packet	replace	WP12	todo	packets are enums; a listener is a match
+minecraft/src/net/minecraft/network/packet/PacketListener.java	210	pc-protocol	pc_protocol::packet	PacketListener	replace	WP12	todo	packets are enums; a listener is a match
+minecraft/src/net/minecraft/network/packet/PlayerActionPacket.java	48	pc-protocol	pc_protocol::packet	PlayerActionPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/PlayerCommandPacket.java	37	pc-protocol	pc_protocol::packet	PlayerCommandPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/PreLoginPacket.java	32	pc-protocol	pc_protocol::packet	PreLoginPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/RemoveEntityPacket.java	25	pc-protocol	pc_protocol::packet	RemoveEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/RespawnPacket.java	32	pc-protocol	pc_protocol::packet	RespawnPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetCarriedItemPacket.java	32	pc-protocol	pc_protocol::packet	SetCarriedItemPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetEntityDataPacket.java	34	pc-protocol	pc_protocol::packet	SetEntityDataPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetEntityMotionPacket.java	74	pc-protocol	pc_protocol::packet	SetEntityMotionPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetEquippedItemPacket.java	34	pc-protocol	pc_protocol::packet	SetEquippedItemPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetHealthPacket.java	25	pc-protocol	pc_protocol::packet	SetHealthPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetRidingPacket.java	28	pc-protocol	pc_protocol::packet	SetRidingPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetSpawnPositionPacket.java	31	pc-protocol	pc_protocol::packet	SetSpawnPositionPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SetTimePacket.java	25	pc-protocol	pc_protocol::packet	SetTimePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/SignUpdatePacket.java	59	pc-protocol	pc_protocol::packet	SignUpdatePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/TakeItemEntityPacket.java	28	pc-protocol	pc_protocol::packet	TakeItemEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/TeleportEntityPacket.java	54	pc-protocol	pc_protocol::packet	TeleportEntityPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/TileEventPacket.java	37	pc-protocol	pc_protocol::packet	BlockEventPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/TileUpdatePacket.java	41	pc-protocol	pc_protocol::packet	BlockUpdatePacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/UseBedPacket.java	37	pc-protocol	pc_protocol::packet	UseBedPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/network/packet/UseItemPacket.java	62	pc-protocol	pc_protocol::packet	UseItemPacket	redesign	WP12	todo	the state it carries crosses in PrimeCraft's own packet; not b1.7.3's wire format
+minecraft/src/net/minecraft/stats/Achievement.java	83	pc-world	pc_world::stats::achievement	Achievement	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/AchievementIds.java	32	pc-world	pc_world::stats::achievement_ids	AchievementIds	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/Achievements.java	37	pc-world	pc_world::stats::achievements	Achievements	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/DescriptionFormatter.java	5	pc-world	pc_world::stats::description_formatter	DescriptionFormatter	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/GeneralStat.java	19	pc-world	pc_world::stats::general_stat	GeneralStat	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/ItemStat.java	14	pc-world	pc_world::stats::item_stat	ItemStat	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/PlayerStats.java	186	pc-client	pc_client::stats::player_stats	PlayerStats	faithful	WP22	todo	stats files stay compatible
+minecraft/src/net/minecraft/stats/SaltedMD5.java	24	pc-client	pc_client::stats::salted_md5	SaltedMd5	faithful	WP22	todo	stats files stay compatible
+minecraft/src/net/minecraft/stats/Stat.java	113	pc-world	pc_world::stats::stat	Stat	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/StatValueFormat.java	5	pc-world	pc_world::stats::stat_value_format	StatValueFormat	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/Stats.java	171	pc-world	pc_world::stats::stats	Stats	faithful	WP22	todo	
+minecraft/src/net/minecraft/stats/StatsSyncher.java	215	pc-client	pc_client::stats::stats_syncher	StatsSyncher	faithful	WP22	todo	stats files stay compatible
+minecraft/src/net/minecraft/world/CompoundContainer.java	53	pc-world	pc_world::inventory::compound_container	CompoundContainer	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/Container.java	22	pc-world	pc_world::inventory::container	Container	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/ContainerListener.java	5	pc-world	pc_world::inventory::container_listener	ContainerListener	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/SimpleContainer.java	76	pc-world	pc_world::inventory::simple_container	SimpleContainer	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/entity/Entity.java	1155	pc-world	pc_world::entity::entity	Entity	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/EntityIO.java	143	pc-world	pc_world::entity::entity_io	EntityIo	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/FlyingMob.java	70	pc-world	pc_world::entity::flying_mob	FlyingMob	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/LevelEntity.java	9	pc-world	pc_world::entity::level_entity	LevelEntity	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/Lightning.java	97	pc-world	pc_world::entity::lightning	Lightning	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/Mob.java	899	pc-world	pc_world::entity::mob	Mob	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/MobCategory.java	40	pc-world	pc_world::entity::mob_category	MobCategory	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/Painting.java	298	pc-world	pc_world::entity::painting	Painting	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/PathfinderMob.java	186	pc-world	pc_world::entity::pathfinder_mob	PathfinderMob	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/SynchedEntityData.java	207	pc-world	pc_world::entity::synched_entity_data	SynchedEntityData	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Animal.java	36	pc-world	pc_world::entity::animal::animal	Animal	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Chicken.java	80	pc-world	pc_world::entity::animal::chicken	Chicken	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Cow.java	53	pc-world	pc_world::entity::animal::cow	Cow	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Pig.java	84	pc-world	pc_world::entity::animal::pig	Pig	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Sheep.java	139	pc-world	pc_world::entity::animal::sheep	Sheep	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Squid.java	146	pc-world	pc_world::entity::animal::squid	Squid	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/WaterAnimal.java	31	pc-world	pc_world::entity::animal::water_animal	WaterAnimal	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/animal/Wolf.java	480	pc-world	pc_world::entity::animal::wolf	Wolf	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/item/Boat.java	340	pc-world	pc_world::entity::item::boat	Boat	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/item/FallingTile.java	120	pc-world	pc_world::entity::item::falling_block	FallingBlock	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/item/ItemEntity.java	140	pc-world	pc_world::entity::item::item_entity	ItemEntity	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/item/Minecart.java	830	pc-world	pc_world::entity::item::minecart	Minecart	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/item/PrimedTnt.java	102	pc-world	pc_world::entity::item::primed_tnt	PrimedTnt	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Creeper.java	167	pc-world	pc_world::entity::monster::creeper	Creeper	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Enemy.java	4	pc-world	pc_world::entity::monster::enemy	Enemy	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Ghast.java	166	pc-world	pc_world::entity::monster::ghast	Ghast	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Giant.java	19	pc-world	pc_world::entity::monster::giant	Giant	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Monster.java	93	pc-world	pc_world::entity::monster::monster	Monster	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/PigZombie.java	104	pc-world	pc_world::entity::monster::pig_zombie	PigZombie	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Skeleton.java	93	pc-world	pc_world::entity::monster::skeleton	Skeleton	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Slime.java	151	pc-world	pc_world::entity::monster::slime	Slime	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Spider.java	80	pc-world	pc_world::entity::monster::spider	Spider	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/monster/Zombie.java	43	pc-world	pc_world::entity::monster::zombie	Zombie	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/player/BedSleepingResult.java	9	pc-world	pc_world::entity::player::bed_sleeping_result	BedSleepingResult	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/player/Inventory.java	373	pc-world	pc_world::entity::player::inventory	Inventory	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/entity/player/Player.java	811	pc-world	pc_world::entity::player::player	Player	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/projectile/Arrow.java	276	pc-world	pc_world::entity::projectile::arrow	Arrow	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/projectile/Fireball.java	230	pc-world	pc_world::entity::projectile::fireball	Fireball	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/projectile/FishingHook.java	374	pc-world	pc_world::entity::projectile::fishing_hook	FishingHook	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/projectile/Snowball.java	241	pc-world	pc_world::entity::projectile::snowball	Snowball	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/projectile/ThrownEgg.java	255	pc-world	pc_world::entity::projectile::thrown_egg	ThrownEgg	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/inventory/AbstractContainerMenu.java	251	pc-world	pc_world::inventory::abstract_container_menu	AbstractContainerMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/ContainerListener.java	9	pc-world	pc_world::inventory::container_listener	ContainerListener	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/ContainerMenu.java	58	pc-world	pc_world::inventory::container_menu	ContainerMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/CraftingContainer.java	76	pc-world	pc_world::inventory::crafting_container	CraftingContainer	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/CraftingMenu.java	98	pc-world	pc_world::inventory::crafting_menu	CraftingMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/FurnaceMenu.java	103	pc-world	pc_world::inventory::furnace_menu	FurnaceMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/FurnaceResultSlot.java	33	pc-world	pc_world::inventory::furnace_result_slot	FurnaceResultSlot	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/InventoryMenu.java	111	pc-world	pc_world::inventory::inventory_menu	InventoryMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/ResultContainer.java	46	pc-world	pc_world::inventory::result_container	ResultContainer	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/ResultSlot.java	54	pc-world	pc_world::inventory::result_slot	ResultSlot	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/Slot.java	58	pc-world	pc_world::inventory::slot	Slot	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/inventory/TrapMenu.java	33	pc-world	pc_world::inventory::trap_menu	TrapMenu	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/item/ArmorItem.java	21	pc-world	pc_world::item::armor	ArmorItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/BedItem.java	52	pc-world	pc_world::item::bed	BedItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/BoatItem.java	56	pc-world	pc_world::item::boat	BoatItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/BowItem.java	23	pc-world	pc_world::item::bow	BowItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/BowlFoodItem.java	15	pc-world	pc_world::item::bowl_food	BowlFoodItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/BucketItem.java	110	pc-world	pc_world::item::bucket	BucketItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/ClothTileItem.java	25	pc-world	pc_world::item::cloth_block	ClothBlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/CoalItem.java	13	pc-world	pc_world::item::coal	CoalItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/DataItem.java	7	pc-world	pc_world::item::data	DataItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/DiggerItem.java	50	pc-world	pc_world::item::digger	DiggerItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/DoorItem.java	79	pc-world	pc_world::item::door	DoorItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/DyePowderItem.java	119	pc-world	pc_world::item::dye_powder	DyePowderItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/EggItem.java	22	pc-world	pc_world::item::egg	EggItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/FishingRodItem.java	53	pc-world	pc_world::item::fishing_rod	FishingRodItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/FlintAndSteelItem.java	48	pc-world	pc_world::item::flint_and_steel	FlintAndSteelItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/FoodItem.java	30	pc-world	pc_world::item::food	FoodItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/HatchetItem.java	11	pc-world	pc_world::item::hatchet	HatchetItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/HoeItem.java	37	pc-world	pc_world::item::hoe	HoeItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/Item.java	346	pc-world	pc_world::item::item	Item	split	WP02	todo	WP02: Item trait, ItemProps, registry, ItemStack; WP06: behaviour
+minecraft/src/net/minecraft/world/item/ItemInstance.java	230	pc-world	pc_world::item::item_stack	ItemStack	split	WP02	todo	WP02: Item trait, ItemProps, registry, ItemStack; WP06: behaviour
+minecraft/src/net/minecraft/world/item/LeafTileItem.java	29	pc-world	pc_world::item::leaf_block	LeafBlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/MapItem.java	231	pc-world	pc_world::item::map	MapItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/MinecartItem.java	30	pc-world	pc_world::item::minecart	MinecartItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/PaintingItem.java	45	pc-world	pc_world::item::painting	PaintingItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/PickaxeItem.java	48	pc-world	pc_world::item::pickaxe	PickaxeItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/PistonItem.java	11	pc-world	pc_world::item::piston	PistonItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/RecordingItem.java	31	pc-world	pc_world::item::recording	RecordingItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/RedStoneItem.java	50	pc-world	pc_world::item::red_stone	RedStoneItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/SaddleItem.java	26	pc-world	pc_world::item::saddle	SaddleItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/SaplingTileItem.java	20	pc-world	pc_world::item::sapling_block	SaplingBlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/SeedItem.java	29	pc-world	pc_world::item::seed	SeedItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/ShearsItem.java	32	pc-world	pc_world::item::shears	ShearsItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/ShovelItem.java	15	pc-world	pc_world::item::shovel	ShovelItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/SignItem.java	62	pc-world	pc_world::item::sign	SignItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/SnowballItem.java	22	pc-world	pc_world::item::snowball	SnowballItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/StackableFoodItem.java	8	pc-world	pc_world::item::stackable_food	StackableFoodItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/StoneSlabTileItem.java	25	pc-world	pc_world::item::stone_slab_block	StoneSlabBlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/TileItem.java	95	pc-world	pc_world::item::block	BlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/TilePlanterItem.java	62	pc-world	pc_world::item::block_planter	BlockPlanterItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/TreeTileItem.java	20	pc-world	pc_world::item::tree_block	TreeBlockItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/WeaponItem.java	42	pc-world	pc_world::item::weapon	WeaponItem	split	WP02+WP06	todo	WP02: construction and properties; WP06: behaviour (use, useOn, hurtEnemy, mineBlock)
+minecraft/src/net/minecraft/world/item/crafting/ArmorRecipes.java	27	pc-world	pc_world::item::crafting::armor_recipes	ArmorRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/ClothDyeRecipes.java	50	pc-world	pc_world::item::crafting::cloth_dye_recipes	ClothDyeRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/FoodRecipies.java	13	pc-world	pc_world::item::crafting::food_recipes	FoodRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/FurnaceRecipes.java	41	pc-world	pc_world::item::crafting::furnace_recipes	FurnaceRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/OreRecipies.java	23	pc-world	pc_world::item::crafting::ore_recipes	OreRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/Recipes.java	194	pc-world	pc_world::item::crafting::recipes	Recipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/Recipy.java	14	pc-world	pc_world::item::crafting::recipe	Recipe	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/ShapedRecipy.java	82	pc-world	pc_world::item::crafting::shaped_recipe	ShapedRecipe	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/ShapelessRecipy.java	55	pc-world	pc_world::item::crafting::shapeless_recipe	ShapelessRecipe	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/StructureRecipies.java	13	pc-world	pc_world::item::crafting::structure_recipes	StructureRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/ToolRecipies.java	29	pc-world	pc_world::item::crafting::tool_recipes	ToolRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/item/crafting/WeaponRecipies.java	27	pc-world	pc_world::item::crafting::weapon_recipes	WeaponRecipes	faithful	WP06	todo	recipe order matters: the first match wins, as in b1.7.3
+minecraft/src/net/minecraft/world/level/ChunkPos.java	24	pc-core	pc_core::pos	ChunkPos	faithful	WP00	done	
+minecraft/src/net/minecraft/world/level/Explosion.java	164	pc-world	pc_world::level::explosion	Explosion	faithful	WP11	todo	
+minecraft/src/net/minecraft/world/level/FoliageColor.java	28	pc-render	pc_render::colormap::foliage_color	FoliageColor	faithful	WP14	todo	colormaps are textures: placeholders unless the user's pack has them
+minecraft/src/net/minecraft/world/level/GrassColor.java	16	pc-render	pc_render::colormap::grass_color	GrassColor	faithful	WP14	todo	colormaps are textures: placeholders unless the user's pack has them
+minecraft/src/net/minecraft/world/level/Level.java	2479	pc-world	pc_world::level::level	Level	split	WP02	todo	shared core here (WP02); ticking a whole level is pc-server's (WP11), the client's copy pc-client's (WP13)
+minecraft/src/net/minecraft/world/level/LevelConflictException.java	7	pc-storage	pc_storage	LevelConflictException	replace	WP10	todo	an error variant (session.lock taken by another game)
+minecraft/src/net/minecraft/world/level/LevelListener.java	27	pc-world	pc_world::level::level_listener	LevelListener	redesign	WP11	todo	events out of the level: packets on the server, mesh rebuilds on the client
+minecraft/src/net/minecraft/world/level/LevelSource.java	49	pc-world	pc_world::level::level_source	LevelSource	split	WP02	todo	shared core here (WP02); ticking a whole level is pc-server's (WP11), the client's copy pc-client's (WP13)
+minecraft/src/net/minecraft/world/level/LightColor.java	134	pc-render	pc_render::terrain::light_color	LightColor	faithful	WP14	todo	
+minecraft/src/net/minecraft/world/level/LightLayer.java	12	pc-world	pc_world::light::light_layer	LightLayer	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct
+minecraft/src/net/minecraft/world/level/LightUpdate.java	226	pc-world	pc_world::light::light_update	LightUpdate	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct
+minecraft/src/net/minecraft/world/level/MobSpawner.java	230	pc-world	pc_world::level::mob_spawner	MobSpawner	faithful	WP11	todo	
+minecraft/src/net/minecraft/world/level/PortalForcer.java	251	pc-world	pc_world::level::portal_forcer	PortalForcer	faithful	WP11	todo	
+minecraft/src/net/minecraft/world/level/Region.java	195	pc-world	pc_world::level::region	Region	redesign	WP14	todo	a read-only snapshot of a few chunks, for meshing off the game thread
+minecraft/src/net/minecraft/world/level/TickNextTickData.java	48	pc-world	pc_world::level::tick_wheel	TickNextTickData	redesign	WP11	todo	scheduled ticks in a wheel (RESEARCH.md 5.4); same order as b1.7.3's TreeSet
+minecraft/src/net/minecraft/world/level/TilePos.java	26	pc-core	pc_core::pos	BlockPos	faithful	WP00	done	
+minecraft/src/net/minecraft/world/level/WaterColor.java	9	pc-render	pc_render::colormap::water_color	WaterColor	faithful	WP14	todo	colormaps are textures: placeholders unless the user's pack has them
+minecraft/src/net/minecraft/world/level/biome/Biome.java	177	pc-world	pc_world::biome	Biome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/BiomeSource.java	133	pc-world	pc_world::biome::biome_source	BiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/FixedBiomeSource.java	62	pc-world	pc_world::biome::fixed_biome_source	FixedBiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/FlatBiome.java	4	pc-world	pc_world::biome::flat	FlatBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/ForestBiome.java	22	pc-world	pc_world::biome::forest	ForestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/HellBiome.java	14	pc-world	pc_world::biome::hell	HellBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/RainforestBiome.java	12	pc-world	pc_world::biome::rainforest	RainforestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/SkyBiome.java	16	pc-world	pc_world::biome::sky	SkyBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/SwampBiome.java	4	pc-world	pc_world::biome::swamp	SwampBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/TaigaBiome.java	17	pc-world	pc_world::biome::taiga	TaigaBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/chunk/ChunkCache.java	231	pc-server	pc_server::chunk_cache	ChunkCache	redesign	WP11	todo	one chunk cache for singleplayer and the dedicated server, with the async pipeline
+minecraft/src/net/minecraft/world/level/chunk/ChunkMap.java	273	pc-world	pc_world::chunk::chunk_map	ChunkMap	redesign	WP02	todo	16x16x16 sections; same contents and same rules
+minecraft/src/net/minecraft/world/level/chunk/ChunkSource.java	34	pc-world	pc_world::chunk::chunk_source	ChunkSource	redesign	WP02	todo	16x16x16 sections; same contents and same rules
+minecraft/src/net/minecraft/world/level/chunk/ChunkTileFixer.java	28	pc-storage	pc_storage::chunk::block_fixer	ChunkBlockFixer	faithful	WP10	todo	drops ids no block has, on load
+minecraft/src/net/minecraft/world/level/chunk/DataLayer.java	35	pc-world	pc_world::chunk::data_layer	DataLayer	redesign	WP02	todo	16x16x16 sections; same contents and same rules
+minecraft/src/net/minecraft/world/level/chunk/EmptyLevelChunk.java	132	pc-world	pc_world::chunk::empty_level_chunk	EmptyLevelChunk	redesign	WP02	todo	16x16x16 sections; same contents and same rules
+minecraft/src/net/minecraft/world/level/chunk/LevelChunk.java	739	pc-world	pc_world::chunk::level_chunk	LevelChunk	redesign	WP02	todo	16x16x16 sections; same contents and same rules
+minecraft/src/net/minecraft/world/level/chunk/ServerChunkCache.java	238	pc-server	pc_server::chunk_cache	ServerChunkCache	redesign	WP11	todo	one chunk cache for singleplayer and the dedicated server, with the async pipeline
+minecraft/src/net/minecraft/world/level/chunk/storage/ChunkStorage.java	17	pc-storage	pc_storage::chunk::chunk_storage	ChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
+minecraft/src/net/minecraft/world/level/chunk/storage/McRegionChunkStorage.java	91	pc-storage	pc_storage::chunk::mc_region_chunk_storage	McRegionChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
+minecraft/src/net/minecraft/world/level/chunk/storage/OldChunkStorage.java	225	pc-storage	pc_storage::chunk::old_chunk_storage	OldChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
+minecraft/src/net/minecraft/world/level/dimension/Dimension.java	123	pc-world	pc_world::dimension	Dimension	faithful	WP03	todo	
+minecraft/src/net/minecraft/world/level/dimension/FlatDimension.java	35	pc-world	pc_world::dimension::flat	FlatDimension	faithful	WP03	todo	
+minecraft/src/net/minecraft/world/level/dimension/HellDimension.java	52	pc-world	pc_world::dimension::hell	HellDimension	faithful	WP03	todo	
+minecraft/src/net/minecraft/world/level/dimension/NormalDimension.java	4	pc-world	pc_world::dimension::normal	NormalDimension	faithful	WP03	todo	
+minecraft/src/net/minecraft/world/level/dimension/SkyDimension.java	61	pc-world	pc_world::dimension::sky	SkyDimension	faithful	WP03	todo	
+minecraft/src/net/minecraft/world/level/levelgen/FlatLevelSource.java	94	pc-worldgen	pc_worldgen::flat_level_source	FlatLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/HellRandomLevelSource.java	378	pc-worldgen	pc_worldgen::hell_random_level_source	HellRandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/LargeCaveFeature.java	208	pc-worldgen	pc_worldgen::cave::large_cave_feature	LargeCaveFeature	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/LargeFeature.java	27	pc-worldgen	pc_worldgen::cave::large_feature	LargeFeature	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/LargeHellCaveFeature.java	195	pc-worldgen	pc_worldgen::cave::large_hell_cave_feature	LargeHellCaveFeature	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/RandomLevelSource.java	682	pc-worldgen	pc_worldgen::random_level_source	RandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/SkyLevelSource.java	529	pc-worldgen	pc_worldgen::sky_level_source	SkyLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/feature/BasicTree.java	350	pc-worldgen	pc_worldgen::feature::basic_tree	BasicTree	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/BirchFeature.java	76	pc-worldgen	pc_worldgen::feature::birch	BirchFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/CactusFeature.java	26	pc-worldgen	pc_worldgen::feature::cactus	CactusFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/ClayFeature.java	63	pc-worldgen	pc_worldgen::feature::clay	ClayFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/DeadBushFeature.java	33	pc-worldgen	pc_worldgen::feature::dead_bush	DeadBushFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/Feature.java	11	pc-worldgen	pc_worldgen::feature	Feature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/FlowerFeature.java	27	pc-worldgen	pc_worldgen::feature::flower	FlowerFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/HellFireFeature.java	20	pc-worldgen	pc_worldgen::feature::hell_fire	HellFireFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/HellPortalFeature.java	65	pc-worldgen	pc_worldgen::feature::hell_portal	HellPortalFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/HellSpringFeature.java	74	pc-worldgen	pc_worldgen::feature::hell_spring	HellSpringFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/LakeFeature.java	122	pc-worldgen	pc_worldgen::feature::lake	LakeFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/LightGemFeature.java	65	pc-worldgen	pc_worldgen::feature::light_gem	LightGemFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/MonsterRoomFeature.java	147	pc-worldgen	pc_worldgen::feature::monster_room	MonsterRoomFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/OreFeature.java	60	pc-worldgen	pc_worldgen::feature::ore	OreFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/PineFeature.java	81	pc-worldgen	pc_worldgen::feature::pine	PineFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/PumpkinFeature.java	20	pc-worldgen	pc_worldgen::feature::pumpkin	PumpkinFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/ReedsFeature.java	33	pc-worldgen	pc_worldgen::feature::reeds	ReedsFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/SpringFeature.java	70	pc-worldgen	pc_worldgen::feature::spring	SpringFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/SpruceFeature.java	91	pc-worldgen	pc_worldgen::feature::spruce	SpruceFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/TallgrassFeature.java	35	pc-worldgen	pc_worldgen::feature::tallgrass	TallgrassFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/feature/TreeFeature.java	76	pc-worldgen	pc_worldgen::feature::tree	TreeFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
+minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentBuilding.java	1261	pc-worldgen	pc_worldgen::structure::konsent_building	KonsentBuilding	faithful	WP09	todo	PrimeCraft's Konsent
+minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentSites.java	136	pc-worldgen	pc_worldgen::structure::konsent_sites	KonsentSites	faithful	WP09	todo	PrimeCraft's Konsent
+minecraft/src/net/minecraft/world/level/levelgen/synth/ImprovedNoise.java	217	pc-world	pc_world::synth::improved_noise	ImprovedNoise	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinNoise.java	52	pc-world	pc_world::synth::perlin_noise	PerlinNoise	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java	44	pc-world	pc_world::synth::perlin_simplex_noise	PerlinSimplexNoise	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/SimplexNoise.java	113	pc-world	pc_world::synth::simplex_noise	SimplexNoise	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/Synth.java	4	pc-world	pc_world::synth::synth	Synth	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/material/DecorationMaterial.java	19	pc-world	pc_world::material::decoration	DecorationMaterial	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/material/GasMaterial.java	20	pc-world	pc_world::material::gas	GasMaterial	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/material/LiquidMaterial.java	21	pc-world	pc_world::material::liquid	LiquidMaterial	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/material/Material.java	108	pc-world	pc_world::material	Material	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/material/MaterialTint.java	27	pc-world	pc_world::material::material_tint	MaterialTint	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/material/PortalMaterial.java	19	pc-world	pc_world::material::portal	PortalMaterial	faithful	WP02	todo	
+minecraft/src/net/minecraft/world/level/pathfinder/BinaryHeap.java	119	pc-world	pc_world::pathfinder::binary_heap	BinaryHeap	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/level/pathfinder/Node.java	55	pc-world	pc_world::pathfinder::node	Node	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/level/pathfinder/Path.java	34	pc-world	pc_world::pathfinder::path	Path	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/level/pathfinder/PathFinder.java	202	pc-world	pc_world::pathfinder::path_finder	PathFinder	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/level/storage/FileLevelStorage.java	172	pc-storage	pc_storage::file_level_storage	FileLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/FileLevelStorageSource.java	121	pc-storage	pc_storage::file_level_storage_source	FileLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	todo	
+minecraft/src/net/minecraft/world/level/storage/LevelStorage.java	21	pc-storage	pc_storage::level_storage	LevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/LevelStorageSource.java	24	pc-storage	pc_storage::level_storage_source	LevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/LevelSummary.java	45	pc-storage	pc_storage::level_summary	LevelSummary	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/MapSavedData.java	178	pc-world	pc_world::item::map_data	MapSavedData	faithful	WP06	todo	
+minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorage.java	31	pc-storage	pc_storage::mc_region_level_storage	McRegionLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorageSource.java	184	pc-storage	pc_storage::mc_region_level_storage_source	McRegionLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/MemoryLevelStorage.java	29	pc-storage	pc_storage::memory_level_storage	MemoryLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/OldChunkFile.java	46	pc-storage	pc_storage::old_chunk_file	OldChunkFile	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/storage/RegionFile.java	281	pc-storage	pc_storage::region::region_file	RegionFile	faithful	WP01	todo	byte-compatible region files
+minecraft/src/net/minecraft/world/level/storage/RegionFiles.java	71	pc-storage	pc_storage::region::region_files	RegionFiles	faithful	WP01	todo	byte-compatible region files
+minecraft/src/net/minecraft/world/level/storage/SavedData.java	28	pc-world	pc_world::saved_data	SavedData	faithful	WP10	todo	
+minecraft/src/net/minecraft/world/level/storage/SavedDataStorage.java	164	pc-storage	pc_storage::saved_data_storage	SavedDataStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft/src/net/minecraft/world/level/tile/BedTile.java	226	pc-world	pc_world::block::bed	BedBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/BookshelfTile.java	19	pc-world	pc_world::block::bookshelf	BookshelfBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/Bush.java	59	pc-world	pc_world::block::bush	BushBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ButtonTile.java	253	pc-world	pc_world::block::button	ButtonBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/CactusTile.java	111	pc-world	pc_world::block::cactus	CactusBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/CakeTile.java	129	pc-world	pc_world::block::cake	CakeBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ChestTile.java	265	pc-world	pc_world::block::chest	ChestBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ClayTile.java	19	pc-world	pc_world::block::clay	ClayBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ClothTile.java	42	pc-world	pc_world::block::cloth	ClothBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/CreamBrickTile.java	26	pc-world	pc_world::block::cream_brick	CreamBrickBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/CropTile.java	128	pc-world	pc_world::block::crop	CropBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DeadBush.java	24	pc-world	pc_world::block::dead_bush	DeadBushBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DeckTile.java	26	pc-world	pc_world::block::deck	DeckBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DetectorRailTile.java	78	pc-world	pc_world::block::detector_rail	DetectorRailBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DiodeTile.java	214	pc-world	pc_world::block::diode	DiodeBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DirtTile.java	9	pc-world	pc_world::block::dirt	DirtBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DispenserTile.java	233	pc-world	pc_world::block::dispenser	DispenserBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/DoorTile.java	213	pc-world	pc_world::block::door	DoorBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/EntityTile.java	29	pc-world	pc_world::block::entity	EntityBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/FarmTile.java	106	pc-world	pc_world::block::farm	FarmBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/FenceTile.java	35	pc-world	pc_world::block::fence	FenceBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/FireTile.java	287	pc-world	pc_world::block::fire	FireBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/FurnaceTile.java	215	pc-world	pc_world::block::furnace	FurnaceBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/GlassTile.java	18	pc-world	pc_world::block::glass	GlassBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/GrassTile.java	78	pc-world	pc_world::block::grass	GrassBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/GravelTile.java	14	pc-world	pc_world::block::gravel	GravelBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/HalfTransparentTile.java	22	pc-world	pc_world::block::half_transparent	HalfTransparentBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/HellSandTile.java	22	pc-world	pc_world::block::hell_sand	HellSandBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/HellStoneTile.java	9	pc-world	pc_world::block::hell_stone	HellStoneBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/IceTile.java	47	pc-world	pc_world::block::ice	IceBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LadderTile.java	130	pc-world	pc_world::block::ladder	LadderBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LeafTile.java	223	pc-world	pc_world::block::leaf	LeafBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LeverTile.java	228	pc-world	pc_world::block::lever	LeverBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LightGemTile.java	19	pc-world	pc_world::block::light_gem	LightGemBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LiquidTile.java	373	pc-world	pc_world::block::liquid	LiquidBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LiquidTileDynamic.java	265	pc-world	pc_world::block::liquid_block_dynamic	LiquidBlockDynamic	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LiquidTileStatic.java	61	pc-world	pc_world::block::liquid_block_static	LiquidBlockStatic	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/LockedChestTile.java	79	pc-world	pc_world::block::locked_chest	LockedChestBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/MetalTile.java	9	pc-world	pc_world::block::metal	MetalBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/MobSpawnerTile.java	28	pc-world	pc_world::block::mob_spawner	MobSpawnerBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/Mushroom.java	36	pc-world	pc_world::block::mushroom	MushroomBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/MusicTile.java	72	pc-world	pc_world::block::music	MusicBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/NettingTile.java	50	pc-world	pc_world::block::netting	NettingBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/NotGateTile.java	181	pc-world	pc_world::block::not_gate	NotGateBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ObsidianTile.java	17	pc-world	pc_world::block::obsidian	ObsidianBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/OreTile.java	29	pc-world	pc_world::block::ore	OreBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PistonArmTile.java	179	pc-world	pc_world::block::piston_arm	PistonArmBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PistonBaseTile.java	392	pc-world	pc_world::block::piston_base	PistonBaseBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PistonPieceTile.java	147	pc-world	pc_world::block::piston_piece	PistonPieceBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PortalTile.java	186	pc-world	pc_world::block::portal	PortalBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PressurePlateTile.java	165	pc-world	pc_world::block::pressure_plate	PressurePlateBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/PumpkinTile.java	87	pc-world	pc_world::block::pumpkin	PumpkinBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/RailTile.java	626	pc-world	pc_world::block::rail	RailBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/RecordPlayerTile.java	83	pc-world	pc_world::block::record_player	RecordPlayerBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/RedStoneDustTile.java	416	pc-world	pc_world::block::red_stone_dust	RedStoneDustBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/RedStoneOreTile.java	105	pc-world	pc_world::block::red_stone_ore	RedStoneOreBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ReedTile.java	86	pc-world	pc_world::block::reed	ReedBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/SandStoneTile.java	28	pc-world	pc_world::block::sand_stone	SandStoneBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/SandTile.java	69	pc-world	pc_world::block::sand	SandBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/Sapling.java	74	pc-world	pc_world::block::sapling	SaplingBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/ScaffoldTile.java	107	pc-world	pc_world::block::scaffold	ScaffoldBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/SignTile.java	117	pc-world	pc_world::block::sign	SignBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/SnowTile.java	29	pc-world	pc_world::block::snow	SnowBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/Sponge.java	35	pc-world	pc_world::block::sponge	SpongeBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/StairTile.java	202	pc-world	pc_world::block::stair	StairBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/StoneSlabTile.java	98	pc-world	pc_world::block::stone_slab	StoneSlabBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/StoneTile.java	14	pc-world	pc_world::block::stone	StoneBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TallGrass.java	53	pc-world	pc_world::block::tall_grass	TallGrassBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/Tile.java	1032	pc-world	pc_world::block	Block	split	WP02	todo	the Block trait, BlockProps and the registry (WP02); per-block behaviour arrives with WP05
+minecraft/src/net/minecraft/world/level/tile/TntTile.java	83	pc-world	pc_world::block::tnt	TntBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TopSnowTile.java	91	pc-world	pc_world::block::top_snow	TopSnowBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TorchTile.java	180	pc-world	pc_world::block::torch	TorchBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TransparentTile.java	22	pc-world	pc_world::block::transparent	TransparentBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TrapDoorTile.java	186	pc-world	pc_world::block::trap_door	TrapDoorBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/TreeTile.java	69	pc-world	pc_world::block::tree	TreeBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/WebTile.java	38	pc-world	pc_world::block::web	WebBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/WindowTile.java	19	pc-world	pc_world::block::window	WindowBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/WorkbenchTile.java	41	pc-world	pc_world::block::workbench	WorkbenchBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)
+minecraft/src/net/minecraft/world/level/tile/entity/ChestTileEntity.java	91	pc-world	pc_world::block_entity::chest	ChestBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/DispenserTileEntity.java	106	pc-world	pc_world::block_entity::dispenser	DispenserBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/FurnaceTileEntity.java	214	pc-world	pc_world::block_entity::furnace	FurnaceBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/MobSpawnerTileEntity.java	116	pc-world	pc_world::block_entity::mob_spawner	MobSpawnerBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/MusicTileEntity.java	56	pc-world	pc_world::block_entity::music	MusicBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/PistonPieceEntity.java	143	pc-world	pc_world::block_entity::piston_piece	PistonPieceBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/RecordPlayerTileEntity.java	19	pc-world	pc_world::block_entity::record_player	RecordPlayerBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/SignTileEntity.java	29	pc-world	pc_world::block_entity::sign	SignBlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/level/tile/entity/TileEntity.java	112	pc-world	pc_world::block_entity	BlockEntity	faithful	WP05	todo	
+minecraft/src/net/minecraft/world/phys/AABB.java	341	pc-core	pc_core::phys::aabb	Aabb	faithful	WP00	done	
+minecraft/src/net/minecraft/world/phys/HitResult.java	33	pc-core	pc_core::phys::hit_result	HitResult	faithful	WP00	done	
+minecraft/src/net/minecraft/world/phys/Vec3.java	163	pc-core	pc_core::phys::vec3	Vec3	faithful	WP00	done	
+minecraft/src/util/IntHashMap.java	185	-	-	IntHashMap	replace	WP02	todo	std HashMap with a fast hasher, or pc_world::chunk::ChunkMap for chunks
+minecraft/src/util/Mth.java	61	pc-core	pc_core::mth	Mth	faithful	WP00	done	
+minecraft/src/util/ProgressListener.java	9	pc-world	pc_world::progress	ProgressListener	faithful	WP11	todo	
+minecraft/src/util/Randoms.java	48	pc-core	pc_core::randoms	Randoms	faithful	WP00	done	
+minecraft/src/util/SmoothFloat.java	19	pc-core	pc_core::mth	SmoothFloat	faithful	WP00	done	
+minecraft_server/src/net/minecraft/server/CommandIssuer.java	7	pc-server	pc_server::command::command_issuer	CommandIssuer	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ConnectionAcceptor.java	105	pc-server	pc_server::net::connection_acceptor	ConnectionAcceptor	redesign	WP12	todo	
+minecraft_server/src/net/minecraft/server/EntityViewMap.java	150	pc-server	pc_server::tracker::entity_view_map	EntityViewMap	redesign	WP11	todo	player-grid tracker (RESEARCH.md 5.7); same packets at the same moments
+minecraft_server/src/net/minecraft/server/LinkedServerLevel.java	10	pc-server	pc_server::linked_server_level	LinkedServerLevel	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/LogAreaHandler.java	71	pc-server	pc_server::log	LogAreaHandler	replace	WP11	todo	tracing, with server.log written by a tracing layer
+minecraft_server/src/net/minecraft/server/LogFormatter.java	44	pc-server	pc_server::log	LogFormatter	replace	WP11	todo	tracing, with server.log written by a tracing layer
+minecraft_server/src/net/minecraft/server/MemoryUseComponent.java	61	-	-	MemoryUseComponent	drop	-	dropped	the server's Swing GUI
+minecraft_server/src/net/minecraft/server/MinecraftServer.java	456	pc-server	pc_server::server	MinecraftServer	split	WP11	todo	the shell has the tick loop; levels, saving and players come with WP11
+minecraft_server/src/net/minecraft/server/PendingConnection.java	154	pc-server	pc_server::net::pending_connection	PendingConnection	redesign	WP12	todo	
+minecraft_server/src/net/minecraft/server/PlayerNameList.java	26	pc-server	pc_server::player_name_list	PlayerNameList	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/PlayerPacketListener.java	597	pc-server	pc_server::player_packet_listener	PlayerPacketListener	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/PlayerViewMap.java	322	pc-server	pc_server::player_view_map	PlayerViewMap	redesign	WP11	todo	
+minecraft_server/src/net/minecraft/server/QueuedCommand.java	11	pc-server	pc_server::command::queued_command	QueuedCommand	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerCommandHandler.java	280	pc-server	pc_server::command::server_command_handler	ServerCommandHandler	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerGameMode.java	141	pc-server	pc_server::server_game_mode	ServerGameMode	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerLevel.java	136	pc-server	pc_server::server_level	ServerLevel	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerLevelChunkCache.java	216	pc-server	pc_server::chunk_cache	ServerLevelChunkCache	redesign	WP11	todo	async chunk pipeline (RESEARCH.md 5.2)
+minecraft_server/src/net/minecraft/server/ServerLevelListener.java	52	pc-server	pc_server::server_level_listener	ServerLevelListener	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerLogger.java	26	pc-server	pc_server::log	ServerLogger	replace	WP11	todo	tracing, with server.log written by a tracing layer
+minecraft_server/src/net/minecraft/server/ServerPlayer.java	428	pc-server	pc_server::server_player	ServerPlayer	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerPlayers.java	529	pc-server	pc_server::server_players	ServerPlayers	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerProperties.java	75	pc-server	pc_server::server_properties	ServerProperties	faithful	WP11	todo	
+minecraft_server/src/net/minecraft/server/ServerWindow.java	101	-	-	ServerWindow	drop	-	dropped	the server's Swing GUI
+minecraft_server/src/net/minecraft/server/TickListener.java	5	-	-	TickListener	replace	WP11	todo	the server loop's own hooks
+minecraft_server/src/net/minecraft/server/ViewedEntity.java	314	pc-server	pc_server::tracker::viewed_entity	ViewedEntity	redesign	WP11	todo	player-grid tracker (RESEARCH.md 5.7); same packets at the same moments
+minecraft_server/src/net/minecraft/world/entity/Creature.java	4	-	-	Creature	drop	WP07	dropped	the server decompile's name for PathfinderMob
+minecraft_server/src/net/minecraft/world/level/storage/PlayerIO.java	9	pc-storage	pc_storage::player_io	PlayerIO	redesign	WP10	todo	same files on disk; IO off the tick thread
+minecraft_server/src/util/LongHashMap.java	178	-	-	LongHashMap	replace	WP02	todo	std HashMap with a fast hasher, or pc_world::chunk::ChunkMap for chunks

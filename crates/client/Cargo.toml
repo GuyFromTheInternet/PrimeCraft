@@ -1,0 +1,24 @@
+[package]
+name = "pc-client"
+description = "The client: the game loop, input, screens, the client's copy of the level, the local player, particles. Talks to a server only through pc-protocol."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-world.workspace = true
+pc-protocol.workspace = true
+pc-platform.workspace = true
+pc-render.workspace = true
+pc-assets.workspace = true
+pc-audio.workspace = true
+crossbeam-channel.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+winit.workspace = true
+wgpu.workspace = true
+
+[lints]
+workspace = true

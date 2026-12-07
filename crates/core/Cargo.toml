@@ -1,0 +1,12 @@
+[package]
+name = "pc-core"
+description = "The bottom of the stack: Java-exact numerics and randomness, Mth, directions, positions, AABB/Vec3. No game rules, no I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+
+[lints]
+workspace = true

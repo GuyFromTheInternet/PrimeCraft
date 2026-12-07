@@ -1,0 +1,19 @@
+[package]
+name = "primecraft-server"
+description = "The PrimeCraft dedicated server."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-server.workspace = true
+pc-protocol.workspace = true
+anyhow.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+mimalloc.workspace = true
+
+[lints]
+workspace = true

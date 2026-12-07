@@ -1,0 +1,16 @@
+//! `pc-client`: the game as the player runs it (Java: `net.minecraft.client`, outside the renderer and the window).
+//!
+//! It owns the frame loop, input, screens, the client's copy of the level and the local player, and talks to a server
+//! only through a pc-protocol link, also in singleplayer. It never depends on pc-server: the executable passes in a
+//! [`pc_protocol::ServerLauncher`].
+
+pub mod app;
+pub mod config;
+pub mod game;
+mod shell_sky;
+pub mod timer;
+
+pub use app::{run_offscreen, run_windowed};
+pub use config::ClientConfig;
+pub use game::{Client, ClientError};
+pub use timer::Timer;

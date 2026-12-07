@@ -1,0 +1,80 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/*"]
+default-members = ["apps/primecraft", "apps/primecraft-server"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.96"
+publish = false
+
+[workspace.dependencies]
+# Our crates, bottom of the stack first. docs/ARCHITECTURE.md has the dependency graph; never add an upward edge.
+pc-core = { path = "crates/core" }
+pc-nbt = { path = "crates/nbt" }
+pc-world = { path = "crates/world" }
+pc-worldgen = { path = "crates/worldgen" }
+pc-storage = { path = "crates/storage" }
+pc-protocol = { path = "crates/protocol" }
+pc-server = { path = "crates/server" }
+pc-platform = { path = "crates/platform" }
+pc-assets = { path = "crates/assets" }
+pc-render = { path = "crates/render" }
+pc-audio = { path = "crates/audio" }
+pc-client = { path = "crates/client" }
+pc-harness = { path = "crates/harness" }
+
+# Third-party. Add new ones here, with a line on why, and refer to them with `workspace = true`.
+anyhow = "1"                                   # error plumbing in the binaries only; libraries use thiserror
+thiserror = "2"
+tracing = "0.1"                                # logging and profiling spans
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+crossbeam-channel = "0.5"                      # server <-> client links, worker queues
+parking_lot = "0.12"
+rayon = "1"                                    # worker pools: terrain noise, meshing, lighting
+glam = { version = "0.30", features = ["bytemuck"] } # render-side math only; gameplay math is pc-core's, bit-exact to Java
+wgpu = "31"                                    # the GPU: Vulkan, DX12 or Metal (GL as a last resort)
+winit = "0.30"                                 # windows and input
+pollster = "0.4"                               # blocks on wgpu's few async calls (adapter, device, readback)
+bytemuck = { version = "1", features = ["derive"] } # plain-old-data vertex and uniform structs
+png = "0.17"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
+mimalloc = { version = "0.1", default-features = false }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+# Ported code keeps the Java shape where that keeps it checkable against the source; these fight that shape.
+module_inception = "allow"
+too_many_arguments = "allow"
+needless_range_loop = "allow"
+collapsible_else_if = "allow"
+collapsible_if = "allow"
+float_cmp = "allow"
+new_without_default = "allow"
+neg_cmp_op_on_partial_ord = "allow"  # `!(a <= b)` is not `a > b` once NaN comes in: comparisons stay as Java wrote them
+excessive_precision = "allow"        # constants keep the digits of their source (fdlibm, the Java code)
+should_implement_trait = "allow"     # Java method names (next, add, neg) stay, without the std trait they resemble
+manual_clamp = "allow"               # Java clamps with two ifs; ported code keeps them
+manual_range_contains = "allow"      # and tests ranges with two comparisons
+
+[profile.dev]
+# The game is unplayable at opt-level 0. Overflow checks stay on: Java wraps silently, so a panic here marks a spot
+# that needs an explicit wrapping_* (see docs/PORTING.md).
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
+
+[profile.release]
+codegen-units = 1
+lto = "fat"
+debug = "line-tables-only"
+
+# `cargo build --profile profiling` for Tracy / VTune / perf: release speed with full symbols.
+[profile.profiling]
+inherits = "release"
+debug = true

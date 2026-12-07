@@ -1,0 +1,11 @@
+//! `pc-render`: everything the game draws (Java: `net.minecraft.client.renderer` and `client.model`).
+//!
+//! It draws with wgpu, on Vulkan, DirectX 12 or Metal. The Java renderer's OpenGL state machine (`RenderSystem`'s
+//! switches and matrix stacks) does not carry over: each kind of draw has its own pipeline, made once and kept, and
+//! state that changes per draw goes in uniforms. docs/ARCHITECTURE.md ("Rendering") has the plan; the GLSL in the
+//! Java sources is the reference for each WGSL shader.
+
+pub mod gpu;
+pub mod shell;
+
+pub use gpu::{Gpu, GpuError, OffscreenTarget, WindowSurface};

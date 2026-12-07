@@ -1,0 +1,4 @@
+[toolchain]
+# Cargo.toml's rust-version (1.96) is the floor; stable keeps every agent on the same, already-installed compiler.
+channel = "stable"
+components = ["rustfmt", "clippy"]

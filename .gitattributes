@@ -1,0 +1,7 @@
+# LF everywhere, on every machine: test data and scripts are read byte for byte.
+* text=auto eol=lf
+*.png binary
+*.gz binary
+*.mcr binary
+*.dat binary
+*.nbt binary

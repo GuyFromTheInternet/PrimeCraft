@@ -1,0 +1,9 @@
+/target/
+/run/
+/harness-run/
+*.log
+
+# Never commit Mojang's files. Textures and sounds are generated placeholders or your own (assets/pack/README.md).
+/assets/pack/**
+!/assets/pack/README.md
+/assets/sounds/

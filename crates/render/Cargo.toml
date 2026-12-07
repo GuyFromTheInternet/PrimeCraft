@@ -1,0 +1,22 @@
+[package]
+name = "pc-render"
+description = "Everything drawn: the wgpu layer, terrain meshing, entities, sky, weather, particles, the interface and post-processing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-world.workspace = true
+pc-assets.workspace = true
+glam.workspace = true
+wgpu.workspace = true
+winit.workspace = true
+pollster.workspace = true
+bytemuck.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

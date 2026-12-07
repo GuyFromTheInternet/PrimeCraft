@@ -1,0 +1,19 @@
+[package]
+name = "pc-harness"
+description = "The test harness: a scripted, optionally windowless client and server with commands, assertions and screenshots."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-world.workspace = true
+pc-protocol.workspace = true
+pc-server.workspace = true
+pc-client.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

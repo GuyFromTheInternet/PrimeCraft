@@ -1,0 +1,560 @@
+# Work packages
+
+The port is split into work packages (WP). Each one is a unit an agent can take, finish and merge on its own.
+`docs/port-map.tsv` assigns every Java file to one (the `wp` column). This file says what each package delivers, what
+it may touch, what it needs first, and how to tell it is done.
+
+## Rules for every package
+
+- **Owned modules.** Touch only the modules your package owns. Where you need something from a package that is not
+  merged yet, ask for it in your final report rather than building it in its place.
+- **Changes outside your modules.** If you must change shared code (a trait in pc-world, a `Cargo.toml`), keep the
+  change small and additive, and list it in your report.
+- **Done** means all of these:
+  - every row of the package in the port map is ported and marked;
+  - the parity tests named below pass;
+  - `cargo test --workspace` passes;
+  - `cargo clippy --workspace --all-targets -- -D warnings` is clean;
+  - `cargo fmt --check` is clean;
+  - the game still starts (`cargo run -- --offscreen <png> --seconds 1` draws a frame);
+  - if the package draws anything, its frames have been compared with the Java game's frames of the same scene
+    (CLAUDE.md, "Comparing with the Java game"), with the reference textures on, and the differences explained.
+- **Report** when finished:
+  - what was ported and what was left;
+  - every deviation from b1.7.3, and why;
+  - interfaces other packages will use;
+  - changes made outside the package;
+  - open questions.
+
+## Order
+
+```text
+wave 1 (now):     WP01 nbt+files   WP02 world core   WP03 terrain gen   WP04 gpu   WP20 audio
+wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01)   WP14 terrain render (+WP04)
+                              WP15 sky (+WP04)
+wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
+                              WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
+wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
+wave 5:                       WP21 harness, then parity sweeps over the whole game
+```
+
+A package can start as soon as everything it depends on is merged.
+
+## Status
+
+| WP | name | status |
+|---|---|---|
+| WP00 | shell | done |
+| WP01 | NBT, region files, level.dat | wave 1 |
+| WP02 | world core | wave 1 |
+| WP03 | noise, biomes, dimensions, terrain | wave 1 |
+| WP04 | GPU layer, textures, core shaders | wave 1 |
+| WP05 | block behaviour, block entities | wave 3 |
+| WP06 | items, crafting, inventories | wave 3 |
+| WP07 | entities, pathfinding | wave 2 |
+| WP08 | light engine | wave 2 |
+| WP09 | population, features, Konsent | wave 3 |
+| WP10 | storage | wave 2 |
+| WP11 | server | wave 4 |
+| WP12 | protocol | wave 3 |
+| WP13 | client play | wave 4 |
+| WP14 | terrain rendering | wave 2 |
+| WP15 | sky and atmosphere | wave 2 |
+| WP16 | world light and shadows | wave 3 |
+| WP17 | entity, item and hand rendering | wave 3 |
+| WP18 | weather and particles | wave 3 |
+| WP19 | interface | wave 4 |
+| WP20 | audio | wave 1 |
+| WP21 | harness | wave 5 |
+| WP22 | stats and achievements | wave 4 |
+
+---
+
+## WP01: NBT, region files, level.dat
+
+**Owns:** `crates/nbt`, and in `crates/storage`: `region/`, `level_data.rs`, and `lib.rs`'s declarations of them.
+
+**Delivers**
+- **pc-nbt**, for `com.mojang.nbt`:
+  - a `Tag` enum with typed accessors;
+  - reading and writing named tags;
+  - gzip (files) and zlib (chunks), as `NbtIo` does;
+  - SNBT as the Java harness's `Snbt` parses and prints it.
+- **pc-storage `region`:**
+  - `RegionFile`: the McRegion `.mcr` format, sector allocation and timestamps as b1.7.3 writes them;
+  - `RegionFiles`: the open-file cache.
+- **pc-storage `level_data`:** `LevelData` to and from `level.dat`, every field b1.7.3 keeps.
+
+**Acceptance**
+- Round trips are byte-exact on real b1.7.3 files:
+  - read and write `level.dat`;
+  - read and write a region file's chunks (the uncompressed NBT is byte-identical);
+  - test files come from a world the Java game generates.
+- SNBT output matches the Java harness's for a set of tags (reference via `tools/java-ref`).
+- Malformed input gives errors, never panics. Fuzz the readers briefly with arbitrary bytes in a test.
+
+---
+
+## WP02: world core
+
+The keystone: waves 2 and 3 build on its traits. Land the interfaces early and keep them stable.
+
+**Owns:** `crates/world`, except `synth/`, `biome/` and `dimension/` (WP03). `ids.rs` grows here.
+
+**Delivers**
+- **`material`:** `Material` and its subclasses as data; `MaterialTint`.
+- **`block`, the Block trait:**
+  - `BlockProps`;
+  - the registry of all 102 blocks, built in `Tile`'s static order;
+  - for every block class, the construction-time properties: destroy time, explosion resistance, light emission,
+    light block, sound type, material, texture names, description id, `sendTileData` and the rest;
+  - the static and shape methods: render shape, `isCubeShaped`, `isSolidRender`, `getAABB`, `getShape` (returned,
+    not stored: PORTING.md "Blocks and items"), texture by face and data, render layer, colour multipliers.
+  - Behaviour methods (`tick`, `use`, `neighborChanged`, `onPlace`, redstone and the rest) are declared in the trait
+    with the base `Tile` bodies. WP05 overrides them per block.
+- **`item`:** the Item trait, `ItemProps`, the registry of every item with construction-time properties (ids, stack
+  sizes, damage, icons, description ids), and `ItemStack` (`ItemInstance`) complete, with its NBT. Item behaviour is
+  WP06's, with the same trait split as blocks.
+- **`block_entity`:** the `BlockEntity` trait and base, with NBT and the id registry. Subclasses are WP05's.
+- **`chunk`:**
+  - `LevelChunk` on 16³ sections, with b1.7.3's layouts inside each section;
+  - `DataLayer`, heightmaps, the skylight column data the light engine will need;
+  - `ChunkSource` (trait), `EmptyLevelChunk`, and `ChunkMap` (RESEARCH.md E1).
+- **`level`:**
+  - `LevelSource` (read-only blocks);
+  - the `Level` struct with b1.7.3's shared block and data access, `setTile` and friends with their update rules,
+    heightmaps, AABB and collision queries over blocks;
+  - the entity arena (`EntityId` → entity, the take-out tick of PORTING.md, with a placeholder entity trait that WP07
+    fills);
+  - time and weather fields, the level random, the `LevelListener` trait;
+  - stubs for what WP07, WP08 and WP11 add, marked with their package.
+- **Item ids** in `ids.rs`, next to the block ids.
+
+**Acceptance**
+- **JVM dump of every block:** id, class, every construction property, AABB, isCubeShaped, isSolidRender, light
+  emission and block, explosion resistance, the texture per face for each data value 0–15, render shape. The Rust
+  registry matches it field for field.
+- **JVM dump of every item:** the same treatment.
+- **Chunk tests:**
+  - setting and getting blocks, data and light in every section;
+  - the heightmap after edits matches b1.7.3's `LevelChunk` (reference via tools/java-ref on a hand-built chunk);
+  - `ChunkMap` against a `HashMap` under random operations.
+- **`Level` tests:** `setTile` / `setData` notification order recorded through the listener matches the Java for a
+  scripted sequence.
+
+---
+
+## WP03: noise, biomes, dimensions, terrain
+
+**Owns:** `crates/world/src/{synth,biome,dimension}/`, and `crates/worldgen`, except `feature/`, `structure/` and
+the `postProcess` half of each level source (WP09).
+
+**Delivers**
+- **`synth`:** `ImprovedNoise`, `PerlinNoise`, `SimplexNoise`, `PerlinSimplexNoise`, bit-exact.
+- **`biome`:**
+  - `Biome` and its subclasses as data: colours, top and filler blocks, snow, rain;
+  - mob lists that name entities by their save id (`"Zombie"`) until WP07;
+  - `BiomeSource`, with its temperature, downfall and biome arrays bit-exact;
+  - `FixedBiomeSource`.
+- **`dimension`:**
+  - `Dimension`: normal, hell, sky, flat;
+  - its brightness ramp, time of day, sunrise colour, fog colour, cloud height and spawn rules, as data and pure
+    functions;
+  - choosing a level source goes to `pc_worldgen::level_source_for(dimension, seed)`.
+- **pc-worldgen terrain**, the parts of chunk generation that need no neighbours:
+  - for `RandomLevelSource`, `HellRandomLevelSource`, `SkyLevelSource` and `FlatLevelSource`: `prepareHeights`,
+    `buildSurfaces` and the cave carvers (`LargeCaveFeature`, `LargeHellCaveFeature`);
+  - output is a chunk's raw block array;
+  - generation is thread-safe, so terrain runs on workers;
+  - provide a function that fills many chunks in parallel.
+- **Speed.** Measure chunks per second on one thread and on all of them, against the Java (RESEARCH.md §2 has its
+  numbers).
+
+**Acceptance**
+- **Raw block arrays bit-exact against the JVM.** Use at least 4 seeds (0, a positive, a negative, and a text seed
+  hashed by `string_hash`) × 32 chunks each, including far-out and negative coordinates. Cover every dimension's
+  source.
+- **Biome arrays** (temperature, downfall, biome) bit-exact for the same chunks.
+- **Noise functions** bit-exact on sampled inputs.
+
+---
+
+## WP04: GPU layer, textures, core shaders
+
+**Owns:** `crates/render/src/{gpu,texture,ptexture}/`, `crates/render/src/{tesselator,textures}.rs`,
+`assets/shaders/{core*,include,post}`, and `crates/assets` where textures are concerned.
+
+**Delivers**
+- **The pipeline cache** that replaces `RenderSystem`:
+  - pipelines keyed by the state a draw needs (blend, depth, cull, vertex layout, shader and flags);
+  - frame uniforms from `FrameUniforms`, laid out to match the GLSL's block;
+  - the scene target with depth;
+  - bloom (`Bloom`, `post/bloom_*`) and the composite pass;
+  - `FullscreenPass`;
+  - `Mesh`, `QuadIndexBuffer`, `VertexLayout` with PrimeCraft's packed vertex format;
+  - the matrix stack on glam;
+  - a `Tesselator` replacement for immediate geometry (lines, interface, held items) that batches into buffers;
+  - GPU timing (`FrameProfiler`) with timestamp queries where supported.
+- **Textures:**
+  - `Textures` (texture manager);
+  - `Stitcher`, `TextureAtlas`, `AtlasSprite`, `Icon`, `FlippedIcon`, `IconRegister`, `SpriteMipmaps`;
+  - the same atlas layout rules and mip generation, with the user's PNGs or placeholders;
+  - emission maps (`_e.png`), as PrimeCraft reads them.
+- **Procedural textures** (`ptexture`): water, lava, fire and portal computed as b1.7.3 computes them (same pixels
+  for the same random); clock and compass composed over their item textures.
+- **WGSL ports:**
+  - `core.vsh/fsh` with `core_lines.gsh`'s line expansion moved to the vertex shader;
+  - `include/*.glsl`;
+  - `post/*`.
+  - Every binding the GLSL has is present. Inputs from later packages (shadow maps, light volumes, the atmosphere)
+    get neutral defaults until those packages land: fully lit, no fog. That way WP14–WP18 only fill them in.
+- **A test scene:** placeholder-textured cubes through the core pipeline, offscreen.
+
+**Acceptance**
+- **Shader validation without a GPU.** A test validates every WGSL program with naga, in every `#ifdef` variant the
+  game uses, so CI needs no GPU.
+- **Procedural textures:** pixel-exact against the JVM for fixed seeds over a number of frames.
+- **Atlas:** the same sprite placement as `Stitcher` for the same set of sizes (JVM reference).
+- **A look at the test scene.** Offscreen screenshots of the test scene, looked at and described in the report. No
+  validation errors in wgpu's log.
+
+---
+
+## WP05: block behaviour, block entities
+
+**Needs:** WP02, WP07. **Owns:** behaviour methods in `pc_world::block::*`, and `pc_world::block_entity::*`.
+
+Every `Tile` subclass's behaviour:
+- ticks and random ticks;
+- `use`, `attack`, `onPlace`, `onRemove`, `neighborChanged`, `setPlacedBy`;
+- redstone power;
+- liquids' flow;
+- fire spread;
+- pistons and their moving blocks;
+- rails;
+- doors, beds, crops, cactus, reeds;
+- spawning items when broken (`spawnResources`, drop chances).
+
+Also every block entity: chest, furnace, dispenser, sign, mob spawner, note block, record player, piston piece.
+
+**Acceptance**
+- **Scripted scenes compared tick by tick against the JVM:**
+  - water and lava flow on a test layout;
+  - redstone circuits (torch towers, repeaters, wire networks, quasi-connectivity);
+  - pistons pushing and pulling sticky arrangements;
+  - fire spread with a fixed random;
+  - crop growth with a fixed random;
+  - rail shapes.
+- **References** use the Java `Level` on an in-memory chunk source in a `tools/java-ref` program. The Java game's
+  `MemoryLevelStorage` and a flat source can stand a Level up without the client.
+
+---
+
+## WP06: items, crafting, inventories
+
+**Needs:** WP02, WP07. **Owns:** behaviour methods in `pc_world::item::*`, `pc_world::item::crafting`,
+`pc_world::inventory`, `pc_world::entity::player::inventory`, `pc_world::item::map_data`.
+
+**Delivers**
+- every item's behaviour: `use`, `useOn`, `hurtEnemy`, `mineBlock`, durability, food;
+- `Recipes`, with every recipe in b1.7.3's order;
+- `FurnaceRecipes`;
+- containers and menus with slot logic (`AbstractContainerMenu.clicked`: every click type);
+- the player's `Inventory`;
+- maps (`MapItem`, `MapSavedData`) with b1.7.3's colours.
+
+**Acceptance**
+- **Crafting:** every recipe, and every 3×3 grid of a sampled set, gives the same result as the JVM.
+- **Container clicks:** a scripted click sequence on each menu gives the same slots as the JVM.
+- **Maps:** map colours for a test level match.
+
+---
+
+## WP07: entities, pathfinding
+
+**Needs:** WP02. **Owns:** `pc_world::entity`, `pc_world::pathfinder`.
+
+**Delivers**
+- `Entity` and the whole tree:
+  - `Mob`, `PathfinderMob`, `FlyingMob`;
+  - animals, monsters, `Player` (the shared part), items, boats, minecarts, TNT, falling blocks;
+  - projectiles, paintings, lightning;
+- `SynchedEntityData`;
+- `EntityIO` (save ids and NBT);
+- `MobCategory`;
+- the pathfinder.
+
+Movement and collision (`Entity.move`), water and lava physics, damage, knockback, AI and pathfinding are all
+faithful, and every random call stays in order.
+
+**Acceptance**
+- **Movement:** a scripted entity on test terrain matches the JVM's position, motion and flags tick by tick for each
+  kind, with a fixed random:
+  - walking into walls, stairs and slabs;
+  - falling, swimming, minecart rails, boats.
+- **AI:** pathfinder results match on test layouts.
+- **NBT:** save and load round trips match Java's NBT.
+
+---
+
+## WP08: light engine
+
+**Needs:** WP02. **Owns:** `pc_world::light`, the light parts of `pc_world::chunk`.
+
+**Delivers**
+- a breadth-first sky and block light engine (RESEARCH.md §5.3, E2):
+  - light for new chunks, computed on workers;
+  - incremental updates on block changes;
+  - correct across chunk borders;
+- `LightLayer`;
+- the public API the level and the renderer read.
+
+**Acceptance**
+- **Converged light matches b1.7.3.** On generated chunks (WP03 terrain where merged, otherwise built scenes), the
+  light after full propagation equals what b1.7.3's `LightUpdate` converges to, wherever b1.7.3 converges correctly.
+  The report lists and explains every difference.
+- **Speed:** measured against the Java's relighter on the big-dig scene of RESEARCH.md §2.
+
+---
+
+## WP09: population, features, Konsent
+
+**Needs:** WP03, WP05 (plants' survival rules), WP07 (animals at generation). **Owns:** `pc_worldgen::feature`,
+`pc_worldgen::structure`, the `postProcess` of each level source, `MobSpawner.postProcessSpawnMobs`.
+
+**Acceptance**
+- **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
+  and the spawned animals' kinds and positions.
+- **The Konsent** generates in the same places, block for block, in a test world.
+
+---
+
+## WP10: storage
+
+**Needs:** WP01, WP02. **Owns:** the rest of `crates/storage`.
+
+**Delivers**
+- chunk NBT to and from `LevelChunk`, entities and tile entities included;
+- `McRegionChunkStorage`, `McRegionLevelStorage(Source)`, `LevelSummary`;
+- old-format conversion (`OldChunkStorage`, as b1.7.3 converts Alpha worlds);
+- player files (`PlayerIO`), saved data (`SavedDataStorage`), `session.lock`;
+- an IO thread that loads and saves without blocking the tick thread (E7).
+
+**Acceptance**
+- **Compatibility both ways:**
+  - a world saved by the Java game loads, and saving it again gives byte-identical uncompressed chunk NBT;
+  - a world saved here loads in the Java game (checked with a `tools/java-ref` loader).
+
+---
+
+## WP11: server
+
+**Needs:** WP05–WP10. **Owns:** `crates/server` (building on the shell).
+
+**Delivers**
+- `ServerLevel`'s tick: weather, time, spawning, block ticks (the tick wheel, E3), random ticks (E4), entities;
+- the chunk cache with the async pipeline (E6) and unloading;
+- `PlayerViewMap` (chunks to players) and the tracker (S3);
+- `ServerGameMode` (digging and placing, validated);
+- `ServerPlayer`, `ServerPlayers`, commands, `server.properties`, the op, ban and white lists, saving;
+- `Explosion`, `MobSpawner`, `PortalForcer`;
+- the singleplayer behaviours of ARCHITECTURE.md.
+
+**Acceptance**
+- **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
+  game's harness running the same script.
+- **Load:** the bot load test of RESEARCH.md §8 (100 bots) holds 20 TPS, with p99 tick time reported.
+
+---
+
+## WP12: protocol
+
+**Needs:** WP02, WP07. **Owns:** `crates/protocol`, `pc_server::net`.
+
+**Delivers**
+- the full packet set, covering everything b1.7.3's 53 packets carry;
+- an encoding;
+- the TCP link: framing, a login handshake (`PendingConnection`), writes flushed at the end of each tick,
+  compression on workers;
+- the in-memory link carrying the same packets unencoded.
+
+**Acceptance**
+- every packet round-trips through the encoding (property tests);
+- a dedicated server and a client connect over TCP on localhost and play;
+- per-packet sizes reported against b1.7.3's.
+
+---
+
+## WP13: client play
+
+**Needs:** WP07, WP12. **Owns:** `pc_client::{level, player, gamemode, connection}`, the play half of `pc_client::game`.
+
+**Delivers**
+- the client's level and chunk cache, filled from packets;
+- `LocalPlayer` with `Input` and `KeyboardInput`;
+- `RemotePlayer`, and interpolation of the entities the server sends;
+- `MultiPlayerGameMode` (digging progress, placing);
+- `MouseHandler`, camera turning;
+- what every packet does on arrival (b1.7.3's `ClientConnection` handlers).
+
+**Acceptance**
+- the local player's movement matches the JVM tick by tick on test terrain, for the same inputs;
+- playing in singleplayer through the harness: walk, dig and place, with the server's world agreeing.
+
+---
+
+## WP14: terrain rendering
+
+**Needs:** WP02, WP04, WP05 (shapes that depend on behaviour state). **Owns:** `pc_render::terrain`,
+`pc_render::culling`, `pc_render::colormap`, the terrain half of `pc_render::level_renderer`,
+`pc_world::level::region`.
+
+**Delivers**
+- `TileRenderer`, ported exactly: every block's quads, UVs, shading, smooth lighting and AO as PrimeCraft draws them;
+- section meshing on workers from snapshots;
+- the buffer arena;
+- visibility and culling;
+- chunk fade-in;
+- biome colours;
+- `LightColor` packing.
+
+**Acceptance**
+- **Exact quads.** For every block id and data value in a test layout, the mesher's quads (positions, UVs, colours,
+  light) equal the Java renderer's. Dump the Java `Tesselator` output with a `tools/java-ref` program.
+- **Speed:** sections per second measured against the Java mesher.
+
+---
+
+## WP15: sky and atmosphere
+
+**Needs:** WP04. **Owns:** `pc_render::sky`, `assets/shaders/sky`, `assets/sky`.
+
+**Delivers**
+- `Atmosphere`, `SkyRenderer`, `StarField`, `StarCatalogue`, `DeepSkyCatalogue`, `CloudRenderer`, `LightPollution`;
+- every sky feature of the Java PrimeCraft (README): sunrise colours, moon phases, shooting stars, aurora, rainbow,
+  zodiacal light, airglow, gegenschein, light domes, storm clouds;
+- copy `minecraft/src/sky/*` (PrimeCraft's own data) into `assets/sky/` with its `CREDITS.txt`;
+- replace the shell's placeholder sky (`pc_render::shell`, `pc_client::shell_sky`).
+
+**Acceptance**
+- **Exact numbers:** sky, fog and sunrise colours, star positions and brightnesses, and moon phase match the JVM for
+  sampled times, dimensions and biomes.
+- **Pictures:** offscreen frames at noon, sunset, midnight and in rain, looked at and described in the report.
+
+---
+
+## WP16: world light and shadows
+
+**Needs:** WP14. **Owns:** `pc_render::light`, `assets/shaders/shadow*`.
+
+**Delivers**
+- `WorldLight`, `LightSources`, `LightVolume`, `FallingLight`, `SunShadow` (the moment shadow maps with their compute
+  passes);
+- moving lights.
+
+**Acceptance**
+- the numbers each computes on the CPU match the JVM for test scenes;
+- shadow frames look right in offscreen screenshots.
+
+---
+
+## WP17: entity, item and hand rendering
+
+**Needs:** WP04, WP07. **Owns:** `pc_render::{model, entity, block_entity}`, `pc_render::{game_renderer,
+item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_renderer`, `pc_render::light::item_lighting`.
+
+**Delivers**
+- every model and entity renderer, with animation (`setupAnim`);
+- block entity renderers;
+- items on the ground and in the hand;
+- `GameRenderer`: camera, view bobbing, FOV, hurt shake;
+- the map's drawing.
+
+**Acceptance**
+- model geometry and animation poses match the JVM for sampled times;
+- offscreen frames of every mob.
+
+---
+
+## WP18: weather and particles
+
+**Needs:** WP04, WP07. **Owns:** `pc_client::particle`, `pc_client::weather`, `pc_render::{particle, weather}`,
+`assets/shaders/weather`.
+
+**Delivers**
+- `Wind`, `LocalWind`, `SnowFall`, rain;
+- every particle and the `ParticleEngine`;
+- block chips (`TileSurface`), falling leaves;
+- PrimeCraft's wind physics.
+
+**Acceptance**
+- particle motion matches the JVM tick by tick for the same random and wind;
+- wind fields match at sampled points.
+
+---
+
+## WP19: interface
+
+**Needs:** WP04, WP06, WP13. **Owns:** `pc_client::{gui, options}`, `pc_world::locale`,
+`pc_world::shared_constants`, `pc_assets::texture_pack`, `pc_client::{screenshot, crash_report}`.
+
+**Delivers**
+- `Font`: the same metrics and wrapping; the user's font texture or a built-in placeholder;
+- the HUD;
+- every screen, with the same layout and text;
+- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`;
+- languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
+- texture packs;
+- screenshots and crash reports.
+
+**Acceptance**
+- widget positions match the JVM's for each screen at several window sizes;
+- `options.txt` round-trips with the Java game's;
+- screenshots of every screen.
+
+---
+
+## WP20: audio
+
+**Owns:** `crates/audio`.
+
+**Delivers**
+- `SoundEngine` and `SoundRepository`: the same sound names, random variant choice, volumes, pitches, attenuation
+  and music timing as b1.7.3;
+- playback through a Rust audio crate, of the user's sound files found under the asset folder or a configured
+  directory;
+- silence, with no errors, when there are none.
+
+**Acceptance**
+- unit tests for name resolution, variant choice with a fixed random, and attenuation;
+- no files means no errors and no audio thread busy-looping.
+
+---
+
+## WP21: harness
+
+**Needs:** most of the game. **Owns:** `crates/harness`, plus a `primecraft-harness` app if useful.
+
+**Delivers**
+- every command of the Java harness, with the same arguments and replies;
+- scripts, the socket protocol, screenshots, `report.txt`;
+- the Java suites (`tools/harness/suites/*.txt`) run unchanged.
+
+**Acceptance**
+- the Java suites pass;
+- A/B runs against the Java game's harness agree on world hashes in exact mode.
+
+---
+
+## WP22: stats and achievements
+
+**Needs:** WP06, WP07. **Owns:** `pc_world::stats`, `pc_client::stats`, the stats and achievement screens.
+
+**Delivers**
+- every stat and achievement, with its id and requirements;
+- `PlayerStats` with the stats file format kept;
+- the statistics and achievement screens, and the achievement popup.
+
+**Acceptance**
+- ids and requirements match a JVM dump;
+- stats files round-trip with the Java game's.

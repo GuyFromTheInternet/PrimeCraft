@@ -1,0 +1,17 @@
+[package]
+name = "pc-assets"
+description = "Finding and loading game files: shaders, language files, and textures, which are the user's own or generated placeholders. Never Mojang's."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+png.workspace = true
+flate2.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

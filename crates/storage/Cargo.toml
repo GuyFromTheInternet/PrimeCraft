@@ -1,0 +1,19 @@
+[package]
+name = "pc-storage"
+description = "Save files: McRegion region files, level.dat, player data, compatible with b1.7.3 saves. Off-thread I/O."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+pc-core.workspace = true
+pc-nbt.workspace = true
+pc-world.workspace = true
+thiserror.workspace = true
+flate2.workspace = true
+tracing.workspace = true
+crossbeam-channel.workspace = true
+
+[lints]
+workspace = true

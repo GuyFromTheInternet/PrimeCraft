@@ -1,0 +1,15 @@
+[package]
+name = "pc-platform"
+description = "The window, keyboard and mouse, on winit, with key codes numbered as GLFW numbers them (options.txt and the harness use those numbers)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+winit.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true
