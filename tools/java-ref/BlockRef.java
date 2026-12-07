@@ -81,6 +81,8 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   by x y z px py pz yRot                the player moves to (px, py, pz) and places the block (setPlacedBy)
  *   use x y z                             the player uses the block
  *   attack x y z                          the player hits the block (attack)
+ *   break x y z                           the player breaks the block: setTile 0, then destroy and playerDestroy
+                                           with the block's data, if the block changed
  *   item x y z slot id count aux          an item into the container there
  *   drop x y z id count aux               an item entity, added to the level
  *   cart x y z xd zd                      a minecart moving at (xd, 0, zd), added to the level
@@ -433,6 +435,14 @@ public class BlockRef {
                 int t = level.getTile(n[1], n[2], n[3]);
                 if (t > 0) {
                     Tile.tiles[t].attack(level, n[1], n[2], n[3], player);
+                }
+            }
+            case "break" -> {
+                int t = level.getTile(n[1], n[2], n[3]);
+                int data = level.getData(n[1], n[2], n[3]);
+                if (level.setTile(n[1], n[2], n[3], 0) && t > 0) {
+                    Tile.tiles[t].destroy(level, n[1], n[2], n[3], data);
+                    Tile.tiles[t].playerDestroy(level, player, n[1], n[2], n[3], data);
                 }
             }
             case "item" -> ((Container) level.getTileEntity(n[1], n[2], n[3]))

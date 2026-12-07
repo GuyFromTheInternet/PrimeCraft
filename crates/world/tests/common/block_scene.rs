@@ -304,6 +304,16 @@ impl Scene {
                     blocks().block(t).attack(&mut self.level, n(1), n(2), n(3), &mut *self.player);
                 }
             }
+            "break" => {
+                let (x, y, z) = (n(1), n(2), n(3));
+                let t = self.level.get_tile(x, y, z);
+                let data = self.level.get_data(x, y, z);
+                if self.level.set_tile(x, y, z, 0) && t > 0 {
+                    let b = blocks().block(t);
+                    b.destroy(&mut self.level, x, y, z, data);
+                    b.player_destroy(&mut self.level, &mut *self.player, x, y, z, data);
+                }
+            }
             "item" => self.container_set(n(1), n(2), n(3), n(4), ItemStack::new(n(5), n(6), n(7))),
             "drop" => {
                 let e = ItemEntity::new(&self.level, p(1), p(2), p(3), ItemStack::new(n(4), n(5), n(6)));
