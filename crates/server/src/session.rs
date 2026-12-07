@@ -1,86 +1,83 @@
-//! One player's connection to the server (b1.7.3: `PendingConnection` until login, then `PlayerPacketListener`).
+//! One logged-in player's connection (b1.7.3: `PlayerPacketListener`). Until WP13 ports that, it answers the client's
+//! keep-alives and notices when the player leaves; logging in is [`crate::net::PendingConnection`]'s.
 
+use crate::net::LoggedIn;
 use pc_core::EntityId;
 use pc_core::pos::BlockPos;
-use pc_protocol::{ClientboundPacket, LinkError, PROTOCOL_VERSION, ServerLink, ServerboundPacket};
+use pc_protocol::{ClientboundPacket, LinkError, ServerLink, ServerboundPacket};
 
-enum State {
-    /// Connected, not yet said hello.
-    Pending,
-    Playing {
-        username: String,
-        entity: EntityId,
-    },
-    Gone,
-}
+/// The most packets a session handles in one tick (b1.7.3's `Connection.tick`: 100, and one more by its `>=`).
+pub const PACKETS_PER_TICK: usize = 101;
 
 pub struct Session {
     link: ServerLink,
-    state: State,
+    username: String,
+    entity: EntityId,
+    gone: bool,
 }
 
 impl Session {
-    pub fn new(link: ServerLink) -> Self {
-        Self { link, state: State::Pending }
+    /// Makes a player of a client that logged in, and welcomes it (b1.7.3's `acceptLogin`).
+    pub fn join(logged_in: LoggedIn, entity: EntityId, seed: i64, level_time: i64) -> Self {
+        let LoggedIn { link, username } = logged_in;
+        tracing::info!("{username} joined as entity {}", entity.0);
+        let mut session = Session { link, username, entity, gone: false };
+        session.send(ClientboundPacket::Welcome {
+            entity,
+            seed,
+            dimension: 0,
+            level_time,
+            spawn: BlockPos::new(0, 64, 0),
+        });
+        session
     }
 
     pub fn is_connected(&self) -> bool {
-        !matches!(self.state, State::Gone)
+        !self.gone
     }
 
-    pub fn is_playing(&self) -> bool {
-        matches!(self.state, State::Playing { .. })
+    /// True once the link is closed for good, its last packets written.
+    pub fn is_closed(&self) -> bool {
+        self.link.is_closed()
     }
 
-    /// The player's entity, once they are in.
-    pub fn entity(&self) -> Option<EntityId> {
-        match self.state {
-            State::Playing { entity, .. } => Some(entity),
-            _ => None,
-        }
+    /// The player's entity.
+    pub fn entity(&self) -> EntityId {
+        self.entity
     }
 
-    /// Reads every packet that arrived since the last tick.
-    pub fn handle_packets(&mut self, next_entity_id: &mut i32, level_time: i64) {
-        loop {
+    pub fn username(&self) -> &str {
+        &self.username
+    }
+
+    /// Reads what arrived since the last tick, up to [`PACKETS_PER_TICK`].
+    pub fn handle_packets(&mut self) {
+        for _ in 0..PACKETS_PER_TICK {
             let packet = match self.link.try_recv() {
                 Ok(Some(packet)) => packet,
                 Ok(None) => return,
                 Err(LinkError::Closed) => {
-                    self.leave("connection closed");
-                    return;
-                }
-            };
-            match (&self.state, packet) {
-                (State::Pending, ServerboundPacket::Hello { protocol, username }) => {
-                    if protocol != PROTOCOL_VERSION {
-                        let side = if protocol < PROTOCOL_VERSION { "client" } else { "server" };
-                        self.disconnect(&format!("Outdated {side}!"));
-                        return;
-                    }
-                    let entity = EntityId(*next_entity_id);
-                    *next_entity_id += 1;
-                    tracing::info!("{username} joined as entity {}", entity.0);
-                    self.send(ClientboundPacket::Welcome { entity, level_time, spawn: BlockPos::new(0, 64, 0) });
-                    self.state = State::Playing { username, entity };
-                }
-                (_, ServerboundPacket::Disconnect { reason }) => {
+                    let reason = self.link.close_reason().unwrap_or_default();
                     self.leave(&reason);
                     return;
                 }
-                (State::Playing { .. }, ServerboundPacket::KeepAlive { .. }) => {}
-                (_, packet) => {
-                    tracing::warn!("unexpected packet {packet:?}; disconnecting");
-                    self.disconnect("Protocol error");
+            };
+            match packet {
+                ServerboundPacket::Disconnect { reason } => {
+                    self.leave(&reason);
                     return;
                 }
+                ServerboundPacket::KeepAlive { .. } => {}
+                // The rest is the player's, which WP13 ports.
+                other => tracing::trace!("{} sent {}", self.username, pc_protocol::PacketInfo::name(&other)),
             }
         }
     }
 
     pub fn send(&mut self, packet: ClientboundPacket) {
         if self.link.send(packet).is_err() {
-            self.leave("connection closed");
+            let reason = self.link.close_reason().unwrap_or_default();
+            self.leave(&reason);
         }
     }
 
@@ -88,18 +85,24 @@ impl Session {
         self.send(ClientboundPacket::KeepAlive { id });
     }
 
-    /// Tells the player why, and closes the session.
+    /// Writes what this tick queued (TCP).
+    pub fn flush(&self) {
+        self.link.flush();
+    }
+
+    /// Tells the player why, and hangs up once that is sent.
     pub fn disconnect(&mut self, reason: &str) {
-        if self.is_connected() {
+        if !self.gone {
             let _ = self.link.send(ClientboundPacket::Disconnect { reason: reason.to_owned() });
+            self.link.close_after_flush();
         }
         self.leave(reason);
     }
 
     fn leave(&mut self, reason: &str) {
-        if let State::Playing { username, .. } = &self.state {
-            tracing::info!("{username} left: {reason}");
+        if !self.gone {
+            tracing::info!("{} lost connection: {reason}", self.username);
+            self.gone = true;
         }
-        self.state = State::Gone;
     }
 }

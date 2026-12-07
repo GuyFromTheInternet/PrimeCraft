@@ -2,7 +2,7 @@
 //!
 //! ```text
 //! primecraft [--username NAME] [--world NAME] [--seed SEED] [--size WxH] [--time TICKS] [--no-vsync] [--exact]
-//!            [--offscreen PNG [--seconds S]]
+//!            [--connect HOST[:PORT]] [--offscreen PNG [--seconds S]]
 //! ```
 
 use anyhow::{Context, Result, bail};
@@ -39,6 +39,7 @@ fn parse_args() -> Result<Args> {
             }
             "--no-vsync" => args.config.vsync = false,
             "--exact" => args.exact = true,
+            "--connect" => args.config.connect = Some(value()?),
             "--offscreen" => args.offscreen = Some(value()?.into()),
             "--seconds" => args.seconds = value()?.parse().context("--seconds takes a number")?,
             "--help" | "-h" => {

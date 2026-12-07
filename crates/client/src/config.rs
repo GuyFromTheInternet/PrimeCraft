@@ -10,6 +10,9 @@ pub struct ClientConfig {
     pub vsync: bool,
     /// The world to open at start, until the title screen and world list are ported.
     pub world: WorldSettings,
+    /// A server to join instead, as `host` or `host:port` (b1.7.3's multiplayer screen; the port defaults to 25565).
+    /// The player's name is `world.username`; the rest of `world` is the server's.
+    pub connect: Option<String>,
 }
 
 impl Default for ClientConfig {
@@ -19,6 +22,7 @@ impl Default for ClientConfig {
             height: 480,
             vsync: true,
             world: WorldSettings { name: "World1".into(), seed: 0, username: "Player".into(), start_time: 0 },
+            connect: None,
         }
     }
 }

@@ -265,7 +265,7 @@ impl Client {
                 }
             };
             match packet {
-                ClientboundPacket::Welcome { entity, level_time, spawn } => {
+                ClientboundPacket::Welcome { entity, level_time, spawn, .. } => {
                     tracing::info!("joined as entity {} at {:?}", entity.0, spawn);
                     self.player = Some(entity);
                     self.level_time = level_time;
@@ -276,13 +276,15 @@ impl Client {
                 ClientboundPacket::KeepAlive { id } => {
                     let _ = connection.send(ServerboundPacket::KeepAlive { id });
                 }
-                ClientboundPacket::SetTime { time } => self.level_time = time,
+                ClientboundPacket::SetTime { time, .. } => self.level_time = time,
                 ClientboundPacket::Disconnect { reason } => {
                     tracing::warn!("disconnected: {reason}");
                     self.connection = None;
                     self.running = false;
                     break;
                 }
+                // The level, its entities and the player's own state are WP13's to handle.
+                other => tracing::trace!("not handled yet: {}", pc_protocol::PacketInfo::name(&other)),
             }
         }
     }
@@ -357,6 +359,7 @@ impl Client {
     pub fn shutdown(&mut self) {
         if let Some(connection) = self.connection.take() {
             let _ = connection.send(ServerboundPacket::Disconnect { reason: "Quitting".into() });
+            connection.close_after_flush();
         }
         if let Some(server) = self.server.take() {
             server.stop();
