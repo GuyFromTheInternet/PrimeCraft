@@ -1,7 +1,9 @@
-//! `world.item.StackableFoodItem`: food that stacks (the cookie). Eating is WP06's.
+//! `world.item.StackableFoodItem`: food that stacks (the cookie), eaten one at a time.
 
-use super::food::food_props;
-use super::{Item, ItemProps, item_props};
+use super::food::{food_item_use, food_props};
+use super::{Item, ItemProps, ItemStack, item_props};
+use crate::entity::Entity;
+use crate::level::Level;
 
 pub struct StackableFoodItem {
     props: ItemProps,
@@ -25,4 +27,10 @@ impl StackableFoodItem {
 
 impl Item for StackableFoodItem {
     item_props!();
+
+    /// `FoodItem.use`.
+    fn use_(&self, stack: ItemStack, level: &mut Level, player: &mut dyn Entity) -> ItemStack {
+        let _ = level;
+        food_item_use(self.nutrition, stack, player)
+    }
 }

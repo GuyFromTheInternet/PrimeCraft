@@ -1,7 +1,10 @@
-//! `world.item.BowlFoodItem`: mushroom stew, which leaves its bowl. Eating is WP06's.
+//! `world.item.BowlFoodItem`: mushroom stew, which leaves its bowl.
 
-use super::food::food_props;
-use super::{Item, ItemProps, item_props};
+use super::food::{food_item_use, food_props};
+use super::{Item, ItemProps, ItemStack, item_props};
+use crate::entity::Entity;
+use crate::ids::item;
+use crate::level::Level;
 
 pub struct BowlFoodItem {
     props: ItemProps,
@@ -25,4 +28,11 @@ impl BowlFoodItem {
 
 impl Item for BowlFoodItem {
     item_props!();
+
+    /// `use`: eaten as food, leaving a bowl in its place.
+    fn use_(&self, stack: ItemStack, level: &mut Level, player: &mut dyn Entity) -> ItemStack {
+        let _ = level;
+        food_item_use(self.nutrition, stack, player);
+        ItemStack::new(item::BOWL, 1, 0)
+    }
 }

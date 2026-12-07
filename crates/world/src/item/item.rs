@@ -3,10 +3,10 @@
 //! The same split as blocks (see [`crate::block`]): every overridable `Item` method is a trait method with `Item`'s
 //! body as its default; an item class is a struct that embeds [`ItemProps`] and overrides what its Java class
 //! overrode. Overloads get distinct names (`get_description_id`, `get_description_id_for`). Items hold no changing
-//! state: `Item.random` belongs to its users (WP06).
+//! state: `Item.random` is the level's `item_random`.
 //!
 //! The behaviour methods (`use_on`, `use_`, `hurt_enemy`, `mine_block` and the rest) are declared with `Item`'s base
-//! bodies; WP06 overrides them per item.
+//! bodies; each item class overrides its own.
 
 use super::ItemStack;
 use crate::block::{Block, Icon, blocks};
@@ -211,7 +211,7 @@ pub trait Item: Any + Send + Sync {
         1
     }
 
-    // ---- Behaviour: WP06 overrides these per item ---------------------------------------------------------------
+    // ---- Behaviour: each item class overrides its own --------------------------------------------------------------
 
     /// `useOn`: used on a block face. Returns whether it did something.
     fn use_on(

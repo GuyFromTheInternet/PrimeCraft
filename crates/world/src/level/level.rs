@@ -21,6 +21,7 @@ use crate::entity::Entity;
 use crate::item::ItemStack;
 use crate::light::{LightEngine, LightLayer, LightMode, LightUpdate, b173, light_color};
 use crate::material::Material;
+use crate::saved_data::{MemorySavedData, SavedData, SavedDataFactory, SavedDataStore};
 use pc_core::pos::BlockPos;
 use pc_core::{Aabb, EntityId, HitResult, JavaRandom, Vec3, mth, randoms};
 use std::collections::HashMap;
@@ -75,6 +76,11 @@ pub struct Level {
     pub info: LevelInfo,
     /// What blocks kept in fields and statics in Java.
     pub block_runtime: BlockRuntime,
+    /// `Item.random`: what items draw from (the bow's pitch, bone meal on grass). A static in Java, shared by every
+    /// level of the process; here each level has its own, as with [`BlockRuntime`].
+    pub item_random: JavaRandom,
+    /// `savedDataStorage`: the maps. One that holds them in memory until the server gives the level its own.
+    pub saved_data: Box<dyn SavedDataStore>,
     pub entities: EntityArena,
     /// `entitiesToRemove`: entities of unloaded chunks, dropped at the next entity tick.
     pub entities_to_remove: Vec<EntityId>,
@@ -141,6 +147,8 @@ impl Level {
             dimension,
             info,
             block_runtime: BlockRuntime::new(),
+            item_random: randoms::create(0x4954454D),
+            saved_data: Box::new(MemorySavedData::default()),
             entities: EntityArena::new(),
             entities_to_remove: Vec::new(),
             level_entities: Vec::new(),
@@ -1690,6 +1698,28 @@ impl Level {
     /// PrimeCraft's `getTickTime`: the clock less what fast time added, for what goes at the pace of the ticks.
     pub fn get_tick_time(&self) -> i64 {
         self.info.time - self.skipped_ticks
+    }
+
+    /// `mayInteract(player, x, y, z)`: whether the player may change the block. WP11: the server's level keeps others
+    /// off the blocks near the spawn.
+    pub fn may_interact(&self, player: &dyn Entity, x: i32, y: i32, z: i32) -> bool {
+        let _ = (player, x, y, z);
+        true
+    }
+
+    /// `setSavedData(id, data)`.
+    pub fn set_saved_data(&mut self, id: &str, data: Box<dyn SavedData>) {
+        self.saved_data.set_saved_data(id, data);
+    }
+
+    /// `getSavedData(clazz, id)`.
+    pub fn get_saved_data(&mut self, id: &str, make: SavedDataFactory<'_>) -> Option<&mut dyn SavedData> {
+        self.saved_data.get_saved_data(id, make)
+    }
+
+    /// `getNextSavedDataId(id)`.
+    pub fn get_next_saved_data_id(&mut self, id: &str) -> i32 {
+        self.saved_data.get_next_saved_data_id(id)
     }
 
     pub fn get_shared_spawn_pos(&self) -> BlockPos {

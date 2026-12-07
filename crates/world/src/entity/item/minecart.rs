@@ -1,6 +1,6 @@
 //! `world.entity.item.Minecart`: a cart that runs on rails. Type 0 carries a rider, type 1 is a chest of 27 slots,
-//! type 2 burns coal and pushes itself. Off rails it slides and stops. The chest's menu is WP06's: the cart keeps
-//! `Container`'s methods for it.
+//! type 2 burns coal and pushes itself. Off rails it slides and stops. The chest cart is a `Container`, which a
+//! player opens with `Player::open_container`.
 
 use crate::entity::EntityKind;
 use crate::entity::entity::{Entity, EntityBase, Source, entity_ride, spawn_at_location};
