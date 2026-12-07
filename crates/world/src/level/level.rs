@@ -19,7 +19,7 @@ use crate::chunk::{ChunkMap, LevelChunk};
 use crate::dimension::{Dimension, DimensionKind, SpawnLevel};
 use crate::entity::Entity;
 use crate::item::ItemStack;
-use crate::light::{LightLayer, light_color};
+use crate::light::{LightEngine, LightLayer, LightUpdate, light_color};
 use crate::material::Material;
 use pc_core::pos::BlockPos;
 use pc_core::{Aabb, EntityId, HitResult, JavaRandom, Vec3, mth, randoms};
@@ -97,6 +97,8 @@ pub struct Level {
     /// Hears every light update request before the light engine does, with its layer and box: for tests and tools
     /// that check the requests against Java's.
     pub light_request_hook: Option<LightRequestHook>,
+    /// The light engine (WP08): the queued boxes and what it needs to settle them.
+    light: LightEngine,
 }
 
 impl Level {
@@ -152,6 +154,7 @@ impl Level {
             listeners: Vec::new(),
             chunks: ChunkMap::new(),
             light_request_hook: None,
+            light: LightEngine::new(),
         };
         level.init_weather();
         level
@@ -174,8 +177,11 @@ impl Level {
         &self.chunks
     }
 
-    /// Puts a chunk into the level (the chunk cache's job, WP11) and returns the one it replaced.
+    /// Puts a chunk into the level (the chunk cache's job, WP11) and returns the one it replaced. At the next
+    /// [`Level::update_lights`] the light engine lights it if it is [`LightState::Unlit`](crate::light::LightState)
+    /// and joins its light to its neighbours'.
     pub fn insert_chunk(&mut self, chunk: Box<LevelChunk>) -> Option<Box<LevelChunk>> {
+        self.light.chunk_inserted(&chunk);
         self.chunks.insert(chunk.x, chunk.z, chunk)
     }
 
@@ -577,13 +583,13 @@ impl Level {
         }
         if y < y_old {
             for yy in y..y_old {
-                chunk.set_brightness_raw(LightLayer::Sky, x, yy, z, 15);
+                self.light.set_sky_raw(chunk, x, yy, z, 15);
             }
         } else {
             self.update_light(LightLayer::Sky, xo, y_old, zo, xo, y, zo);
             let Some(chunk) = self.chunks.get_mut(cx, cz) else { return };
             for i in y_old..y {
-                chunk.set_brightness_raw(LightLayer::Sky, x, i, z, 0);
+                self.light.set_sky_raw(chunk, x, i, z, 0);
             }
         }
         let Some(chunk) = self.chunks.get_mut(cx, cz) else { return };
@@ -600,7 +606,7 @@ impl Level {
             if br < 0 {
                 br = 0;
             }
-            chunk.set_brightness_raw(LightLayer::Sky, x, y, z, br);
+            self.light.set_sky_raw(chunk, x, y, z, br);
         }
         while y > 0 && light_block[chunk.get_tile(x, y - 1, z) as usize] == 0 {
             y -= 1;
@@ -654,11 +660,12 @@ impl Level {
     }
 
     /// `LevelChunk.recalcHeightmap`: the heightmap and the sky light from the top of every column, then the gaps
-    /// round each column.
+    /// round each column. The light engine lights the chunk again from scratch at the next [`Level::update_lights`].
     pub fn recalc_heightmap(&mut self, cx: i32, cz: i32) {
         let has_ceiling = self.dimension.has_ceiling;
         let Some(chunk) = self.chunks.get_mut(cx, cz) else { return };
         chunk.recalc_heightmap_columns(has_ceiling);
+        self.light.chunk_relit(chunk);
         for x in 0..16 {
             for z in 0..16 {
                 self.light_gaps(cx, cz, x, z);
@@ -829,22 +836,47 @@ impl Level {
         self.sky_darken < 4
     }
 
-    /// `updateLight(layer, box)`: asks for the light in the box to be worked out again. WP08: the light engine takes
-    /// the request here. Until then only [`Level::light_request_hook`] hears it.
+    /// `updateLight(layer, box)`: asks for the light in the box to be worked out again at the next
+    /// [`Level::update_lights`]. [`Level::light_request_hook`] hears every request first. Then, as in b1.7.3, sky light
+    /// under a ceiling is not asked for, nor a box whose middle column (`(x0 + x1) / 2`, `(z0 + z1) / 2`) is in a chunk
+    /// that is not loaded; the light engine queues the rest, joined into the last five boxes as b1.7.3 joined them.
     pub fn update_light(&mut self, layer: LightLayer, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
         if let Some(hook) = &mut self.light_request_hook {
             hook(layer, [x0, y0, z0, x1, y1, z1]);
         }
+        if self.dimension.has_ceiling && layer == LightLayer::Sky {
+            return;
+        }
+        if !self.has_chunk_at(x1.wrapping_add(x0) / 2, 64, z1.wrapping_add(z0) / 2) {
+            return;
+        }
+        self.light.request(LightUpdate::new(layer, x0, y0, z0, x1, y1, z1));
     }
 
-    /// `updateLights()`: works through queued light updates; whether some are left. WP08.
+    /// `updateLights()`: settles the light (see [`crate::light::engine`]) and tells the listeners which sections'
+    /// light changed. b1.7.3 worked through 500 boxes a call and answered whether any were left, so its callers looped
+    /// (the server, `prepareLevel`) or came back the next frame (the client); here one call does all of it and the
+    /// answer is always false.
     pub fn update_lights(&mut self) -> bool {
+        self.light.run(&mut self.chunks, self.dimension.has_ceiling);
+        if !self.listeners.is_empty() {
+            for &(x, y, z) in self.light.changed_sections() {
+                for l in &mut self.listeners {
+                    l.section_light_changed(x, y, z);
+                }
+            }
+        }
         false
     }
 
-    /// `getPendingLightUpdates()`. WP08.
+    /// `getPendingLightUpdates()`: the boxes waiting for [`Level::update_lights`], counted as b1.7.3 counted them.
     pub fn get_pending_light_updates(&self) -> usize {
-        0
+        self.light.pending()
+    }
+
+    /// The light engine, for what its last run did ([`LightEngine::stats`]).
+    pub fn light_engine(&self) -> &LightEngine {
+        &self.light
     }
 
     // ---- Collision and picking --------------------------------------------------------------------------------------

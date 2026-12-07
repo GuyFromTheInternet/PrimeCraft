@@ -23,7 +23,7 @@ use super::tile_pos_map::TilePosMap;
 use crate::block::blocks;
 use crate::block_entity::BlockEntity;
 use crate::entity::EntityBase;
-use crate::light::LightLayer;
+use crate::light::{LightLayer, LightState};
 use pc_core::pos::BlockPos;
 use pc_core::{EntityId, JavaRandom, mth};
 
@@ -77,6 +77,10 @@ pub struct LevelChunk {
     pub last_save_time: i64,
     /// PrimeCraft: how many chunks of the 5 × 5 square round this one are loaded, kept by the chunk cache (WP11).
     pub loaded_around: i32,
+    /// How far the light engine has got with this chunk's light (WP08). A chunk read with its saved light, or sent
+    /// with its light, is [`LightState::Joined`]; a new one is [`LightState::Unlit`] until a worker or the engine
+    /// lights it.
+    pub light_state: LightState,
 }
 
 impl LevelChunk {
@@ -106,6 +110,7 @@ impl LevelChunk {
             last_save_had_entities: false,
             last_save_time: 0,
             loaded_around: 0,
+            light_state: LightState::Unlit,
         }
     }
 

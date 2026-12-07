@@ -15,6 +15,14 @@ pub trait LevelListener: Send {
 
     fn set_tiles_dirty(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {}
 
+    /// The light engine changed light in the section at section position `(x, y, z)`, or on the edge of a section
+    /// beside it (WP08). Where b1.7.3 called `tileChanged` for every place its light updates set, the engine reports
+    /// each section once per [`Level::update_lights`](crate::level::Level::update_lights). By default it marks the
+    /// section's blocks dirty.
+    fn section_light_changed(&mut self, x: i32, y: i32, z: i32) {
+        self.set_tiles_dirty(x * 16, y * 16, z * 16, x * 16 + 15, y * 16 + 15, z * 16 + 15);
+    }
+
     fn play_sound(&mut self, name: &str, x: f64, y: f64, z: f64, volume: f32, pitch: f32) {}
 
     fn add_particle(&mut self, name: &str, x: f64, y: f64, z: f64, xa: f64, ya: f64, za: f64) {}
