@@ -9,11 +9,13 @@ pub mod colormap;
 pub mod culling;
 pub mod gpu;
 pub mod level_renderer;
+pub mod particle;
 pub mod ptexture;
 pub mod sky;
 pub mod terrain;
 pub mod tesselator;
 pub mod texture;
 pub mod textures;
+pub mod weather;
 
 pub use gpu::{Gpu, GpuError, OffscreenTarget, WindowSurface};

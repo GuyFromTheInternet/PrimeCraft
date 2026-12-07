@@ -7,7 +7,9 @@
 pub mod app;
 pub mod config;
 pub mod game;
+pub mod particle;
 pub mod timer;
+pub mod weather;
 
 pub use app::{run_offscreen, run_windowed};
 pub use config::ClientConfig;

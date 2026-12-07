@@ -23,6 +23,7 @@ pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("sky/milky_way.wgsl", &[]),
     ("sky/deep_sky.wgsl", &[]),
     ("sky/stars.wgsl", &[]),
+    ("weather/snow.wgsl", &[]),
 ];
 
 /// Compiles `shaders/<file>` (with its includes, and the lines `flags` select) into a shader module. A compile error
