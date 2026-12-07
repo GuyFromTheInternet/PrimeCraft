@@ -29,11 +29,13 @@
 //! hit it, shoot at it and swell next to it, for 600 ticks. Explosions do nothing on either side; they are WP11's.
 
 mod common;
+#[path = "common/entity_terrain.rs"]
+mod entity_terrain;
 
 use common::*;
-use pc_core::{JavaRandom, java, randoms};
+use entity_terrain::build_level;
+use pc_core::{java, randoms};
 use pc_nbt::CompoundTag;
-use pc_world::chunk::LevelChunk;
 use pc_world::dimension::DimensionKind;
 use pc_world::entity::animal::{Chicken, Cow, Pig, Sheep, Squid, Wolf};
 use pc_world::entity::item::{Boat, FallingTile, ItemEntity, Minecart, PrimedTnt};
@@ -43,100 +45,6 @@ use pc_world::entity::projectile::{Arrow, Snowball, ThrownEgg};
 use pc_world::entity::{Entity, EntityKind, Mob, Player, PlayerBase, entity_io};
 use pc_world::item::ItemStack;
 use pc_world::level::{Level, LevelInfo};
-
-// ---- The test terrain: EntityRef.java's `block` ------------------------------------------------------------------
-
-/// 0: none, 1 to 3: a pillar that high, -1: a pit.
-fn obstacles() -> Vec<[i32; 49]> {
-    let mut obstacles = vec![[0; 49]; 49];
-    let mut r = JavaRandom::new(777);
-    for x in -24..=24i32 {
-        for z in -24..=24i32 {
-            let roll = r.next_int_bounded(40);
-            let o = if roll < 3 {
-                1 + r.next_int_bounded(3)
-            } else if roll == 3 {
-                -1
-            } else {
-                0
-            };
-            obstacles[(x + 24) as usize][(z + 24) as usize] = o;
-        }
-    }
-    obstacles
-}
-
-fn in_pond(x: i32, z: i32) -> bool {
-    (-14..=-4).contains(&x) && (-14..=-4).contains(&z)
-}
-
-fn special(x: i32, z: i32) -> bool {
-    let wall = x == 4 && (-6..=6).contains(&z);
-    let rail = x == 10 && (-12..=12).contains(&z);
-    let steps = z == -8 && (6..=12).contains(&x);
-    let clear = x.abs() <= 2 && z.abs() <= 2;
-    in_pond(x, z) || wall || rail || steps || clear
-}
-
-fn block(obstacles: &[[i32; 49]], x: i32, y: i32, z: i32) -> u8 {
-    let obstacle = || {
-        if !special(x, z) && x.abs() <= 24 && z.abs() <= 24 {
-            obstacles[(x + 24) as usize][(z + 24) as usize]
-        } else {
-            0
-        }
-    };
-    if in_pond(x, z) && (59..=63).contains(&y) {
-        return 9;
-    }
-    if y < 63 {
-        return 1;
-    }
-    if y == 63 {
-        return if obstacle() == -1 { 0 } else { 2 };
-    }
-    if x == 4 && (-6..=6).contains(&z) && y <= 65 {
-        return 1;
-    }
-    if x == 10 && (-12..=12).contains(&z) && y == 64 {
-        return 66;
-    }
-    if z == -8 && (6..=12).contains(&x) && y == 64 {
-        return if x & 1 == 0 { 44 } else { 53 };
-    }
-    let o = obstacle();
-    if o > 0 && y < 64 + o {
-        return 1;
-    }
-    0
-}
-
-fn terrain(obstacles: &[[i32; 49]], cx: i32, cz: i32) -> Vec<u8> {
-    let mut blocks = vec![0u8; 32768];
-    for x in 0..16 {
-        for z in 0..16 {
-            for y in 0..128 {
-                blocks[(x << 11 | z << 7 | y) as usize] = block(obstacles, cx * 16 + x, y, cz * 16 + z);
-            }
-        }
-    }
-    blocks
-}
-
-/// `EntityRef.buildLevel`: 7 × 7 chunks of the terrain, difficulty 2, the level random at a known seed.
-fn build_level() -> Level {
-    let obstacles = obstacles();
-    let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionKind::Normal);
-    for cx in -3..=3 {
-        for cz in -3..=3 {
-            level.insert_chunk(Box::new(LevelChunk::from_blocks(cx, cz, &terrain(&obstacles, cx, cz))));
-            level.recalc_heightmap(cx, cz);
-        }
-    }
-    level.difficulty = 2;
-    level.random.set_seed(4242);
-    level
-}
 
 // ---- The scene -------------------------------------------------------------------------------------------------------
 

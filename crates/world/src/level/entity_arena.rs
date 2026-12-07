@@ -12,6 +12,7 @@
 use crate::entity::Entity;
 use pc_core::EntityId;
 use std::collections::HashMap;
+use std::hash::{BuildHasherDefault, Hasher};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
@@ -19,6 +20,30 @@ use std::sync::atomic::{AtomicI32, Ordering};
 /// ground, the longest b1.7.3 keeps a reference to an entity that may be gone. A reference held longer than this finds
 /// nothing, where Java's found the removed entity.
 pub const GRAVE_TICKS: u64 = 1200;
+
+/// Hashes an [`EntityId`] by one multiply (Fibonacci hashing), so the high bits the table probes with are mixed. Ids
+/// are small counters chosen by the game, not by players, so they need no defence against collisions, and every
+/// entity search looks up each entity it meets: SipHash cost more than the search's box tests.
+#[derive(Default, Clone, Copy)]
+pub struct IdHasher(u64);
+
+impl Hasher for IdHasher {
+    fn finish(&self) -> u64 {
+        self.0
+    }
+
+    fn write(&mut self, bytes: &[u8]) {
+        for &b in bytes {
+            self.0 = (self.0.rotate_left(8) ^ b as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+        }
+    }
+
+    fn write_i32(&mut self, n: i32) {
+        self.0 = (n as u32 as u64).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+    }
+}
+
+type IdMap<V> = HashMap<EntityId, V, BuildHasherDefault<IdHasher>>;
 
 /// A removed entity, buried at an entity tick. `None` while it is taken out to act.
 struct Grave {
@@ -29,9 +54,9 @@ struct Grave {
 /// See the module docs.
 #[derive(Default)]
 pub struct EntityArena {
-    entities: HashMap<EntityId, Box<dyn Entity>>,
+    entities: IdMap<Box<dyn Entity>>,
     /// Entities that have left the level, still findable by id.
-    graveyard: HashMap<EntityId, Grave>,
+    graveyard: IdMap<Grave>,
     /// How many times the level has ticked its entities, to date the graves.
     ticks: u64,
     /// `Level.entities`: the ids in the order they were added, which is the order they tick in.

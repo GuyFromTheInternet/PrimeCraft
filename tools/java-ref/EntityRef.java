@@ -569,8 +569,15 @@ public class EntityRef {
             level.tickEntities();
         }
         long ns = System.nanoTime() - start;
+        // The places summed in list order: the same number from both games shows they did the same work.
+        double places = 0.0;
+        for (Object o : level.entities) {
+            Entity e = (Entity) o;
+            places += e.x + e.y + e.z;
+        }
         out.append("java ").append(level.entities.size()).append(" entities, ").append(ticks).append(" ticks: ")
-            .append(String.format("%.1f", (double) ns / count)).append(" ns per entity tick\n");
+            .append(String.format(java.util.Locale.ROOT, "%.1f", (double) ns / count))
+            .append(" ns per entity tick, places ").append(d(places)).append('\n');
     }
 
     public static void main(String[] args) throws Exception {

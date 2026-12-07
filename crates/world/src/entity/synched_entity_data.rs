@@ -109,7 +109,12 @@ pub struct SynchedEntityData {
 
 impl SynchedEntityData {
     pub fn new() -> Self {
-        SynchedEntityData { items: Vec::new(), index: [-1; 32], defined: Vec::new(), is_dirty: false }
+        SynchedEntityData {
+            items: Vec::with_capacity(4),
+            index: [-1; 32],
+            defined: Vec::with_capacity(4),
+            is_dirty: false,
+        }
     }
 
     /// `define(id, value)`. Java threw for an id over 31 or defined twice: those are bugs, and panic here.
@@ -119,16 +124,19 @@ impl SynchedEntityData {
         let order = self.items.len() as u8;
         self.items.push(DataItem::new(id, value));
         self.defined.push(order);
-        // Java's table has 16 buckets until a 13th value makes it resize to 32, where each id has its own.
+        // Java's table has 16 buckets until a 13th value makes it resize to 32, where each id has its own. Its
+        // iteration order is by bucket, then by definition within a bucket. All but the new value are in that order
+        // already, unless the table just resized: an insertion sort puts them right without allocating.
         let buckets = if self.items.len() > 12 { 31 } else { 15 };
-        let mut keyed: Vec<(i32, u8, DataItem)> = std::mem::take(&mut self.items)
-            .into_iter()
-            .zip(self.defined.iter().copied())
-            .map(|(item, order)| (item.id & buckets, order, item))
-            .collect();
-        keyed.sort_by_key(|&(bucket, order, _)| (bucket, order));
-        self.defined = keyed.iter().map(|&(_, order, _)| order).collect();
-        self.items = keyed.into_iter().map(|(_, _, item)| item).collect();
+        let key = |items: &[DataItem], defined: &[u8], i: usize| (items[i].id & buckets, defined[i]);
+        for i in 1..self.items.len() {
+            let mut j = i;
+            while j > 0 && key(&self.items, &self.defined, j - 1) > key(&self.items, &self.defined, j) {
+                self.items.swap(j - 1, j);
+                self.defined.swap(j - 1, j);
+                j -= 1;
+            }
+        }
         self.index = [-1; 32];
         for (i, item) in self.items.iter().enumerate() {
             self.index[item.id as usize] = i as i8;

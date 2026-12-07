@@ -871,21 +871,22 @@ impl Level {
             }
         }
         let rr = 0.25;
-        let mut near = Vec::new();
-        self.get_entities_into(Some(source.id()), &bb.grow(rr, rr, rr), &mut near);
-        for id in near {
-            let Some(e) = self.entities.get(id) else { continue };
-            if let Some(b) = e.get_collide_box() {
-                if b.intersects(bb) {
-                    boxes.push(b);
+        super::with_entity_query(|near| {
+            self.get_entities_into(Some(source.id()), &bb.grow(rr, rr, rr), near);
+            for &id in near.iter() {
+                let Some(e) = self.entities.get(id) else { continue };
+                if let Some(b) = e.get_collide_box() {
+                    if b.intersects(bb) {
+                        boxes.push(b);
+                    }
+                }
+                if let Some(b) = source.get_collide_against_box(e) {
+                    if b.intersects(bb) {
+                        boxes.push(b);
+                    }
                 }
             }
-            if let Some(b) = source.get_collide_against_box(e) {
-                if b.intersects(bb) {
-                    boxes.push(b);
-                }
-            }
-        }
+        });
     }
 
     /// `getCubes(source, box)`, into a new list.

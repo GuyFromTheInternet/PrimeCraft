@@ -241,16 +241,22 @@ impl Search<'_, '_> {
         1
     }
 
-    /// `reconstruct_path(from, to)`: from the start to `to`, through each node's `came_from`.
+    /// `reconstruct_path(from, to)`: from the start to `to`, through each node's `came_from`. Counted first, so the
+    /// path takes one allocation of the right size, as Java's `Node[]` did.
     fn reconstruct_path(&self, to: u32) -> Path {
-        let mut nodes = Vec::new();
+        let mut count = 0;
         let mut n = Some(to);
         while let Some(i) = n {
-            let node = self.node(i);
-            nodes.push((node.x, node.y, node.z));
+            count += 1;
+            n = self.node(i).came_from;
+        }
+        let mut nodes = vec![(0, 0, 0); count];
+        let mut n = Some(to);
+        for slot in nodes.iter_mut().rev() {
+            let node = self.node(n.expect("counted"));
+            *slot = (node.x, node.y, node.z);
             n = node.came_from;
         }
-        nodes.reverse();
         Path::new(nodes)
     }
 }
