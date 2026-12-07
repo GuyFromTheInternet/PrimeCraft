@@ -11,7 +11,7 @@ use pc_nbt::CompoundTag;
 
 /// See the module docs.
 #[derive(Clone, Debug)]
-pub struct FallingTile {
+pub struct FallingBlock {
     pub entity: EntityBase,
     pub tile: i32,
     pub time: i32,
@@ -19,12 +19,12 @@ pub struct FallingTile {
     pub resting: i32,
 }
 
-crate::entity_deref!(FallingTile, entity, EntityBase);
+crate::entity_deref!(FallingBlock, entity, EntityBase);
 
-impl FallingTile {
+impl FallingBlock {
     /// `new FallingTile(level)`, for loading. Java's left it the default size.
     pub fn empty(level: &Level) -> Self {
-        FallingTile { entity: EntityBase::new(level.next_entity_id()), tile: 0, time: 0, resting: -1 }
+        FallingBlock { entity: EntityBase::new(level.next_entity_id()), tile: 0, time: 0, resting: -1 }
     }
 
     /// `new FallingTile(level, x, y, z, tile)`.
@@ -50,8 +50,8 @@ impl FallingTile {
     }
 }
 
-impl Entity for FallingTile {
-    crate::entity_common!(EntityKind::FallingTile);
+impl Entity for FallingBlock {
+    crate::entity_common!(EntityKind::FallingBlock);
 
     fn make_step_sound(&self) -> bool {
         false

@@ -389,47 +389,47 @@ minecraft/src/net/minecraft/world/CompoundContainer.java	53	pc-world	pc_world::i
 minecraft/src/net/minecraft/world/Container.java	22	pc-world	pc_world::inventory::container	Container	faithful	WP06	todo	
 minecraft/src/net/minecraft/world/ContainerListener.java	5	pc-world	pc_world::inventory::container_listener	ContainerListener	faithful	WP06	todo	
 minecraft/src/net/minecraft/world/SimpleContainer.java	76	pc-world	pc_world::inventory::simple_container	SimpleContainer	faithful	WP06	todo	
-minecraft/src/net/minecraft/world/entity/Entity.java	1155	pc-world	pc_world::entity::entity	Entity	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/EntityIO.java	143	pc-world	pc_world::entity::entity_io	EntityIo	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/FlyingMob.java	70	pc-world	pc_world::entity::flying_mob	FlyingMob	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/LevelEntity.java	9	pc-world	pc_world::entity::level_entity	LevelEntity	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/Lightning.java	97	pc-world	pc_world::entity::lightning	Lightning	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/Mob.java	899	pc-world	pc_world::entity::mob	Mob	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/MobCategory.java	40	pc-world	pc_world::entity::mob_category	MobCategory	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/Painting.java	298	pc-world	pc_world::entity::painting	Painting	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/PathfinderMob.java	186	pc-world	pc_world::entity::pathfinder_mob	PathfinderMob	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/SynchedEntityData.java	207	pc-world	pc_world::entity::synched_entity_data	SynchedEntityData	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Animal.java	36	pc-world	pc_world::entity::animal::animal	Animal	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Chicken.java	80	pc-world	pc_world::entity::animal::chicken	Chicken	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Cow.java	53	pc-world	pc_world::entity::animal::cow	Cow	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Pig.java	84	pc-world	pc_world::entity::animal::pig	Pig	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Sheep.java	139	pc-world	pc_world::entity::animal::sheep	Sheep	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Squid.java	146	pc-world	pc_world::entity::animal::squid	Squid	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/WaterAnimal.java	31	pc-world	pc_world::entity::animal::water_animal	WaterAnimal	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/animal/Wolf.java	480	pc-world	pc_world::entity::animal::wolf	Wolf	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/item/Boat.java	340	pc-world	pc_world::entity::item::boat	Boat	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/item/FallingTile.java	120	pc-world	pc_world::entity::item::falling_block	FallingBlock	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/item/ItemEntity.java	140	pc-world	pc_world::entity::item::item_entity	ItemEntity	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/item/Minecart.java	830	pc-world	pc_world::entity::item::minecart	Minecart	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/item/PrimedTnt.java	102	pc-world	pc_world::entity::item::primed_tnt	PrimedTnt	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Creeper.java	167	pc-world	pc_world::entity::monster::creeper	Creeper	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Enemy.java	4	pc-world	pc_world::entity::monster::enemy	Enemy	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Ghast.java	166	pc-world	pc_world::entity::monster::ghast	Ghast	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Giant.java	19	pc-world	pc_world::entity::monster::giant	Giant	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Monster.java	93	pc-world	pc_world::entity::monster::monster	Monster	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/PigZombie.java	104	pc-world	pc_world::entity::monster::pig_zombie	PigZombie	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Skeleton.java	93	pc-world	pc_world::entity::monster::skeleton	Skeleton	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Slime.java	151	pc-world	pc_world::entity::monster::slime	Slime	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Spider.java	80	pc-world	pc_world::entity::monster::spider	Spider	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/monster/Zombie.java	43	pc-world	pc_world::entity::monster::zombie	Zombie	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/player/BedSleepingResult.java	9	pc-world	pc_world::entity::player::bed_sleeping_result	BedSleepingResult	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/Entity.java	1155	pc-world	pc_world::entity::entity	Entity	faithful	WP07	done	Entity trait + EntityBase + entity_* bodies; an entity ticks taken out of the level arena; move, collisions and NBT exact; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/EntityIO.java	143	pc-world	pc_world::entity::entity_io	EntityIo	faithful	WP07	done	free functions in entity_io (no struct): the 24 ids in registration order, load_static, get_encode_id; reload round trips in entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/FlyingMob.java	70	pc-world	pc_world::entity::flying_mob	FlyingMob	faithful	WP07	done	flying_mob_travel; ghast in entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/LevelEntity.java	9	pc-world	pc_world::entity::level_entity	LevelEntity	faithful	WP07	done	EntityKind::is_level_entity (only Lightning)
+minecraft/src/net/minecraft/world/entity/Lightning.java	97	pc-world	pc_world::entity::lightning	Lightning	faithful	WP07	done	Lightning; Level::level_entities ticks it; not in the parity scenes
+minecraft/src/net/minecraft/world/entity/Mob.java	899	pc-world	pc_world::entity::mob	Mob	faithful	WP07	done	Mob trait + MobBase + mob_* bodies; Math.random through pc_core::randoms::random; PlainMob for the EntityIO id Mob; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/MobCategory.java	40	pc-world	pc_world::entity::mob_category	MobCategory	faithful	WP07	done	MobCategory; Biome::get_mobs(category) for the spawner (WP11)
+minecraft/src/net/minecraft/world/entity/Painting.java	298	pc-world	pc_world::entity::painting	Painting	faithful	WP07	done	Painting with MOTIVES; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/PathfinderMob.java	186	pc-world	pc_world::entity::pathfinder_mob	PathfinderMob	faithful	WP07	done	PathfinderMob trait + PathfinderMobBase; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/SynchedEntityData.java	207	pc-world	pc_world::entity::synched_entity_data	SynchedEntityData	faithful	WP07	done	Java HashMap iteration order kept; pack_all_into/unpack wire form; packets are WP12; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Animal.java	36	pc-world	pc_world::entity::animal::animal	Animal	faithful	WP07	done	AnimalBase helpers; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Chicken.java	80	pc-world	pc_world::entity::animal::chicken	Chicken	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Cow.java	53	pc-world	pc_world::entity::animal::cow	Cow	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Pig.java	84	pc-world	pc_world::entity::animal::pig	Pig	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Sheep.java	139	pc-world	pc_world::entity::animal::sheep	Sheep	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/Squid.java	146	pc-world	pc_world::entity::animal::squid	Squid	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/animal/WaterAnimal.java	31	pc-world	pc_world::entity::animal::water_animal	WaterAnimal	faithful	WP07	done	in entity::animal::animal and EntityKind::is_water_animal; no fields of its own
+minecraft/src/net/minecraft/world/entity/animal/Wolf.java	480	pc-world	pc_world::entity::animal::wolf	Wolf	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/item/Boat.java	340	pc-world	pc_world::entity::item::boat	Boat	faithful	WP07	done	Math.sin/cos are Rust f64 sin/cos: 1 ulp off HotSpot in 3% of calls (rider place); entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/item/FallingTile.java	120	pc-world	pc_world::entity::item::falling_block	FallingBlock	faithful	WP07	done	FallingBlock (PrimeCraft resting tick); entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/item/ItemEntity.java	140	pc-world	pc_world::entity::item::item_entity	ItemEntity	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/item/Minecart.java	830	pc-world	pc_world::entity::item::minecart	Minecart	faithful	WP07	done	container side is a WP06 seam (openContainer); entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/item/PrimedTnt.java	102	pc-world	pc_world::entity::item::primed_tnt	PrimedTnt	faithful	WP07	done	explode is WP11 (Level::explode does nothing yet); entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Creeper.java	167	pc-world	pc_world::entity::monster::creeper	Creeper	faithful	WP07	done	explode is WP11; swell in entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Enemy.java	4	pc-world	pc_world::entity::monster::enemy	Enemy	faithful	WP07	done	EntityKind::is_enemy (a marker interface)
+minecraft/src/net/minecraft/world/entity/monster/Ghast.java	166	pc-world	pc_world::entity::monster::ghast	Ghast	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Giant.java	19	pc-world	pc_world::entity::monster::giant	Giant	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Monster.java	93	pc-world	pc_world::entity::monster::monster	Monster	faithful	WP07	done	Monster trait + MonsterBase; PlainMonster for the EntityIO id Monster; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/PigZombie.java	104	pc-world	pc_world::entity::monster::pig_zombie	PigZombie	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Skeleton.java	93	pc-world	pc_world::entity::monster::skeleton	Skeleton	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Slime.java	151	pc-world	pc_world::entity::monster::slime	Slime	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Spider.java	80	pc-world	pc_world::entity::monster::spider	Spider	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/monster/Zombie.java	43	pc-world	pc_world::entity::monster::zombie	Zombie	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/player/BedSleepingResult.java	9	pc-world	pc_world::entity::player::bed_sleeping_result	BedSleepingResult	faithful	WP07	done	enum
 minecraft/src/net/minecraft/world/entity/player/Inventory.java	373	pc-world	pc_world::entity::player::inventory	Inventory	faithful	WP06	todo	
-minecraft/src/net/minecraft/world/entity/player/Player.java	811	pc-world	pc_world::entity::player::player	Player	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/projectile/Arrow.java	276	pc-world	pc_world::entity::projectile::arrow	Arrow	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/projectile/Fireball.java	230	pc-world	pc_world::entity::projectile::fireball	Fireball	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/projectile/FishingHook.java	374	pc-world	pc_world::entity::projectile::fishing_hook	FishingHook	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/projectile/Snowball.java	241	pc-world	pc_world::entity::projectile::snowball	Snowball	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/entity/projectile/ThrownEgg.java	255	pc-world	pc_world::entity::projectile::thrown_egg	ThrownEgg	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/entity/player/Player.java	811	pc-world	pc_world::entity::player::player	Player	faithful	WP07	done	Player trait + PlayerBase + player_* bodies; containers WP06, stats WP22; death and wolves in entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/projectile/Arrow.java	276	pc-world	pc_world::entity::projectile::arrow	Arrow	faithful	WP07	done	entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/projectile/Fireball.java	230	pc-world	pc_world::entity::projectile::fireball	Fireball	faithful	WP07	done	explode is WP11; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/projectile/FishingHook.java	374	pc-world	pc_world::entity::projectile::fishing_hook	FishingHook	faithful	WP07	done	not in the parity scenes (needs a player holding a rod)
+minecraft/src/net/minecraft/world/entity/projectile/Snowball.java	241	pc-world	pc_world::entity::projectile::snowball	Snowball	faithful	WP07	done	Throwable + throwable_entity! macro, shared with ThrownEgg; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/entity/projectile/ThrownEgg.java	255	pc-world	pc_world::entity::projectile::thrown_egg	ThrownEgg	faithful	WP07	done	in projectile::snowball (throwable_entity!, egg flag); hatching in entity_parity (JVM scene and fight)
 minecraft/src/net/minecraft/world/inventory/AbstractContainerMenu.java	251	pc-world	pc_world::inventory::abstract_container_menu	AbstractContainerMenu	faithful	WP06	todo	
 minecraft/src/net/minecraft/world/inventory/ContainerListener.java	9	pc-world	pc_world::inventory::container_listener	ContainerListener	faithful	WP06	todo	
 minecraft/src/net/minecraft/world/inventory/ContainerMenu.java	58	pc-world	pc_world::inventory::container_menu	ContainerMenu	faithful	WP06	todo	
@@ -579,10 +579,10 @@ minecraft/src/net/minecraft/world/level/material/LiquidMaterial.java	21	pc-world
 minecraft/src/net/minecraft/world/level/material/Material.java	108	pc-world	pc_world::material	Material	faithful	WP02	done	statics in Java's order; equality by id
 minecraft/src/net/minecraft/world/level/material/MaterialTint.java	27	pc-world	pc_world::material::material_tint	MaterialTint	faithful	WP02	done	
 minecraft/src/net/minecraft/world/level/material/PortalMaterial.java	19	pc-world	pc_world::material::portal	PortalMaterial	faithful	WP02	done	a constructor function (portal::new), not a type; materials are data
-minecraft/src/net/minecraft/world/level/pathfinder/BinaryHeap.java	119	pc-world	pc_world::pathfinder::binary_heap	BinaryHeap	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/level/pathfinder/Node.java	55	pc-world	pc_world::pathfinder::node	Node	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/level/pathfinder/Path.java	34	pc-world	pc_world::pathfinder::path	Path	faithful	WP07	todo	
-minecraft/src/net/minecraft/world/level/pathfinder/PathFinder.java	202	pc-world	pc_world::pathfinder::path_finder	PathFinder	faithful	WP07	todo	
+minecraft/src/net/minecraft/world/level/pathfinder/BinaryHeap.java	119	pc-world	pc_world::pathfinder::binary_heap	BinaryHeap	faithful	WP07	done	heap order exact; lists reused between searches; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/level/pathfinder/Node.java	55	pc-world	pc_world::pathfinder::node	Node	faithful	WP07	done	hash exact; entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/level/pathfinder/Path.java	34	pc-world	pc_world::pathfinder::path	Path	faithful	WP07	done	nodes as (x, y, z); entity_parity (JVM scene and fight)
+minecraft/src/net/minecraft/world/level/pathfinder/PathFinder.java	202	pc-world	pc_world::pathfinder::path_finder	PathFinder	faithful	WP07	done	find_path over PathRegion; one allocation per path found; 60 paths in entity_parity (JVM scene and fight)
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorage.java	172	pc-storage	pc_storage::file_level_storage	FileLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorageSource.java	121	pc-storage	pc_storage::file_level_storage_source	FileLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	done	client and server fields and accessors; create_tag_at takes LastPlayed for exact runs; the level keeps the running part as pc_world::level::LevelInfo, and WP10 converts between them on load and save

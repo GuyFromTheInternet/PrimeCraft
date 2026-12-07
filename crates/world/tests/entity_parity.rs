@@ -38,7 +38,7 @@ use pc_core::{java, randoms};
 use pc_nbt::CompoundTag;
 use pc_world::dimension::DimensionKind;
 use pc_world::entity::animal::{Chicken, Cow, Pig, Sheep, Squid, Wolf};
-use pc_world::entity::item::{Boat, FallingTile, ItemEntity, Minecart, PrimedTnt};
+use pc_world::entity::item::{Boat, FallingBlock, ItemEntity, Minecart, PrimedTnt};
 use pc_world::entity::monster::{Creeper, Ghast, Giant, PigZombie, Skeleton, Slime, Spider, Zombie};
 use pc_world::entity::painting::Painting;
 use pc_world::entity::projectile::{Arrow, Snowball, ThrownEgg};
@@ -119,7 +119,7 @@ fn spawn(level: &Level, w: &[&str]) -> Box<dyn Entity> {
             t.life = 1000;
             return Box::new(t);
         }
-        "FallingTile" => return Box::new(FallingTile::new(level, x, y, z, int(6))),
+        "FallingTile" => return Box::new(FallingBlock::new(level, x, y, z, int(6))),
         "Boat" => return Box::new(Boat::new(level, x, y, z)),
         "Minecart" => {
             let mut m = Minecart::new(level, x, y, z, int(6));
@@ -133,10 +133,11 @@ fn spawn(level: &Level, w: &[&str]) -> Box<dyn Entity> {
     e
 }
 
-/// Java's `getClass().getSimpleName()`; any player is "Player".
+/// Java's `getClass().getSimpleName()`; any player is "Player". The names that differ are Java's.
 fn class_name(kind: EntityKind) -> String {
     match kind {
         EntityKind::Item => "ItemEntity".to_owned(),
+        EntityKind::FallingBlock => "FallingTile".to_owned(),
         other => format!("{other:?}"),
     }
 }

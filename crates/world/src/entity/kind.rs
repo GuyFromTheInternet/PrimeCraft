@@ -13,7 +13,7 @@ pub enum EntityKind {
     Fireball,
     FishingHook,
     PrimedTnt,
-    FallingTile,
+    FallingBlock,
     Minecart,
     Boat,
     Lightning,

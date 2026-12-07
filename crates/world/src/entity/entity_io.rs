@@ -2,7 +2,7 @@
 //! making an entity from either.
 
 use crate::entity::animal::{Chicken, Cow, Pig, Sheep, Squid, Wolf};
-use crate::entity::item::{Boat, FallingTile, ItemEntity, Minecart, PrimedTnt};
+use crate::entity::item::{Boat, FallingBlock, ItemEntity, Minecart, PrimedTnt};
 use crate::entity::mob::PlainMob;
 use crate::entity::monster::{Creeper, Ghast, Giant, PigZombie, PlainMonster, Skeleton, Slime, Spider, Zombie};
 use crate::entity::painting::Painting;
@@ -34,7 +34,7 @@ pub const TYPES: [(EntityKind, &str, i32); 24] = [
     (EntityKind::Squid, "Squid", 94),
     (EntityKind::Wolf, "Wolf", 95),
     (EntityKind::PrimedTnt, "PrimedTnt", 20),
-    (EntityKind::FallingTile, "FallingSand", 21),
+    (EntityKind::FallingBlock, "FallingSand", 21),
     (EntityKind::Minecart, "Minecart", 40),
     (EntityKind::Boat, "Boat", 41),
 ];
@@ -63,7 +63,7 @@ pub fn new_of_kind(kind: EntityKind, level: &Level) -> Option<Box<dyn Entity>> {
         EntityKind::Squid => Box::new(Squid::new(level)),
         EntityKind::Wolf => Box::new(Wolf::new(level)),
         EntityKind::PrimedTnt => Box::new(PrimedTnt::empty(level)),
-        EntityKind::FallingTile => Box::new(FallingTile::empty(level)),
+        EntityKind::FallingBlock => Box::new(FallingBlock::empty(level)),
         EntityKind::Minecart => Box::new(Minecart::empty(level)),
         EntityKind::Boat => Box::new(Boat::empty(level)),
         _ => return None,
