@@ -70,3 +70,23 @@ impl Block for RedStoneDustBlock {
         true
     }
 }
+
+/// `RedStoneDustTile.shouldConnectTo`: whether wire at a neighbour of (x, y, z) reaches toward it: other wire, any
+/// signal source, and a repeater facing along `direction` (-1 for none).
+pub fn should_connect_to(level: &dyn LevelSource, x: i32, y: i32, z: i32, direction: i32) -> bool {
+    let tile = level.get_tile(x, y, z);
+    if tile == crate::ids::block::RED_STONE_DUST {
+        return true;
+    }
+    if tile == 0 {
+        return false;
+    }
+    if super::blocks().get(tile).is_some_and(|b| b.is_signal_source()) {
+        return true;
+    }
+    if tile != crate::ids::block::DIODE_OFF && tile != crate::ids::block::DIODE_ON {
+        return false;
+    }
+    let data = level.get_data(x, y, z);
+    direction == pc_core::direction::DIRECTION_OPPOSITE[(data & 3) as usize]
+}

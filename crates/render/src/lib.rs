@@ -8,6 +8,7 @@
 pub mod gpu;
 pub mod ptexture;
 pub mod shell;
+pub mod terrain;
 pub mod tesselator;
 pub mod texture;
 pub mod textures;
