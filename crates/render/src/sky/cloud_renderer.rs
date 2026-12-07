@@ -316,13 +316,13 @@ impl View<'_> {
 pub fn placeholder_clouds() -> RgbaImage {
     const SIZE: usize = 256;
     let mut random = JavaRandom::new(0xC10D5);
-    let coarse: Vec<f32> = (0..16 * 16).map(|_| random.next_float()).collect();
-    let fine: Vec<f32> = (0..32 * 32).map(|_| random.next_float()).collect();
+    let coarse: Vec<f32> = (0..32 * 32).map(|_| random.next_float()).collect();
+    let fine: Vec<f32> = (0..64 * 64).map(|_| random.next_float()).collect();
     let mut pixels = Vec::with_capacity(SIZE * SIZE * 4);
     for y in 0..SIZE {
         for x in 0..SIZE {
-            let v = 0.72 * lattice_noise(&coarse, 16, x, y, SIZE) + 0.28 * lattice_noise(&fine, 32, x, y, SIZE);
-            let alpha = if v > 0.56 { 255 } else { 0 };
+            let v = 0.7 * lattice_noise(&coarse, 32, x, y, SIZE) + 0.3 * lattice_noise(&fine, 64, x, y, SIZE);
+            let alpha = if v > 0.55 { 255 } else { 0 };
             pixels.extend_from_slice(&[255, 255, 255, alpha]);
         }
     }

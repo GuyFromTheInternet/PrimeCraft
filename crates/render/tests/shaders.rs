@@ -131,3 +131,42 @@ fn frame_block_layout() {
         std::mem::size_of::<D>() as u32,
     );
 }
+
+/// The sky's block of uniforms in WGSL is laid out as `SkyUniforms` is in Rust, and every sky program has the entry
+/// points its pipeline uses.
+#[test]
+fn sky_block_layout() {
+    use pc_render::sky::sky_pass::SkyUniforms as S;
+    let assets = assets();
+    for file in ["sky/dome.wgsl", "sky/sun.wgsl", "sky/milky_way.wgsl", "sky/deep_sky.wgsl", "sky/stars.wgsl"] {
+        let module = validate(&assets, file, &[]).unwrap();
+        for entry in ["vs_main", "fs_main"] {
+            assert!(module.entry_points.iter().any(|e| e.name == entry), "{file} has no {entry}");
+        }
+        let mut layouter = naga::proc::Layouter::default();
+        layouter.update(module.to_ctx()).unwrap();
+        let (handle, ty) = module.types.iter().find(|(_, t)| t.name.as_deref() == Some("Sky")).unwrap();
+        let naga::TypeInner::Struct { members, span } = &ty.inner else { panic!("Sky is not a struct") };
+        assert_eq!(*span as usize, std::mem::size_of::<S>(), "size of Sky in {file}");
+        assert_eq!(layouter[handle].size as usize, std::mem::size_of::<S>());
+        let expected = [
+            ("matrix", std::mem::offset_of!(S, matrix)),
+            ("inverse", std::mem::offset_of!(S, inverse)),
+            ("year", std::mem::offset_of!(S, year)),
+            ("stars", std::mem::offset_of!(S, stars)),
+            ("day", std::mem::offset_of!(S, day)),
+            ("galactic", std::mem::offset_of!(S, galactic)),
+            ("sky", std::mem::offset_of!(S, sky)),
+            ("face", std::mem::offset_of!(S, face)),
+            ("glow", std::mem::offset_of!(S, glow)),
+            ("glowNear", std::mem::offset_of!(S, glow_near)),
+            ("moon", std::mem::offset_of!(S, moon)),
+            ("place", std::mem::offset_of!(S, place)),
+            ("params", std::mem::offset_of!(S, params)),
+        ];
+        for (field, offset) in expected {
+            let member = members.iter().find(|m| m.name.as_deref() == Some(field)).unwrap();
+            assert_eq!(member.offset as usize, offset, "Sky.{field} in {file}");
+        }
+    }
+}
