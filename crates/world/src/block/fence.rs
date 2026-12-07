@@ -4,6 +4,8 @@ use super::{Block, BlockProps};
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
+use super::tile_may_place;
+use crate::level::Level;
 
 pub struct FenceBlock {
     props: BlockProps,
@@ -17,6 +19,17 @@ impl FenceBlock {
 
 impl Block for FenceBlock {
     block_props!();
+
+    /// On another fence, or on a solid block where the place is free.
+    fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        if level.get_tile(x, y - 1, z) == self.props.id {
+            true
+        } else if !level.get_material(x, y - 1, z).is_solid() {
+            false
+        } else {
+            tile_may_place(level, x, y, z)
+        }
+    }
 
     /// `y + 1.5F` is float arithmetic in Java.
     fn get_aabb(&self, _level: &dyn LevelSource, x: i32, y: i32, z: i32) -> Option<Aabb> {

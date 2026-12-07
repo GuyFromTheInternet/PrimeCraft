@@ -1,9 +1,10 @@
 //! `world.level.tile.LockedChestTile`: the April-fools locked chest, which glows but does not shine (PrimeCraft's
-//! glow is 0) and faces away from solid blocks.
+//! glow is 0), faces away from solid blocks, goes anywhere, and vanishes at its first tick.
 
 use super::{Block, BlockProps, Icon, blocks};
 use crate::level::LevelSource;
 use crate::material;
+use crate::level::Level;
 
 pub struct LockedChestBlock {
     props: BlockProps,
@@ -21,6 +22,14 @@ impl LockedChestBlock {
 
 impl Block for LockedChestBlock {
     block_props!();
+
+    fn may_place(&self, _level: &Level, _x: i32, _y: i32, _z: i32) -> bool {
+        true
+    }
+
+    fn tick(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        level.set_tile(x, y, z, 0);
+    }
 
     fn get_glow(&self, _level: &dyn LevelSource, _x: i32, _y: i32, _z: i32, _face: i32) -> i32 {
         0

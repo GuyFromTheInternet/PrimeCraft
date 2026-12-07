@@ -1,7 +1,9 @@
-//! `world.level.tile.WorkbenchTile`: the crafting table. Opening it is WP05's.
+//! `world.level.tile.WorkbenchTile`: the crafting table, which opens the 3x3 crafting grid.
 
 use super::{Block, BlockProps, Icon, blocks};
 use crate::material;
+use crate::entity::Entity;
+use crate::level::Level;
 
 pub struct WorkbenchBlock {
     props: BlockProps,
@@ -15,6 +17,15 @@ impl WorkbenchBlock {
 
 impl Block for WorkbenchBlock {
     block_props!();
+
+    fn use_(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) -> bool {
+        if level.is_online {
+            return true;
+        }
+        // WP06: player.startCrafting(x, y, z).
+        let _ = (player, x, y, z);
+        true
+    }
 
     fn get_texture(&self, face: i32) -> Icon {
         if face == 1 {

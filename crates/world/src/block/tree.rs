@@ -1,7 +1,10 @@
-//! `world.level.tile.TreeTile`: logs of oak, spruce and birch.
+//! `world.level.tile.TreeTile`: logs of oak, spruce and birch. A log that goes marks the leaves around it for a
+//! decay check.
 
 use super::{Block, BlockProps, Icon};
 use crate::material;
+use crate::ids::block as tile;
+use crate::level::Level;
 
 /// `TreeTile.TYPE_NAMES`.
 pub const TYPE_NAMES: [&str; 3] = ["oak", "spruce", "birch"];
@@ -21,6 +24,32 @@ impl TreeBlock {
 
 impl Block for TreeBlock {
     block_props!();
+
+    /// Marks the unmarked leaves within 4 blocks for a check.
+    fn on_remove(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let r = 4;
+        let r2 = r + 1;
+        if level.has_chunks_at(x - r2, y - r2, z - r2, x + r2, y + r2, z + r2) {
+            for xo in -r..=r {
+                for yo in -r..=r {
+                    for zo in -r..=r {
+                        let t = level.get_tile(x + xo, y + yo, z + zo);
+                        if t == tile::LEAVES {
+                            let current_data = level.get_data(x + xo, y + yo, z + zo);
+                            if (current_data & 8) == 0 {
+                                level.set_data_no_update(x + xo, y + yo, z + zo, current_data | 8);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// The log's type: its data.
+    fn get_spawn_resources_aux_value(&self, data: i32) -> i32 {
+        data
+    }
 
     /// `this.icon` is the oak side.
     fn get_texture(&self, _face: i32) -> Icon {
