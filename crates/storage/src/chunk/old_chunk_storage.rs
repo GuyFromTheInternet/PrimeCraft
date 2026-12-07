@@ -32,6 +32,7 @@ use pc_world::block_entity;
 use pc_world::chunk::data_layer::{SECTION_BYTES, SECTION_NIBBLES};
 use pc_world::chunk::level_chunk::{FLAT_BLOCKS, FLAT_NIBBLE_BYTES, SECTIONS};
 use pc_world::chunk::{FlatChunk, LevelChunk, Section};
+use pc_world::entity::entity_io;
 use pc_world::level::Level;
 use pc_world::light::LightState;
 use std::path::{Path, PathBuf};
@@ -172,7 +173,7 @@ pub fn finish_load(level: &mut Level, data: ChunkData) -> Box<LevelChunk> {
         level.recalc_heightmap_detached(&mut chunk);
     }
     for tag in entities {
-        if let Some(mut entity) = entities::load_entity(tag) {
+        if let Some(mut entity) = entity_io::load_static(&tag, level) {
             chunk.add_entity(entity.base_mut());
             level.entities.insert(entity);
         }

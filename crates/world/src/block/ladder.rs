@@ -1,4 +1,5 @@
-//! `world.level.tile.LadderTile`: the ladder, on the wall its data (2-5) names. Climbing is WP07's.
+//! `world.level.tile.LadderTile`: the ladder, on the wall its data (2-5) names. Climbing is the mob's
+//! ([`crate::entity::Mob::on_ladder`]).
 //!
 //! Java set the ladder's shape inside `getAABB` and `getTileAABB` and left it alone for other data, so a ladder with
 //! data outside 2-5 got whatever shape the last ladder had. Here such a ladder has its constructor's shape, the full

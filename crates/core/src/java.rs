@@ -343,3 +343,149 @@ mod tests {
         assert_eq!(d2s(70000.7), 4464);
     }
 }
+
+/// fdlibm's `atan` coefficients and tables, by their bits.
+mod fdlibm {
+    pub const ATAN_HI: [u64; 4] = [0x3FDDAC670561BB4F, 0x3FE921FB54442D18, 0x3FEF730BD281F69B, 0x3FF921FB54442D18];
+    pub const ATAN_LO: [u64; 4] = [0x3C7A2B7F222F65E2, 0x3C81A62633145C07, 0x3C7007887AF0CBBD, 0x3C91A62633145C07];
+    pub const AT: [u64; 11] = [
+        0x3FD555555555550D,
+        0xBFC999999998EBC4,
+        0x3FC24924920083FF,
+        0xBFBC71C6FE231671,
+        0x3FB745CDC54C206E,
+        0xBFB3B0F2AF749A6D,
+        0x3FB10D66A0D03D51,
+        0xBFADDE2D52DEFD9A,
+        0x3FA97B4B24760DEB,
+        0xBFA2B4442C6A6C2F,
+        0x3F90AD3AE322DA11,
+    ];
+    pub const PI_O_4: u64 = 0x3FE921FB54442D18;
+    pub const PI_O_2: u64 = 0x3FF921FB54442D18;
+    pub const PI: u64 = 0x400921FB54442D18;
+    pub const PI_LO: u64 = 0x3CA1A62633145C07;
+}
+
+fn hi(x: f64) -> i32 {
+    (x.to_bits() >> 32) as i32
+}
+
+fn lo(x: f64) -> u32 {
+    x.to_bits() as u32
+}
+
+/// `Math.atan` (`StrictMath.atan`, fdlibm's `s_atan.c`): bit for bit what Java returns.
+pub fn atan(x: f64) -> f64 {
+    let at = |i: usize| f64::from_bits(fdlibm::AT[i]);
+    let hx = hi(x);
+    let ix = hx & 0x7fffffff;
+    let mut x = x;
+    let id: i32;
+    if ix >= 0x44100000 {
+        // |x| >= 2^66
+        if ix > 0x7ff00000 || (ix == 0x7ff00000 && lo(x) != 0) {
+            return x + x;
+        }
+        let v = f64::from_bits(fdlibm::ATAN_HI[3]) + f64::from_bits(fdlibm::ATAN_LO[3]);
+        return if hx > 0 { v } else { -f64::from_bits(fdlibm::ATAN_HI[3]) - f64::from_bits(fdlibm::ATAN_LO[3]) };
+    }
+    if ix < 0x3fdc0000 {
+        // |x| < 0.4375
+        if ix < 0x3e200000 {
+            // |x| < 2^-29
+            return x;
+        }
+        id = -1;
+    } else {
+        x = x.abs();
+        if ix < 0x3ff30000 {
+            if ix < 0x3fe60000 {
+                id = 0;
+                x = (2.0 * x - 1.0) / (2.0 + x);
+            } else {
+                id = 1;
+                x = (x - 1.0) / (x + 1.0);
+            }
+        } else if ix < 0x40038000 {
+            id = 2;
+            x = (x - 1.5) / (1.0 + 1.5 * x);
+        } else {
+            id = 3;
+            x = -1.0 / x;
+        }
+    }
+    let z = x * x;
+    let w = z * z;
+    let s1 = z * (at(0) + w * (at(2) + w * (at(4) + w * (at(6) + w * (at(8) + w * at(10))))));
+    let s2 = w * (at(1) + w * (at(3) + w * (at(5) + w * (at(7) + w * at(9)))));
+    if id < 0 {
+        return x - x * (s1 + s2);
+    }
+    let id = id as usize;
+    let z = f64::from_bits(fdlibm::ATAN_HI[id]) - ((x * (s1 + s2) - f64::from_bits(fdlibm::ATAN_LO[id])) - x);
+    if hx < 0 { -z } else { z }
+}
+
+/// `Math.atan2` (`StrictMath.atan2`, fdlibm's `e_atan2.c`): bit for bit what Java returns.
+pub fn atan2(y: f64, x: f64) -> f64 {
+    let tiny = 1.0e-300;
+    let pi_o_4 = f64::from_bits(fdlibm::PI_O_4);
+    let pi_o_2 = f64::from_bits(fdlibm::PI_O_2);
+    let pi = f64::from_bits(fdlibm::PI);
+    let pi_lo = f64::from_bits(fdlibm::PI_LO);
+    if x.is_nan() || y.is_nan() {
+        return x + y;
+    }
+    let (hx, lx) = (hi(x), lo(x));
+    let (hy, ly) = (hi(y), lo(y));
+    let ix = hx & 0x7fffffff;
+    let iy = hy & 0x7fffffff;
+    if x == 1.0 {
+        return atan(y);
+    }
+    let m = ((hy >> 31) & 1) | ((hx >> 30) & 2);
+    if (iy as u32 | ly) == 0 {
+        return match m {
+            0 | 1 => y,
+            2 => pi + tiny,
+            _ => -pi - tiny,
+        };
+    }
+    if (ix as u32 | lx) == 0 {
+        return if hy < 0 { -pi_o_2 - tiny } else { pi_o_2 + tiny };
+    }
+    if ix == 0x7ff00000 {
+        if iy == 0x7ff00000 {
+            return match m {
+                0 => pi_o_4 + tiny,
+                1 => -pi_o_4 - tiny,
+                2 => 3.0 * pi_o_4 + tiny,
+                _ => -3.0 * pi_o_4 - tiny,
+            };
+        }
+        return match m {
+            0 => 0.0,
+            1 => -0.0,
+            2 => pi + tiny,
+            _ => -pi - tiny,
+        };
+    }
+    if iy == 0x7ff00000 {
+        return if hy < 0 { -pi_o_2 - tiny } else { pi_o_2 + tiny };
+    }
+    let k = (iy - ix) >> 20;
+    let z = if k > 60 {
+        pi_o_2 + 0.5 * pi_lo
+    } else if hx < 0 && k < -60 {
+        0.0
+    } else {
+        atan((y / x).abs())
+    };
+    match m {
+        0 => z,
+        1 => -z,
+        2 => pi - (z - pi_lo),
+        _ => (z - pi_lo) - pi,
+    }
+}

@@ -6,7 +6,8 @@
 //! - [`BiomeSource`]: temperature, downfall and biome for any column, from the seed. [`FixedBiomeSource`] is the
 //!   one-biome source of the Nether, the sky dimension and flat worlds.
 //!
-//! Mob lists name entities by their save id (`"Zombie"`) until WP07 brings entity types.
+//! Mob lists name entities by their save id (`"Zombie"`), which [`crate::entity::entity_io::new_entity`] makes into
+//! an entity. `Biome::get_mobs` picks a list by [`crate::entity::MobCategory`].
 //!
 //! Work package WP03 (docs/WORK_PACKAGES.md).
 
@@ -42,7 +43,7 @@ pub enum BiomeId {
 /// `Biome.MobSpawnerData`: one kind of mob a biome spawns, and its weight in the draw.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct MobSpawnerData {
-    /// The entity's save id (`EntityIO`'s name for it), standing in for Java's class until WP07.
+    /// The entity's save id (`EntityIO`'s name for it), where Java held the class.
     pub entity_id: &'static str,
     pub random_weight: i32,
 }
@@ -338,7 +339,7 @@ impl Biome {
         hsb_to_rgb(0.62222224 - temp * 0.05, 0.5 + temp * 0.1, 1.0)
     }
 
-    /// The monsters it spawns (`getMobs(MobCategory.monster)`; `getMobs` itself comes with WP07's `MobCategory`).
+    /// The monsters it spawns (`getMobs(MobCategory.monster)`).
     pub fn enemies(&self) -> &'static [MobSpawnerData] {
         self.enemies
     }

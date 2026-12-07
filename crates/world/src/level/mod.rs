@@ -16,8 +16,8 @@
 //!   level.
 //! - **Entities live in an arena** ([`EntityArena`]), keyed by [`EntityId`](pc_core::EntityId), in Java's list order.
 //!   To tick one, the level takes it out of the arena, hands it `&mut Level`, and puts it back; while it is out,
-//!   lookups of its id find nothing. Chunks hold ids, not entities. WP07 fills in the entity types; the placeholder in
-//!   [`crate::entity`] stands in until then.
+//!   lookups of its id find nothing. Chunks hold ids, not entities. [`Level::with_entity`] takes another entity out
+//!   to act on it.
 //! - **Block entities live in their chunk**, in a map that iterates in Java's `HashMap<TilePos, TileEntity>` order.
 //!   The level keeps `tileEntityList` as `(place, serial)` pairs and ticks each one taken out of its chunk; a block
 //!   entity that a chunk let go while it was still listed (the furnace's `setLit` leaves one) is kept as an orphan and
@@ -35,9 +35,9 @@
 //!   `Block::new_tile_entity` and placed with [`Level::set_tile_entity`].
 //! - **WP06 (items):** `use_on` and `use_` get `&mut Level`; dropping an item goes through
 //!   [`Level::spawn_item_entity`].
-//! - **WP07 (entities):** replace the placeholder entity, fill [`Level::spawn_item_entity`], the riding and
-//!   sleeping-player stubs, and the entity listeners. [`Level::get_cubes_into`] and [`Level::get_entities_into`] are the
-//!   collision queries; [`Level::clip`] is the ray pick.
+//! - **WP07 (entities), done:** entities live in the level's [`EntityArena`] and act taken out of it
+//!   ([`Level::with_entity`]). [`Level::get_cubes_into`] and [`Level::get_entities_into`] are the collision queries;
+//!   [`Level::clip`] is the ray pick.
 //! - **WP08 (light), done:** the chunk edits call [`Level::update_light`] with Java's boxes in Java's order; the engine
 //!   repairs the light when [`Level::update_lights`] runs, and tells the listeners which sections changed
 //!   ([`LevelListener::section_light_changed`]). New chunks come in [`LightState::Unlit`](crate::light::LightState)
@@ -51,6 +51,7 @@
 
 pub mod block_runtime;
 pub mod colormap;
+mod entities;
 pub mod entity_arena;
 pub mod level;
 pub mod level_info;
@@ -60,6 +61,7 @@ pub mod region;
 pub mod scheduled_ticks;
 
 pub use block_runtime::BlockRuntime;
+pub use entities::with_entity_query;
 pub use entity_arena::EntityArena;
 pub use level::{Level, LightRequestHook};
 pub use level_info::LevelInfo;

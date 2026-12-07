@@ -27,6 +27,51 @@ impl BedBlock {
     pub fn is_occupied(data: i32) -> bool {
         (data & 4) != 0
     }
+
+    /// `setOccupied`: sets or clears the occupied bit (4) of the bed piece at `(x, y, z)`.
+    pub fn set_occupied(level: &mut crate::level::Level, x: i32, y: i32, z: i32, occupied: bool) {
+        let mut data = level.get_data(x, y, z);
+        if occupied {
+            data |= 4;
+        } else {
+            data &= -5;
+        }
+        level.set_data(x, y, z, data);
+    }
+
+    /// `findStandUpPosition`: the `skip_count`-th place beside the bed, over the foot then the head, with a solid
+    /// block below and two empty blocks above.
+    pub fn find_stand_up_position(
+        level: &crate::level::Level,
+        x: i32,
+        y: i32,
+        z: i32,
+        mut skip_count: i32,
+    ) -> Option<pc_core::pos::BlockPos> {
+        use crate::level::LevelSource;
+        let data = level.get_data(x, y, z);
+        let direction = Self::get_direction(data) as usize;
+        for step in 0..=1 {
+            let start_x = x - HEAD_DIRECTION_OFFSETS[direction][0] * step - 1;
+            let start_z = z - HEAD_DIRECTION_OFFSETS[direction][1] * step - 1;
+            let end_x = start_x + 2;
+            let end_z = start_z + 2;
+            for stand_x in start_x..=end_x {
+                for stand_z in start_z..=end_z {
+                    if level.is_solid_tile(stand_x, y - 1, stand_z)
+                        && level.is_empty_tile(stand_x, y, stand_z)
+                        && level.is_empty_tile(stand_x, y + 1, stand_z)
+                    {
+                        if skip_count <= 0 {
+                            return Some(pc_core::pos::BlockPos::new(stand_x, y, stand_z));
+                        }
+                        skip_count -= 1;
+                    }
+                }
+            }
+        }
+        None
+    }
 }
 
 impl Block for BedBlock {

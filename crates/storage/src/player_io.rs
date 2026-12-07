@@ -1,8 +1,8 @@
 //! The server's player files, `players/<name>.dat` (Java: the server's `world.level.storage.PlayerIO`, which its
 //! `FileLevelStorage` implements).
 //!
-//! WP07: Java's `save(player)` and `load(player)` take the player; here they take its name and tag, which the caller
-//! makes with `saveWithoutId` and reads with `load`.
+//! Java's `save(player)` and `load(player)` take the player; here they take its name and tag, which the caller makes
+//! with `save_without_id` and reads with `load` (pc_world's `dyn Entity`).
 
 use crate::io_thread::{IoHandle, write_via_temp};
 use pc_nbt::CompoundTag;

@@ -927,21 +927,22 @@ impl Level {
             }
         }
         let rr = 0.25;
-        let mut near = Vec::new();
-        self.get_entities_into(Some(source.id()), &bb.grow(rr, rr, rr), &mut near);
-        for id in near {
-            let Some(e) = self.entities.get(id) else { continue };
-            if let Some(b) = e.get_collide_box() {
-                if b.intersects(bb) {
-                    boxes.push(b);
+        super::with_entity_query(|near| {
+            self.get_entities_into(Some(source.id()), &bb.grow(rr, rr, rr), near);
+            for &id in near.iter() {
+                let Some(e) = self.entities.get(id) else { continue };
+                if let Some(b) = e.get_collide_box() {
+                    if b.intersects(bb) {
+                        boxes.push(b);
+                    }
+                }
+                if let Some(b) = source.get_collide_against_box(e) {
+                    if b.intersects(bb) {
+                        boxes.push(b);
+                    }
                 }
             }
-            if let Some(b) = source.get_collide_against_box(e) {
-                if b.intersects(bb) {
-                    boxes.push(b);
-                }
-            }
-        }
+        });
     }
 
     /// `getCubes(source, box)`, into a new list.
@@ -1252,14 +1253,15 @@ impl Level {
             return false;
         }
         let id = entity.id();
-        if entity.is_player() {
-            self.players.push(id);
-            // WP07: updateSleepingPlayerList().
-        }
+        let is_player = entity.is_player();
         if let Some(chunk) = self.chunks.get_mut(xc, zc) {
             chunk.add_entity(entity.base_mut());
         }
         self.entities.insert(entity);
+        if is_player {
+            self.players.push(id);
+            self.update_sleeping_player_list(None);
+        }
         self.entities.order.push(id);
         self.entity_added(id);
         true
@@ -1276,18 +1278,6 @@ impl Level {
     fn entity_removed(&mut self, entity: &dyn Entity) {
         for l in &mut self.listeners {
             l.entity_removed(entity);
-        }
-    }
-
-    /// `removeEntity`: unmounts it and its rider, and marks it removed; the next entity tick drops it.
-    pub fn remove_entity(&mut self, id: EntityId) {
-        // WP07: e.rider.ride(null) and e.ride(null) come first.
-        if let Some(e) = self.entities.get_mut(id) {
-            e.remove();
-            if e.is_player() {
-                self.players.retain(|&p| p != id);
-                // WP07: updateSleepingPlayerList().
-            }
         }
     }
 
@@ -1320,6 +1310,7 @@ impl Level {
     /// `tickEntities`: the level entities, then dropping the entities of unloaded chunks, then every entity in order
     /// (each taken out of the arena to tick), then the block entities, then the block entities that waited.
     pub fn tick_entities(&mut self) {
+        self.entities.tick_graveyard(&self.players);
         let mut i = 0;
         while i < self.level_entities.len() {
             let mut e = self.level_entities.remove(i);
@@ -1343,6 +1334,7 @@ impl Level {
         for &id in &to_remove {
             if let Some(e) = self.entities.remove(id) {
                 self.entity_removed(&*e);
+                self.entities.bury(e);
             }
         }
 
@@ -1384,6 +1376,7 @@ impl Level {
                         }
                     }
                     self.entity_removed(&*e);
+                    self.entities.bury(e);
                     continue;
                 }
             }
@@ -1536,10 +1529,11 @@ impl Level {
         }
     }
 
-    /// Drops the item `item` as an entity at `(x, y, z)`, with a pickup delay (`Tile.popResource`). WP07: the item
-    /// entity; until then the item is lost.
+    /// Drops the item `item` as an entity at `(x, y, z)`, with a pickup delay (`Tile.popResource`).
     pub fn spawn_item_entity(&mut self, x: f64, y: f64, z: f64, item: ItemStack, throw_time: i32) {
-        let _ = (x, y, z, item, throw_time);
+        let mut e = crate::entity::item::ItemEntity::new(self, x, y, z, item);
+        e.throw_time = throw_time;
+        self.add_entity(Box::new(e));
     }
 
     // ---- Scheduled ticks ----------------------------------------------------------------------------------------------
@@ -1982,22 +1976,22 @@ mod tests {
         remove: bool,
     }
 
-    impl Entity for Walker {
-        fn base(&self) -> &EntityBase {
+    impl std::ops::Deref for Walker {
+        type Target = EntityBase;
+
+        fn deref(&self) -> &EntityBase {
             &self.base
         }
+    }
 
-        fn base_mut(&mut self) -> &mut EntityBase {
+    impl std::ops::DerefMut for Walker {
+        fn deref_mut(&mut self) -> &mut EntityBase {
             &mut self.base
         }
+    }
 
-        fn as_any(&self) -> &dyn Any {
-            self
-        }
-
-        fn as_any_mut(&mut self) -> &mut dyn Any {
-            self
-        }
+    impl Entity for Walker {
+        crate::entity_common!(crate::entity::EntityKind::Other);
 
         fn tick(&mut self, level: &mut Level) {
             // Out of the arena while it ticks.
@@ -2031,7 +2025,8 @@ mod tests {
         level.tick_entities();
         assert_eq!(*log.lock().unwrap(), ["one", "two", "three"]);
         assert_eq!(level.entities.order, [EntityId(1), EntityId(3)]);
-        assert!(level.entities.get(EntityId(2)).is_none());
+        assert!(level.entities.get(EntityId(2)).is_some_and(|e| e.base().removed), "buried: found, removed");
+        assert!(level.entities.get_mut(EntityId(2)).is_none(), "not in the level");
         let (old, new) = (level.get_chunk(0, 0).unwrap(), level.get_chunk(1, 0).unwrap());
         assert!(!old.entity_blocks[4].contains(&EntityId(1)) && new.entity_blocks[4].contains(&EntityId(1)));
         assert!(!old.entity_blocks[4].contains(&EntityId(2)));

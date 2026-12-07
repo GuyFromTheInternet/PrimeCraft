@@ -158,10 +158,10 @@ pub fn dump_chunk(label: &str, level: &Level, chunk: &pc_world::chunk::LevelChun
     for (i, ids) in chunk.entity_blocks.iter().enumerate() {
         for &id in ids {
             let e = level.entities.get(id).expect("listed entities are in the arena");
-            let stored = e.downcast_ref::<pc_storage::entities::StoredEntity>().unwrap();
+            let save_id = pc_world::entity::entity_io::get_encode_id(e.kind()).unwrap_or("null");
             let saved = save_entity(e).map_or("-".to_owned(), |t| crc(&nbt(&t)));
             let b = e.base();
-            out.push(format!("  entity {i} {} {:?} {:?} {:?} {saved}", stored.save_id, b.x, b.y, b.z));
+            out.push(format!("  entity {i} {save_id} {:?} {:?} {:?} {saved}", b.x, b.y, b.z));
         }
     }
     for (_, entity) in chunk.block_entities.iter() {

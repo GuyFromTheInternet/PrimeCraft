@@ -19,5 +19,9 @@ flate2.workspace = true
 name = "level_access"
 harness = false
 
+[[bench]]
+name = "entity_tick"
+harness = false
+
 [lints]
 workspace = true

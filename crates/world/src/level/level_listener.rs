@@ -39,4 +39,7 @@ pub trait LevelListener: Send {
 
     /// `levelEvent(source, type, x, y, z, data)`: `source` is the player who caused it, if one did.
     fn level_event(&mut self, source: Option<EntityId>, type_: i32, x: i32, y: i32, z: i32, data: i32) {}
+
+    /// `broadcastEntityEvent(e, event)`: the server's level sends the event to the players who see the entity.
+    fn entity_event(&mut self, id: EntityId, event: i8) {}
 }
