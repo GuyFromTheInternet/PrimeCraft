@@ -129,6 +129,9 @@ pub struct BlockRenderer<'a> {
     falling_light: [f32; 6 * 4 * 4],
     /// The shape being drawn: Java's `tt.xx0` to `tt.zz1`.
     pub shape: Aabb,
+    /// `PistonArmTile.headIcon`: the front of every piston arm drawn while it is set. The moving-piston renderer
+    /// (WP17) sets it to the piston's own top while it draws a retracting piston's arm, as Java set it on the block.
+    pub arm_head: Option<Icon>,
 }
 
 impl<'a> BlockRenderer<'a> {
@@ -164,6 +167,7 @@ impl<'a> BlockRenderer<'a> {
             edge_open: [false; 4],
             falling_light: [0.0; 6 * 4 * 4],
             shape: FULL,
+            arm_head: None,
         }
     }
 
@@ -181,8 +185,16 @@ impl<'a> BlockRenderer<'a> {
         }
     }
 
+    /// [`BlockRenderer::arm_head`], for the face of a piston arm it covers: the one the arm faces.
+    fn arm_head(&self, tt: &dyn Block, face: i32, data: i32) -> Option<Icon> {
+        self.arm_head.filter(|_| tt.id() == ids::PISTON_ARM && face == data & 7)
+    }
+
     /// `tt.getTexture(level, x, y, z, face)`.
     fn texture_at(&self, tt: &dyn Block, x: i32, y: i32, z: i32, face: i32) -> Icon {
+        if let Some(head) = self.arm_head(tt, face, self.level.get_data(x, y, z)) {
+            return head;
+        }
         match self.leaf(tt) {
             Some(leaf) => leaf.get_texture_fancy(self.level.get_data(x, y, z)),
             None => tt.get_texture_at(self.level, x, y, z, face),
@@ -191,6 +203,9 @@ impl<'a> BlockRenderer<'a> {
 
     /// `tt.getTexture(face, data)`.
     fn texture_data(&self, tt: &dyn Block, face: i32, data: i32) -> Icon {
+        if let Some(head) = self.arm_head(tt, face, data) {
+            return head;
+        }
         match self.leaf(tt) {
             Some(leaf) => leaf.get_texture_fancy(data),
             None => tt.get_texture_data(face, data),
