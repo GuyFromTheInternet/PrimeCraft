@@ -248,6 +248,12 @@ impl LevelChunk {
         y
     }
 
+    /// `recalcBlockLights`: empty in b1.7.3, kept so the code that calls it ports line for line.
+    pub fn recalc_block_lights(&mut self) {}
+
+    /// `lightLava`: empty in b1.7.3, kept so the code that calls it ports line for line.
+    pub fn light_lava(&mut self) {}
+
     /// `recalcHeightmapOnly`: the heightmap and the lowest height, from the blocks.
     pub fn recalc_heightmap_only(&mut self) {
         let mut min = 127;
