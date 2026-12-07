@@ -42,6 +42,15 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 
 A package can start as soon as everything it depends on is merged.
 
+**Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
+each one when the second package merges:
+- **WP02 + WP03:**
+  - `Level` holds the `Dimension` and its `BiomeSource`, replacing WP02's placeholders;
+  - a `LevelChunk` is built from `pc_worldgen::ChunkBlocks`, with `recalcHeightmap`;
+  - `Level` implements `pc_world::dimension::SpawnLevel`;
+  - decide whether a chunk keeps the `BiomeBlock` that terrain already computed.
+- **WP01 + WP02:** `ItemStack` and block entity NBT on pc-nbt, replacing WP02's placeholders.
+
 ## Status
 
 | WP | name | status |
@@ -49,7 +58,7 @@ A package can start as soon as everything it depends on is merged.
 | WP00 | shell | done |
 | WP01 | NBT, region files, level.dat | in progress (wave 1) |
 | WP02 | world core | in progress (wave 1) |
-| WP03 | noise, biomes, dimensions, terrain | in progress (wave 1) |
+| WP03 | noise, biomes, dimensions, terrain | done |
 | WP04 | GPU layer, textures, core shaders | in progress (wave 1) |
 | WP05 | block behaviour, block entities | wave 3 |
 | WP06 | items, crafting, inventories | wave 3 |
@@ -282,7 +291,8 @@ Also every block entity: chest, furnace, dispenser, sign, mob spawner, note bloc
   - animals, monsters, `Player` (the shared part), items, boats, minecarts, TNT, falling blocks;
   - projectiles, paintings, lightning;
 - `SynchedEntityData`;
-- `EntityIO` (save ids and NBT);
+- `EntityIO` (save ids and NBT), including the mapping that turns the biomes' mob lists (save ids with weights,
+  WP03) into `Biome.getMobs(MobCategory)`;
 - `MobCategory`;
 - the pathfinder.
 
@@ -323,6 +333,11 @@ faithful, and every random call stays in order.
 
 **Needs:** WP03, WP05 (plants' survival rules), WP07 (animals at generation). **Owns:** `pc_worldgen::feature`,
 `pc_worldgen::structure`, the `postProcess` of each level source, `MobSpawner.postProcessSpawnMobs`.
+
+From WP03 (docs/reports/WP03.md):
+- The level sources keep every noise generator as a public field, `forestNoise` included.
+- They keep no `Random`, so `postProcess` makes its own `JavaRandom`, seeded as b1.7.3 seeds it.
+- `Biome::get_tree_feature` returns a `TreeKind` after the same random draws; build the feature from it.
 
 **Acceptance**
 - **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
