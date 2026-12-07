@@ -41,3 +41,6 @@ fullscreen.
 
 Minecraft belongs to Mojang. PrimeCraft is not an official Minecraft product and is not approved by or associated
 with Mojang or Microsoft.
+
+`crates/core/src/java_math.rs`, the port of HotSpot's `Math.sin` and `Math.cos` (Intel's LIBM stubs in OpenJDK), is
+derived from OpenJDK and licensed under GPL-2.0-only, as they are; its copyright and licence notices are at its top.
