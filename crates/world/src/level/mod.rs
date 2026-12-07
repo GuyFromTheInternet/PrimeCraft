@@ -22,8 +22,9 @@
 //!   The level keeps `tileEntityList` as `(place, serial)` pairs and ticks each one taken out of its chunk; a block
 //!   entity that a chunk let go while it was still listed (the furnace's `setLit` leaves one) is kept as an orphan and
 //!   still ticks, as the Java object did.
-//! - **Light** lives in the chunk sections, and the level reads and writes it with plain accessors. The light engine
-//!   is WP08's: [`Level::update_light`] is where updates go, and does nothing until then.
+//! - **Light** lives in the chunk sections, and the level reads and writes it with plain accessors. The level holds
+//!   the light engine ([`crate::light::engine`]): [`Level::update_light`] queues b1.7.3's boxes, and
+//!   [`Level::update_lights`] settles the light where b1.7.3 drained its queue.
 //!
 //! # For the work packages that build on it
 //!
@@ -36,8 +37,11 @@
 //! - **WP07 (entities):** replace the placeholder entity, fill [`Level::spawn_item_entity`], the riding and
 //!   sleeping-player stubs, and the entity listeners. [`Level::get_cubes_into`] and [`Level::get_entities_into`] are the
 //!   collision queries; [`Level::clip`] is the ray pick.
-//! - **WP08 (light):** [`Level::update_light`], [`Level::update_lights`] and the pending count are the seam. The chunk
-//!   edits already call `update_light` with Java's boxes and in Java's order.
+//! - **WP08 (light), done:** the chunk edits call [`Level::update_light`] with Java's boxes in Java's order; the engine
+//!   repairs the light when [`Level::update_lights`] runs, and tells the listeners which sections changed
+//!   ([`LevelListener::section_light_changed`]). New chunks come in [`LightState::Unlit`](crate::light::LightState)
+//!   unless a worker lit them ([`crate::light::light_chunk`]); a chunk read with its saved light should come in
+//!   `Joined`.
 //! - **WP11 (server level):** the whole-level tick (weather, sky darkness, random ticks, mob spawning, saving), the
 //!   chunk cache, and the scheduled-tick wheel that replaces [`ScheduledTicks`]. `rand_value` is the random-tick
 //!   picker's state.

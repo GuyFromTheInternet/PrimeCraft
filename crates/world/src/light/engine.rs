@@ -104,6 +104,7 @@ pub struct LightEngine {
     boxes: Vec<LightUpdate>,
     removal: Vec<Node>,
     removed: Vec<Node>,
+    joins: Vec<Node>,
     increase: [Vec<Node>; 16],
     dirty: Vec<(i32, i32, i32)>,
     chunk_scratch: Option<Box<ChunkLightScratch>>,
@@ -411,48 +412,74 @@ impl Pass<'_, '_> {
         }
     }
 
-    /// Lets light from `(x, y, z)` into its neighbour `(nx, ny, nz)` if that raises it. A faced light's glow comes in
-    /// through [`Self::check`].
-    fn let_in(&mut self, x: i32, y: i32, z: i32, nx: i32, ny: i32, nz: i32) {
-        let r = rules();
-        let tile = self.world.tile(x, y, z);
-        if !self.sky && r.faced[tile as usize & 255] {
-            self.check(nx, ny, nz);
-            return;
-        }
-        let ntile = self.world.tile(nx, ny, nz) as usize & 255;
-        if r.opaque[ntile] {
-            return;
-        }
-        let candidate = self.world.light(self.sky, x, y, z) - r.attenuation[ntile] as i32;
-        if candidate > self.world.light(self.sky, nx, ny, nz) {
-            self.set(nx, ny, nz, candidate);
-            self.engine.stats.raised += 1;
-            self.push_increase(nx, ny, nz, candidate);
-        }
-    }
-
-    /// Joins the chunk at `(cx, cz)` to its neighbour across the face towards `(dx, dz)`.
+    /// Joins the chunk at `(cx, cz)` to its neighbour across the face towards `(dx, dz)`: every place on either side
+    /// checked against the rule if `full`, else light let across where it raises the place it comes into.
     fn join_face(&mut self, cx: i32, cz: i32, dx: i32, dz: i32, full: bool) {
-        for i in 0..16 {
-            // `a` on this chunk's side of the face, `b` facing it on the neighbour's.
+        // Place `i` along the face on this chunk's side, and the place facing it on the neighbour's.
+        let pair = |i: i32| {
             let (ax, az) = match (dx, dz) {
                 (-1, 0) => (cx * 16, cz * 16 + i),
                 (1, 0) => (cx * 16 + 15, cz * 16 + i),
                 (0, -1) => (cx * 16 + i, cz * 16),
                 _ => (cx * 16 + i, cz * 16 + 15),
             };
-            let (bx, bz) = (ax + dx, az + dz);
-            for y in 0..128 {
-                if full {
+            (ax, az, ax + dx, az + dz)
+        };
+        if full {
+            for i in 0..16 {
+                let (ax, az, bx, bz) = pair(i);
+                for y in 0..128 {
                     self.check(ax, y, az);
                     self.check(bx, y, bz);
-                } else {
-                    self.let_in(ax, y, az, bx, y, bz);
-                    self.let_in(bx, y, bz, ax, y, az);
+                }
+            }
+            return;
+        }
+        // The pairs are compared reading the two chunks directly, and the raises gathered (a level of 0 asks for a
+        // check against the rule, for a place beside a faced light), then made.
+        let r = rules();
+        let (layer, sky) = (self.layer(), self.sky);
+        let (Some(a), Some(b)) = (self.world.chunks.get(cx, cz), self.world.chunks.get(cx + dx, cz + dz)) else {
+            return;
+        };
+        let joins = &mut self.engine.joins;
+        joins.clear();
+        for i in 0..16 {
+            let (ax, az, bx, bz) = pair(i);
+            let (alx, alz, blx, blz) = (ax & 15, az & 15, bx & 15, bz & 15);
+            for y in 0..128 {
+                let ta = a.get_tile(alx, y, alz) as usize & 255;
+                let tb = b.get_tile(blx, y, blz) as usize & 255;
+                let la = a.get_brightness(layer, alx, y, alz);
+                let lb = b.get_brightness(layer, blx, y, blz);
+                if !sky && r.faced[ta] {
+                    joins.push(Node::new(bx, y, bz, 0));
+                }
+                if !sky && r.faced[tb] {
+                    joins.push(Node::new(ax, y, az, 0));
+                }
+                let into_b = la - r.attenuation[tb] as i32;
+                if !r.opaque[tb] && into_b > lb {
+                    joins.push(Node::new(bx, y, bz, into_b));
+                }
+                let into_a = lb - r.attenuation[ta] as i32;
+                if !r.opaque[ta] && into_a > la {
+                    joins.push(Node::new(ax, y, az, into_a));
                 }
             }
         }
+        let joins = std::mem::take(&mut self.engine.joins);
+        for node in &joins {
+            let (x, y, z, level) = (node.x, node.y as i32, node.z, node.level as i32);
+            if level == 0 {
+                self.check(x, y, z);
+            } else if level > self.world.light(sky, x, y, z) {
+                self.set(x, y, z, level);
+                self.engine.stats.raised += 1;
+                self.push_increase(x, y, z, level);
+            }
+        }
+        self.engine.joins = joins;
     }
 
     /// A place's own light: 15 at or above its column's height for sky light; for block light its emission, or the

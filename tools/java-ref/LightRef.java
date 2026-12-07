@@ -73,6 +73,8 @@ public class LightRef {
         Level level;
         ChunkSource levelSource;
         boolean populate = true;
+        /** Runs after a new chunk is in and before the chunks round it are populated (gendiff's "lit" variant). */
+        java.util.function.BiConsumer<Integer, Integer> beforePopulate;
         final Map<Long, LevelChunk> chunks = new HashMap<>();
         LevelChunk empty;
 
@@ -105,6 +107,9 @@ public class LightRef {
             if (!this.populate) {
                 c.terrainPopulated = true;
                 return c;
+            }
+            if (this.beforePopulate != null) {
+                this.beforePopulate.accept(x, z);
             }
             if (!c.terrainPopulated && this.hasChunk(x + 1, z + 1) && this.hasChunk(x, z + 1) && this.hasChunk(x + 1, z)) {
                 this.postProcess(this, x, z);
@@ -157,6 +162,9 @@ public class LightRef {
 
         RefLevel(Dimension dimension, long seed) {
             super(new MemoryLevelStorage(), "ref", dimension, seed);
+            // b1.7.3 seeds the level random from the clock, and population's lava springs flow with it (instaTick),
+            // so two runs would make different lava. A fixed seed makes every run the same.
+            this.random.setSeed(seed);
         }
 
         protected ChunkSource createChunkSource() {
@@ -764,6 +772,7 @@ public class LightRef {
     }
 
     public static void main(String[] args) throws Exception {
+        java.util.Locale.setDefault(java.util.Locale.ROOT);
         java.io.PrintStream stdout = System.out;
         System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
         Tile.tiles[1].getClass();
@@ -783,14 +792,11 @@ public class LightRef {
                 }
             }
             case "bench" -> bench();
-            case "gendiff" -> gendiff();
-            case "probe" -> probe();
+            case "gendiff" -> gendiff(args);
             default -> throw new IllegalArgumentException("mode: data, bench or gendiff");
         }
     }
 
-    static void bench() {
-    }
 
     /** LightUpdate's rule at one place: what b1.7.3 would set there from its neighbours. */
     static int rule(Level level, LightLayer layer, int x, int y, int z) {
@@ -837,25 +843,178 @@ public class LightRef {
         return n;
     }
 
-    static void gendiff() {
+    // ---- The big dig (RESEARCH.md section 2) ------------------------------------------------------------------
+
+    /** Half the width of the dig: it is 2 * DIG_R + 1 = 49 blocks across. */
+    static final int DIG_R = 24;
+
+    static final int RUNS = 7;
+
+    static void bench() {
+        System.err.println("JIT warm-up: the same dig at (2000, 2000), twice");
+        benchDig(2000, 2000, false);
+        benchDig(2000, 2000, false);
+        System.err.println("measured: the dig at (3000, 3000)");
+        double[][] runs = new double[RUNS][];
+        for (int i = 0; i < RUNS; i++) {
+            runs[i] = benchDig(3000, 3000, i == 0);
+        }
+        System.err.printf("medians of %d digs: new chunks %.3f ms each; drain cavern %.2f ms, glowstone %.2f ms, opened %.2f ms, all three %.2f ms%n",
+            RUNS, median(runs, 0), median(runs, 1), median(runs, 2), median(runs, 3), median(runs, 4));
     }
 
-    static void probe() {
-        for (boolean populate : new boolean[]{false, true}) {
-            RefLevel level = newLevel(0, 42L, populate);
-            for (int cx = 1; cx <= 5; cx++) {
-                for (int cz = -4; cz <= 0; cz++) {
-                    level.source.create(cx, cz);
+    static double median(double[][] runs, int k) {
+        double[] v = new double[runs.length];
+        for (int i = 0; i < runs.length; i++) {
+            v[i] = runs[i][k];
+        }
+        java.util.Arrays.sort(v);
+        return v[v.length / 2];
+    }
+
+    /**
+     * The harness's dig scene on seed 4242, unpopulated terrain (pc-worldgen makes the same blocks): a 49 x 21 x 49
+     * cavern dug from 40 to 20 blocks under the ground at (ox, oz), 100 glowstone set in its roof, then the 49 x 18 x 49
+     * blocks from the roof to 2 under the ground opened. Every edit is setTileNoUpdate, which asks for b1.7.3's light
+     * updates and nothing else. Each phase's edits are timed, then the drain of the light queue; crates/worldgen/
+     * examples/light_bench.rs does the same in Rust.
+     */
+    static double[] benchDig(int ox, int oz, boolean print) {
+        RefLevel level = newLevel(0, 4242L, false);
+        int cx0 = (ox - DIG_R - 32) >> 4, cz0 = (oz - DIG_R - 32) >> 4;
+        int cx1 = (ox + DIG_R + 32) >> 4, cz1 = (oz + DIG_R + 32) >> 4;
+        long create = 0, light = 0;
+        int made = 0;
+        for (int cx = cx0; cx <= cx1; cx++) {
+            for (int cz = cz0; cz <= cz1; cz++) {
+                long t0 = System.nanoTime();
+                level.source.create(cx, cz);
+                long t1 = System.nanoTime();
+                drain(level);
+                create += t1 - t0;
+                light += System.nanoTime() - t1;
+                made++;
+            }
+        }
+        int oy = level.getTopSolidBlock(ox, oz);
+        int rx0 = (ox - DIG_R) >> 4, rz0 = (oz - DIG_R) >> 4, rx1 = (ox + DIG_R) >> 4, rz1 = (oz + DIG_R) >> 4;
+        if (print) {
+            System.err.printf("  %d chunks: making them %.3f ms each, then draining their light %.3f ms each%n", made,
+                create / 1e6 / made, light / 1e6 / made);
+            System.err.printf("  ground at y %d%n", oy);
+        }
+        double[] times = new double[5];
+        times[0] = light / 1e6 / made;
+        times[1] = phase(level, "cavern", print, rx0, rz0, rx1, rz1, () -> fillNoUpdate(level, ox - DIG_R, oy - 40, oz - DIG_R, ox + DIG_R, oy - 20, oz + DIG_R, 0)) / 1e6;
+        times[2] = phase(level, "glowstone", print, rx0, rz0, rx1, rz1, () -> {
+            for (int i = 0; i < 100; i++) {
+                level.setTileNoUpdate(ox + (i * 7) % 49 - DIG_R, oy - 19, oz + (i * 31) % 49 - DIG_R, Tile.lightGem.id);
+            }
+        }) / 1e6;
+        times[3] = phase(level, "opened", print, rx0, rz0, rx1, rz1, () -> fillNoUpdate(level, ox - DIG_R, oy - 19, oz - DIG_R, ox + DIG_R, oy - 2, oz + DIG_R, 0)) / 1e6;
+        times[4] = times[1] + times[2] + times[3];
+        return times;
+    }
+
+    static void fillNoUpdate(Level level, int x0, int y0, int z0, int x1, int y1, int z1, int tile) {
+        for (int x = x0; x <= x1; x++) {
+            for (int z = z0; z <= z1; z++) {
+                for (int y = y0; y <= y1; y++) {
+                    level.setTileNoUpdate(x, y, z, tile);
                 }
             }
-            System.err.printf("populate %s, before drain: pending %d, inconsistent sky %d block %d%n", populate, level.getPendingLightUpdates(),
-                inconsistent(level, LightLayer.Sky, 2, -3, 4, -1), inconsistent(level, LightLayer.Block, 2, -3, 4, -1));
-            drain(level);
-            System.err.printf("populate %s, after drain: inconsistent sky %d block %d%n", populate,
-                inconsistent(level, LightLayer.Sky, 2, -3, 4, -1), inconsistent(level, LightLayer.Block, 2, -3, 4, -1));
-            int[] hist = new int[16];
-            for (int x = 32; x < 80; x++) for (int z = -48; z < 0; z++) for (int y = 0; y < 128; y++) hist[level.getBrightness(LightLayer.Sky, x, y, z)]++;
-            System.err.println(java.util.Arrays.toString(hist));
         }
+    }
+
+    /** Times the edits, then the drain; answers the drain's nanoseconds. */
+    static long phase(RefLevel level, String name, boolean print, int rx0, int rz0, int rx1, int rz1, Runnable edits) {
+        long t0 = System.nanoTime();
+        edits.run();
+        long t1 = System.nanoTime();
+        int pending = level.getPendingLightUpdates();
+        drain(level);
+        long t2 = System.nanoTime();
+        if (!print) {
+            return t2 - t1;
+        }
+        System.err.printf("  %-9s edits %8.2f ms, %7d boxes queued, drain %9.2f ms; then off the rule: sky %d, block %d%n", name,
+            (t1 - t0) / 1e6, pending, (t2 - t1) / 1e6, inconsistent(level, LightLayer.Sky, rx0 - 1, rz0 - 1, rx1 + 1, rz1 + 1),
+            inconsistent(level, LightLayer.Block, rx0 - 1, rz0 - 1, rx1 + 1, rz1 + 1));
+        return t2 - t1;
+    }
+
+    // ---- What population reads ---------------------------------------------------------------------------------
+
+    /**
+     * Population reads light (lakes turn dirt to grass where the sky reaches, flowers and reeds want light 8 or the
+     * sky, mushrooms less than 13, snow and ice less than 10 of block light). b1.7.3 reads its own light at that moment.
+     * The Rust engine settles light everywhere b1.7.3 leaves it wrong, so a world made with it may differ. This makes a
+     * square of chunks three times and counts the blocks that differ from b1.7.3's own:
+     * - "joined": before each chunk is made, the light round it is settled (the Rust engine runs between chunks, and a
+     *   new chunk is populated before the engine lights it: its light is recalcHeightmap's, as in b1.7.3);
+     * - "lit": the light is settled again after the new chunk is in and before population (the engine runs, or a worker
+     *   lit the chunk, before population).
+     */
+    static void gendiff(String[] args) {
+        if (args.length > 3) {
+            gendiffRegion(Long.parseLong(args[1]), Integer.parseInt(args[2]), Integer.parseInt(args[3]), 8);
+            return;
+        }
+        gendiffRegion(42L, 0, 0, 8);
+        gendiffRegion(4242L, 184, 184, 8);
+    }
+
+    static void gendiffRegion(long seed, int cx0, int cz0, int side) {
+        Map<Long, byte[]> natural = makeRegion(seed, cx0, cz0, side, 0);
+        for (int variant = 1; variant <= 2; variant++) {
+            Map<Long, byte[]> other = makeRegion(seed, cx0, cz0, side, variant);
+            Map<String, Integer> changes = new java.util.TreeMap<>();
+            int differ = 0, chunks = 0;
+            for (int cx = cx0; cx < cx0 + side - 1; cx++) {
+                for (int cz = cz0; cz < cz0 + side - 1; cz++) {
+                    byte[] a = natural.get(key(cx, cz)), b = other.get(key(cx, cz));
+                    boolean any = false;
+                    for (int i = 0; i < a.length; i++) {
+                        if (a[i] != b[i]) {
+                            differ++;
+                            any = true;
+                            changes.merge((a[i] & 255) + " -> " + (b[i] & 255), 1, Integer::sum);
+                            if (differ <= 12) {
+                                System.err.printf("    (%d, %d, %d): %d -> %d%n", cx * 16 + (i >> 11), i & 127, cz * 16 + (i >> 7 & 15), a[i] & 255, b[i] & 255);
+                            }
+                        }
+                    }
+                    chunks += any ? 1 : 0;
+                }
+            }
+            System.err.printf("seed %d, chunks (%d, %d) + %d, %s: %d blocks differ from b1.7.3's world, in %d of %d populated chunks %s%n",
+                seed, cx0, cz0, side, variant == 1 ? "joined" : "lit", differ, chunks, (side - 1) * (side - 1), changes);
+        }
+    }
+
+    /** Makes and populates a square of chunks, x-major, draining the light after each; answers their blocks. */
+    static Map<Long, byte[]> makeRegion(long seed, int cx0, int cz0, int side, int variant) {
+        long t = System.nanoTime();
+        RefLevel level = newLevel(0, seed, true);
+        if (variant == 2) {
+            level.source.beforePopulate = (x, z) -> settle(level, x - 3, z - 3, x + 3, z + 3);
+        }
+        for (int cx = cx0; cx < cx0 + side; cx++) {
+            for (int cz = cz0; cz < cz0 + side; cz++) {
+                if (variant == 1) {
+                    settle(level, cx - 3, cz - 3, cx + 3, cz + 3);
+                }
+                level.source.create(cx, cz);
+                drain(level);
+            }
+        }
+        Map<Long, byte[]> blocks = new HashMap<>();
+        for (int cx = cx0; cx < cx0 + side; cx++) {
+            for (int cz = cz0; cz < cz0 + side; cz++) {
+                blocks.put(key(cx, cz), level.source.chunks.get(key(cx, cz)).blocks.clone());
+            }
+        }
+        System.err.printf("  (variant %d made in %.1f s)%n", variant, (System.nanoTime() - t) / 1e9);
+        return blocks;
     }
 }
