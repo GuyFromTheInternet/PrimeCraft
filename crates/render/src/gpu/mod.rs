@@ -1,16 +1,52 @@
-//! The GPU: one wgpu device and queue for the whole game, a window surface to show frames in, shader modules, and
-//! offscreen targets.
+//! The GPU layer (Java: `net.minecraft.client.renderer.gpu`): one wgpu device and queue for the whole game, a window
+//! surface and offscreen targets, and what every draw goes through.
+//!
+//! - [`RenderSystem`] ([`pipelines`]) replaces the Java `RenderSystem`'s OpenGL state machine: the bind group layouts,
+//!   the frame's uniforms and inputs, and a cache of pipelines keyed by the state a draw needs, each made once.
+//! - [`state`]: what one draw needs ([`DrawState`]): its pipeline state, its uniforms and its texture, set with
+//!   methods named as `RenderSystem`'s were.
+//! - [`DrawList`] ([`draw_list`]): draws recorded during a frame and encoded into a render pass, with their vertices
+//!   and uniforms uploaded once. The [`crate::tesselator::Tesselator`] draws through it.
+//! - [`vertex_layout`]: PrimeCraft's packed 32-byte vertex. [`bindings`]: the bind group layout. Read both before
+//!   building a pipeline on the core shaders.
+//! - [`SceneTarget`], [`bloom`], [`FullscreenPass`]: the scene's picture, its bloom, and putting the frame together.
+//! - [`Mesh`], [`QuadIndexBuffer`], [`matrix`] (the matrix stack on glam), [`FrameUniforms`], [`FrameProfiler`].
 //!
 //! Unlike the Java renderer's OpenGL context, the device and queue may be used from any thread: mesh workers upload
-//! their buffers with `queue.write_buffer` themselves, and only command submission order matters.
+//! their buffers with `queue.write_buffer` themselves ([`Mesh::upload`]), and only command submission order matters.
 
+pub mod bindings;
+pub mod bloom;
+pub mod draw_list;
+pub mod frame_profiler;
+pub mod frame_uniforms;
+pub mod fullscreen_pass;
+pub mod matrix;
+pub mod mesh;
+pub mod pipelines;
+pub mod quad_index_buffer;
+pub mod scene_target;
 mod shader;
+pub mod state;
 mod surface;
 mod target;
+pub mod vertex_layout;
 
-pub use shader::create_shader_module;
+pub use bindings::{BindLayouts, FrameInputs, Material};
+pub use draw_list::{DrawKind, DrawList, Loads, Mode, RenderTarget};
+pub use frame_profiler::FrameProfiler;
+pub use frame_uniforms::FrameUniforms;
+pub use fullscreen_pass::FullscreenPass;
+pub use matrix::MatrixStack;
+pub use mesh::Mesh;
+pub use pipelines::{PipelineCache, PipelineKey, Program, RenderSystem, TargetFormats, Topology};
+pub use quad_index_buffer::QuadIndexBuffer;
+pub use scene_target::SceneTarget;
+pub use shader::{PROGRAMS, create_shader_module};
+pub use state::{BlendFunc, DrawState, DrawUniforms, MatrixMode, PipelineState};
 pub use surface::WindowSurface;
 pub use target::OffscreenTarget;
+pub use vertex_layout::Vertex;
 
 use std::sync::{Arc, OnceLock};
 
@@ -36,6 +72,17 @@ static DESCRIPTION: OnceLock<String> = OnceLock::new();
 pub fn describe() -> Option<&'static str> {
     DESCRIPTION.get().map(String::as_str)
 }
+
+/// The optional features the renderer uses where the adapter has them, each with a fallback where it does not:
+/// - timestamp queries, inside encoders too, for the frame profiler's GPU times (none without them);
+/// - rendering to RG11B10 floats, for the glow and the bloom as the Java game kept them (RGBA16F without);
+/// - filtering 32-bit floats, for a shadow map of moments as SunShadow kept it (WP16 chooses);
+/// - indirect draws starting at any instance, for the terrain's section offsets in a multi-draw (WP14 chooses).
+pub const OPTIONAL_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
+    .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
+    .union(wgpu::Features::RG11B10UFLOAT_RENDERABLE)
+    .union(wgpu::Features::FLOAT32_FILTERABLE)
+    .union(wgpu::Features::INDIRECT_FIRST_INSTANCE);
 
 /// The device, its queue, and what made them.
 pub struct Gpu {
@@ -72,12 +119,9 @@ impl Gpu {
         }))
         .map_err(|e| GpuError::NoAdapter(e.to_string()))?;
 
-        // Timestamp queries feed the frame profiler where the adapter has them; nothing else is optional yet. A
-        // renderer port that needs a feature asks for it here, with a fallback where it is missing.
-        let wanted = wgpu::Features::TIMESTAMP_QUERY;
         let (device, queue) = pollster::block_on(adapter.request_device(&wgpu::DeviceDescriptor {
             label: Some("PrimeCraft"),
-            required_features: adapter.features() & wanted,
+            required_features: adapter.features() & OPTIONAL_FEATURES,
             required_limits: adapter.limits(),
             ..Default::default()
         }))
@@ -95,5 +139,10 @@ impl Gpu {
         tracing::info!("drawing with {description}");
         let _ = DESCRIPTION.set(description);
         Ok(Gpu { instance, adapter, device, queue })
+    }
+
+    /// Whether the device was made with an optional feature (see [`OPTIONAL_FEATURES`]).
+    pub fn has(&self, feature: wgpu::Features) -> bool {
+        self.device.features().contains(feature)
     }
 }

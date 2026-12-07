@@ -35,6 +35,7 @@ parking_lot = "0.12"
 rayon = "1"                                    # worker pools: terrain noise, meshing, lighting
 glam = { version = "0.30", features = ["bytemuck"] } # render-side math only; gameplay math is pc-core's, bit-exact to Java
 wgpu = "31"                                    # the GPU: Vulkan, DX12 or Metal (GL as a last resort)
+naga = { version = "31", features = ["wgsl-in"] } # tests: validates every WGSL program without a GPU (the naga wgpu 31 uses)
 winit = "0.30"                                 # windows and input
 pollster = "0.4"                               # blocks on wgpu's few async calls (adapter, device, readback)
 bytemuck = { version = "1", features = ["derive"] } # plain-old-data vertex and uniform structs

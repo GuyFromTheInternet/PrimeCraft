@@ -7,5 +7,6 @@
 
 pub mod gpu;
 pub mod shell;
+pub mod tesselator;
 
 pub use gpu::{Gpu, GpuError, OffscreenTarget, WindowSurface};
