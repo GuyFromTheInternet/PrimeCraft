@@ -7,6 +7,7 @@
 
 pub mod colormap;
 pub mod culling;
+pub mod font;
 pub mod gpu;
 pub mod level_renderer;
 pub mod model;

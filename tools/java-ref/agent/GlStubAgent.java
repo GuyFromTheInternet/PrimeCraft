@@ -26,7 +26,7 @@ import java.util.List;
  *   Java and still works.
  * - Mesh.upload, Mesh.draw and RenderSystem.draw first call {@link Sink}'s methods, so a reference sees each mesh as it
  *   is built and each draw with the state current then. RenderSystem.draw and drawVertexArray then return: with no
- *   shader programs they would fail.
+ *   shader programs they would fail. Textures.getTexture(BufferedImage) returns 0 at once.
  *
  * Nothing under the Java project changes.
  *
@@ -87,6 +87,9 @@ public class GlStubAgent {
                 } else if (name.equals("net/minecraft/client/renderer/gpu/RenderSystem")
                         && m.methodName().equalsString("drawVertexArray")) {
                     code = returnAtStart().andThen(code);
+                } else if (name.equals("net/minecraft/client/renderer/Textures")
+                        && is(m, "getTexture", "(Ljava/awt/image/BufferedImage;)I")) {
+                    code = returnZeroAtStart().andThen(code);
                 }
                 cb.transformMethod(m, MethodTransform.transformingCode(code));
             } else {
@@ -105,6 +108,20 @@ public class GlStubAgent {
         return new CodeTransform() {
             public void atStart(CodeBuilder b) {
                 b.return_();
+            }
+
+            public void accept(CodeBuilder b, CodeElement e) {
+                b.with(e);
+            }
+        };
+    }
+
+    /** An int method's body made to return 0 at once: Textures.getTexture, which would upload with no context. */
+    static CodeTransform returnZeroAtStart() {
+        return new CodeTransform() {
+            public void atStart(CodeBuilder b) {
+                b.iconst_0();
+                b.ireturn();
             }
 
             public void accept(CodeBuilder b, CodeElement e) {

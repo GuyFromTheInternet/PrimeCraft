@@ -47,6 +47,14 @@ import net.minecraft.client.renderer.gpu.RenderSystem;
  * "models" renders every model in poses drawn from a seeded generator, with the model-view matrix starting from
  * identity, and writes for each pose its inputs and each part's draw: the mesh drawn and the model-view matrix then.
  * Each mesh's vertices are written once, as built, as hex bytes in the game's vertex layout.
+ *
+ *   CPF="$CP;D:/Downoloads/MinecraftMod/minecraft/jars/deobfuscated.jar"
+ *   "$JDK/java" -javaagent:target/glstub/agent.jar -cp "$CPF" tools/java-ref/EntityRenderRef.java font \
+ *     crates/render/tests/data/font.txt.gz
+ *
+ * "font" builds the Font from b1.7.3's font sheet and PrimeCraft's Cyrillic page (read where they are: nothing of
+ * them is written but their glyphs' widths), and writes each glyph's width, the glyph of each character, and the
+ * widths, wrapped heights and wrapped lines of test strings. Strings are written as hex UTF-8.
  */
 public class EntityRenderRef {
     static PrintWriter out;
@@ -58,6 +66,8 @@ public class EntityRenderRef {
         out = new PrintWriter(new OutputStreamWriter(new GZIPOutputStream(new FileOutputStream(args[1])), StandardCharsets.UTF_8));
         if (what.equals("models")) {
             models();
+        } else if (what.equals("font")) {
+            font();
         } else {
             throw new IllegalArgumentException(what);
         }
@@ -95,6 +105,65 @@ public class EntityRenderRef {
         } catch (ReflectiveOperationException e) {
             throw new RuntimeException(e);
         }
+    }
+
+    static String utf8(String s) {
+        StringBuilder b = new StringBuilder();
+        for (byte x : s.getBytes(StandardCharsets.UTF_8)) {
+            b.append(String.format("%02x", x & 0xFF));
+        }
+        return b.length() == 0 ? "-" : b.toString();
+    }
+
+    static void font() throws Exception {
+        java.lang.reflect.Field uf = sun.misc.Unsafe.class.getDeclaredField("theUnsafe");
+        uf.setAccessible(true);
+        sun.misc.Unsafe unsafe = (sun.misc.Unsafe)uf.get(null);
+        net.minecraft.client.renderer.Textures textures =
+            (net.minecraft.client.renderer.Textures)unsafe.allocateInstance(net.minecraft.client.renderer.Textures.class);
+        java.util.List<String> drawn = new java.util.ArrayList<>();
+        net.minecraft.client.gui.Font font = new net.minecraft.client.gui.Font(new net.minecraft.client.Options(),
+                "/font/default.png", textures) {
+            public void draw(String str, int x, int y, int color) {
+                drawn.add(y + " " + utf8(str));
+            }
+        };
+        java.lang.reflect.Field fw = net.minecraft.client.gui.Font.class.getDeclaredField("charWidths");
+        fw.setAccessible(true);
+        int[] widths = (int[])fw.get(font);
+        java.lang.reflect.Field fg = net.minecraft.client.gui.Font.class.getDeclaredField("glyphOf");
+        fg.setAccessible(true);
+        short[] glyphOf = (short[])fg.get(font);
+        for (int i = 0; i < widths.length; i++) {
+            out.println("glyph " + i + " " + widths[i]);
+        }
+        for (int c = 0; c < 65536; c++) {
+            if (glyphOf[c] >= 0) {
+                out.println("char " + c + " " + glyphOf[c]);
+            }
+        }
+        String[] strings = {
+            "", " ", "Hello, world!", "\u00a7cRed \u00a7lbold\u00a7r and \u00a7x odd", "Привет, мир! Ёлка — ёж № 5…",
+            "The quick brown fox jumps over the lazy dog", "Съешь же ещё этих мягких французских булок, да выпей чаю",
+            "iiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiii",
+            "WWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWW",
+            "  leading spaces and trailing   ", "two\nlines\n\nwith a gap", "a  b   c", "\u00a7", "end\u00a7",
+            "Ünïcödé ½ ¼ «quotes» ¿qué? £5 ƒ × ®", "日本 emoji \ud83d\ude00 tab\tchar",
+            "Это очень длинная строка, которая должна переноситься на несколько строк при узкой ширине",
+            "supercalifragilisticexpialidocious-and-even-longer-without-any-space-at-all", "trailing\n", "\n",
+        };
+        // Narrower than a glyph, drawWordWrap never ends: it cuts nothing off a line it cannot fit.
+        int[] wraps = {12, 30, 50, 90, 115, 200, 320};
+        for (String s : strings) {
+            out.println("width " + utf8(s) + " " + font.width(s));
+            for (int w : wraps) {
+                drawn.clear();
+                font.drawWordWrap(s, 0, 0, w, 0xFFFFFF);
+                int h = font.getWordWrapHeight(s, w);
+                out.println("wrap " + w + " " + utf8(s) + " " + h + " " + drawn.size() + (drawn.isEmpty() ? "" : " " + String.join(" ", drawn)));
+            }
+        }
+        out.println("end");
     }
 
     static void models() {
