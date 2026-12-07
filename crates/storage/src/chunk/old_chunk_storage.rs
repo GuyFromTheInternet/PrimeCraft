@@ -6,7 +6,8 @@
 //!
 //! - **Load.** [`decode_chunk`] runs on the IO thread: it checks the root as the storages did, reads the arrays,
 //!   drops unknown block ids (`fixTiles`), places the block entities and checks the entity tags. [`finish_load`] runs
-//!   on the tick thread: it works out a missing heightmap and adds the entities to the level's arena.
+//!   on the tick thread: it works out a missing heightmap and adds the entities to the level's arena. A chunk read
+//!   with its light comes in [`LightState::Joined`], so the light engine does not light it again.
 //! - **Save.** [`ChunkSnapshot::capture`] runs on the tick thread: it copies the sections and takes the entities' and
 //!   block entities' NBT. [`ChunkSnapshot::to_tag`] runs on the IO thread and builds the compound in Java's put order.
 //!
@@ -32,6 +33,7 @@ use pc_world::chunk::data_layer::{SECTION_BYTES, SECTION_NIBBLES};
 use pc_world::chunk::level_chunk::{FLAT_BLOCKS, FLAT_NIBBLE_BYTES, SECTIONS};
 use pc_world::chunk::{FlatChunk, LevelChunk, Section};
 use pc_world::level::Level;
+use pc_world::light::LightState;
 use std::path::{Path, PathBuf};
 
 /// A chunk read from a save and decoded off the tick thread, waiting for [`finish_load`].
@@ -130,6 +132,9 @@ pub fn decode_level(tag: &CompoundTag, x: i32, z: i32) -> Result<ChunkData, Stor
     let mut chunk = Box::new(build_chunk(x, z, blocks, [nibbles(data), sky_light, nibbles(block_light)]));
     if !recalc_heightmap {
         chunk.heightmap.copy_from_slice(heightmap);
+        // b1.7.3 kept the saved light as it was, so the light engine does not light this chunk again. Where the sky
+        // light has to be worked out again, the chunk stays unlit, as a new one is, and the engine lights it.
+        chunk.light_state = LightState::Joined;
     }
     chunk.terrain_populated = terrain_populated;
 

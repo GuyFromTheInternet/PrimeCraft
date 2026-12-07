@@ -45,6 +45,26 @@ fn java_chunks_round_trip_byte_identical() {
     assert_eq!(count, 13);
 }
 
+/// A chunk read with its light comes in joined, so the light engine keeps its saved light instead of lighting the
+/// chunk again. Where b1.7.3 saved stale light by a border (its generated lava, for one), the engine settles it there,
+/// as ARCHITECTURE.md says; everywhere else the saved light stays.
+#[test]
+fn the_light_engine_does_not_relight_saved_chunks() {
+    let base = world_copy("mcregion", "saved-light");
+    for (dir, kind) in [("region", DimensionKind::Normal), ("DIM-1/region", DimensionKind::Hell)] {
+        let mut level = Level::new(LevelInfo::new(42, "saved light"), kind.clone());
+        for (name, x, z, original) in region_chunks(&base.join("mcregion").join(dir)) {
+            let (cx, cz) = chunk_pos(&name, x, z);
+            let (_, root) = pc_nbt::read(&original).unwrap();
+            let chunk = finish_load(&mut level, decode_chunk(&root, cx, cz).unwrap().expect("a chunk"));
+            assert_eq!(chunk.light_state, pc_world::light::LightState::Joined, "{dir}: chunk {cx},{cz}");
+            level.insert_chunk(chunk);
+        }
+        level.update_lights();
+        assert_eq!(level.light_engine().stats.chunks_lit, 0, "{dir}: a saved chunk was lit again");
+    }
+}
+
 #[test]
 fn harness_chunks_round_trip_as_java_keeps_them() {
     // WP01's single chunks from the harness saves, with entities and many block entities.
