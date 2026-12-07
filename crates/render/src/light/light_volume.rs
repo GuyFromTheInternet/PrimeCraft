@@ -746,6 +746,11 @@ impl LightVolume {
         self.falling_light.light_at(x, y, z, light)
     }
 
+    /// The moving lights spread this frame ([`light_sources::STRIDE`] floats each: x, y, z, level), for tests.
+    pub fn moving_lights(&self) -> &[f32] {
+        &self.lights[..self.last_light_count * light_sources::STRIDE]
+    }
+
     /// The falling blocks' light this frame, for tests.
     pub fn falling_light(&self) -> &FallingLight {
         &self.falling_light
