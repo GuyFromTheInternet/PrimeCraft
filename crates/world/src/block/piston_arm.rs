@@ -4,11 +4,12 @@
 //! that texture itself. `getAABB` was not overridden, so it read the shape fields, which `addAABBs` leaves as the
 //! full cube: here it is the full cube.
 
-use super::{Block, BlockProps, FULL_CUBE, Icon, at, shape, sound_type};
-use crate::level::LevelSource;
+use super::{Block, BlockProps, FULL_CUBE, Icon, at, blocks, shape, sound_type};
+use crate::ids::block as tile;
+use crate::level::{Level, LevelSource};
 use crate::material;
-use pc_core::Aabb;
-use pc_core::direction::OPPOSITE_FACING;
+use pc_core::direction::{OPPOSITE_FACING, STEP_X, STEP_Y, STEP_Z};
+use pc_core::{Aabb, JavaRandom};
 
 pub struct PistonArmBlock {
     props: BlockProps,
@@ -44,6 +45,48 @@ impl PistonArmBlock {
 
 impl Block for PistonArmBlock {
     block_props!();
+
+    /// Breaking the arm breaks the extended piston behind it, which drops itself. Facings 6 and 7 threw in Java; here
+    /// they do nothing.
+    fn on_remove(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let data = level.get_data(x, y, z);
+        let Some(&facing) = OPPOSITE_FACING.get((data & 7) as usize) else { return };
+        let f = facing as usize;
+        let (x, y, z) = (x + STEP_X[f], y + STEP_Y[f], z + STEP_Z[f]);
+        let old = level.get_tile(x, y, z);
+        if old == tile::PISTON_BASE || old == tile::PISTON_STICKY_BASE {
+            let data = level.get_data(x, y, z);
+            if (data & 8) != 0 {
+                blocks().block(old).spawn_resources(level, x, y, z, data);
+                level.set_tile(x, y, z, 0);
+            }
+        }
+    }
+
+    fn may_place(&self, _level: &Level, _x: i32, _y: i32, _z: i32) -> bool {
+        false
+    }
+
+    fn may_place_on_face(&self, _level: &Level, _x: i32, _y: i32, _z: i32, _face: i32) -> bool {
+        false
+    }
+
+    fn get_resource_count(&self, _random: &mut JavaRandom) -> i32 {
+        0
+    }
+
+    /// Without a piston behind it the arm goes; with one, the piston hears the change. Facings 6 and 7 threw in Java;
+    /// here they look at the arm's own place, so the arm goes.
+    fn neighbor_changed(&self, level: &mut Level, x: i32, y: i32, z: i32, type_: i32) {
+        let facing = (level.get_data(x, y, z) & 7) as usize;
+        let (sx, sy, sz) = if facing < 6 { (STEP_X[facing], STEP_Y[facing], STEP_Z[facing]) } else { (0, 0, 0) };
+        let t = level.get_tile(x - sx, y - sy, z - sz);
+        if t != tile::PISTON_BASE && t != tile::PISTON_STICKY_BASE {
+            level.set_tile(x, y, z, 0);
+        } else {
+            blocks().block(t).neighbor_changed(level, x - sx, y - sy, z - sz, type_);
+        }
+    }
 
     /// `this.icon`: the plain top.
     fn get_texture(&self, _face: i32) -> Icon {
