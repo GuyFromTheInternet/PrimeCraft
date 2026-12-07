@@ -99,7 +99,8 @@ and keep-alive packets go out every 20 ticks.
 - **Loaded chunks** are found through `ChunkMap`, an open-addressing map on packed positions with a last-hit cache.
   It fixes the hash collision that cost the Java game 30–47 % of its game-thread time (RESEARCH.md §2, E1).
 - **Light** comes from a breadth-first engine in the style of Starlight (WP08, E2). It gives the same light as b1.7.3
-  wherever b1.7.3's light was correct, and correct light where b1.7.3 left it stale.
+  wherever b1.7.3's light was correct, and correct light where b1.7.3 left it stale. Exact runs keep b1.7.3's own
+  light, stale places and all, from a port of b1.7.3's drain (WP24), so that their world hashes match the Java game's.
 - **Scheduled ticks** run from a wheel, in the order b1.7.3's `TreeSet` gives (E3).
 - **Random ticks** use a fast path that picks the same blocks with the same random numbers (E4).
 - **The chunk pipeline** (E6):
