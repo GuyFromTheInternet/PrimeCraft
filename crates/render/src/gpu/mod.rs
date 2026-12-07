@@ -30,6 +30,7 @@ mod shader;
 pub mod state;
 mod surface;
 mod target;
+pub mod test_scene;
 pub mod vertex_layout;
 
 pub use bindings::{BindLayouts, FrameInputs, Material};

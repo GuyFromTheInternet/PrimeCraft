@@ -87,3 +87,38 @@ fn quads_lines_and_fans_draw_without_validation_errors() {
     assert!(near(at(48, 40), [255, 255, 255]), "white line: {:?}", at(48, 40));
     assert!(near(at(48, 24), [0, 0, 255]), "cleared blue: {:?}", at(48, 24));
 }
+
+/// The test scene, with mipmaps and with none: textures stitched, uploaded and animated, the blocks drawn through the
+/// core pipeline, blended and finished with the bloom, without a word from wgpu's validation.
+#[test]
+fn the_test_scene_draws_without_validation_errors() {
+    use pc_render::gpu::test_scene::TestScene;
+    let Some(gpu) = gpu() else { return };
+    for anisotropy in [0, 3] {
+        let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let mut rs = RenderSystem::new(&gpu, &assets()).unwrap();
+        let mut scene = TestScene::new(&mut rs, &gpu, assets(), anisotropy).unwrap();
+        let mips = scene.textures().get_block_atlas().get_mip_levels();
+        assert_eq!(mips, if anisotropy > 0 { 4 } else { 0 });
+        let (w, h) = (160, 90);
+        let out = OffscreenTarget::new(&gpu, w, h);
+        let outer = RenderTarget::new((out.view.clone(), OffscreenTarget::FORMAT), None, None, w, h);
+        for frame in 0..3 {
+            rs.begin_frame();
+            scene.tick();
+            scene.draw(&mut rs, &outer, frame as f32 * 10.0).unwrap();
+            rs.end_frame();
+        }
+        let image = out.read(&gpu);
+        let error = pollster::block_on(scope.pop());
+        assert!(error.is_none(), "wgpu validation with anisotropy {anisotropy}: {error:?}");
+        let at = |x: u32, y: u32| {
+            let i = ((y * w + x) * 4) as usize;
+            [image.pixels[i], image.pixels[i + 1], image.pixels[i + 2]]
+        };
+        // The sky's clear colour at the top; the blocks and the floor below it are not.
+        assert_eq!(at(80, 2), [135, 173, 242], "sky");
+        assert_ne!(at(80, 50), [135, 173, 242], "a block in the middle");
+        assert_ne!(at(80, 80), [135, 173, 242], "the floor");
+    }
+}
