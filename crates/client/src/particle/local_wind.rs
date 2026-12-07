@@ -121,6 +121,11 @@ impl LocalWind {
         Self::default()
     }
 
+    /// `new LocalWind(wind)`: working from the weather's wind as it blows now.
+    pub fn with(wind: &Wind) -> Self {
+        Self { wind: wind.clone(), ..Self::default() }
+    }
+
     /// `weather()`: the weather's wind this works from.
     pub fn weather(&self) -> &Wind {
         &self.wind

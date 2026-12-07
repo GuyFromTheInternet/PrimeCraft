@@ -314,6 +314,11 @@ impl ParticleBase {
         }
     }
 
+    /// The ticks since the particle was done, or -1 while it lasts.
+    pub fn ending(&self) -> i32 {
+        self.ending
+    }
+
     /// `isEnding`: whether the particle is done and going.
     pub fn is_ending(&self) -> bool {
         self.ending >= 0

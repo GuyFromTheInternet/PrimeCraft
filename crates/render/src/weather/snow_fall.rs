@@ -189,6 +189,16 @@ impl SnowFall {
         (self.columns[t * 2], self.columns[t * 2 + 1])
     }
 
+    /// The map of columns, two bytes each: how high the snow falls there, and 255 if it snows there.
+    pub fn columns(&self) -> &[u8] {
+        &self.columns
+    }
+
+    /// Which column of the world each one of the map holds (x << 32 | z), or `i64::MIN`.
+    pub fn held(&self) -> &[i64] {
+        &self.held
+    }
+
     /// How many columns of the map it snows in.
     pub fn snowy_columns(&self) -> i32 {
         self.snowy_columns

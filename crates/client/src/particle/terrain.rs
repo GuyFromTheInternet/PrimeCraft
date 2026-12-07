@@ -210,6 +210,41 @@ impl TerrainParticle {
         (self.square_s, self.square_t, self.side)
     }
 
+    /// What the chip shows from elsewhere in its square, sixteenth by sixteenth (`s | t << 4`), if it does.
+    pub fn texels(&self) -> Option<&[u8]> {
+        self.texels.as_deref()
+    }
+
+    /// What is drawn over it (the grass's fringe): its texture's name and the corner of its square.
+    pub fn over(&self) -> Option<(&str, i32, i32)> {
+        self.over.as_ref().map(|o| (o.get_name(), self.over_s, self.over_t))
+    }
+
+    /// The corner of the square of what is drawn over it, as kept (0, 0 where nothing is).
+    pub fn over_square(&self) -> (i32, i32) {
+        (self.over_s, self.over_t)
+    }
+
+    /// The texture it shows, by name.
+    pub fn sprite_name(&self) -> &str {
+        self.sprite_icon.get_name()
+    }
+
+    /// How strongly it glows, 0 to 15.
+    pub fn glow(&self) -> i32 {
+        self.glow
+    }
+
+    /// The normal its light follows as it breaks off.
+    pub fn lit(&self) -> [f32; 3] {
+        [self.lit_x, self.lit_y, self.lit_z]
+    }
+
+    /// How far it has gone from lit as its face to lit as a tumbling lump, 0 to 1.
+    pub fn tumbled(&self) -> f32 {
+        self.tumbled
+    }
+
     /// The block it is a chip of.
     pub fn tile(&self) -> &'static dyn Block {
         blocks().block(self.tile)

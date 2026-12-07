@@ -20,5 +20,9 @@ tracing.workspace = true
 winit.workspace = true
 wgpu.workspace = true
 
+[dev-dependencies]
+flate2.workspace = true                        # the parity data is gzipped
+bytemuck.workspace = true                      # the parity test hashes vertices as the Java laid them out
+
 [lints]
 workspace = true
