@@ -45,14 +45,14 @@ pub trait LevelSource {
         blocks().get(self.get_tile(x, y, z)).is_some_and(|b| b.material().is_solid_blocking() && b.is_cube_shaped())
     }
 
-    /// The colour grass takes in a column, from its biome. WP03 and WP14: the biome source's temperature and downfall
-    /// through `GrassColor`; until then, white (no tint).
+    /// The colour grass takes in a column, from its biome's temperature and downfall through the grass colour map
+    /// (`crate::level::colormap`). The level and the renderer's copies answer so; a source without biomes, white.
     fn get_grass_color(&self, x: i32, z: i32) -> i32 {
         let _ = (x, z);
         16777215
     }
 
-    /// The colour leaves take in a column: see [`LevelSource::get_grass_color`]. WP03 and WP14: `FoliageColor`.
+    /// The colour leaves take in a column: see [`LevelSource::get_grass_color`].
     fn get_foliage_color(&self, x: i32, z: i32) -> i32 {
         let _ = (x, z);
         16777215
