@@ -45,7 +45,6 @@
 
 pub mod block_runtime;
 pub mod entity_arena;
-#[allow(clippy::module_inception)]
 pub mod level;
 pub mod level_info;
 pub mod level_listener;

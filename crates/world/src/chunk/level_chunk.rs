@@ -480,7 +480,6 @@ impl LevelChunk {
 
     /// `setBlocksAndData`: copies a box of blocks, then data, block light and sky light, from `data` at `p`, as the
     /// network sends them, and returns where it stopped. The heightmap is redone after the blocks.
-    #[allow(clippy::too_many_arguments)]
     pub fn set_blocks_and_data(
         &mut self,
         data: &[u8],

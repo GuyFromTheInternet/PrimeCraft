@@ -11,7 +11,7 @@ use super::level_info::{DimensionInfo, LevelInfo};
 use super::level_listener::LevelListener;
 use super::level_source::LevelSource;
 use super::scheduled_ticks::ScheduledTicks;
-use crate::block::{Block, blocks};
+use crate::block::blocks;
 use crate::block_entity::BlockEntity;
 use crate::chunk::empty_level_chunk;
 use crate::chunk::{ChunkMap, LevelChunk};
@@ -422,7 +422,6 @@ impl Level {
     /// `(x, y, z)`. With `react` false the old block is not told it is going and the new one not that it came, but
     /// block entities are still swapped for the new block's kind. Where no chunk is loaded it changes nothing and
     /// answers true, as the empty chunk did.
-    #[allow(clippy::too_many_arguments)]
     pub fn chunk_set_tile_and_data(
         &mut self,
         cx: i32,
@@ -798,7 +797,6 @@ impl Level {
 
     /// `updateLight(layer, box)`: asks for the light in the box to be worked out again. WP08: the light engine takes
     /// the request here. Until then only [`Level::light_request_hook`] hears it.
-    #[allow(clippy::too_many_arguments)]
     pub fn update_light(&mut self, layer: LightLayer, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
         if let Some(hook) = &mut self.light_request_hook {
             hook(layer, [x0, y0, z0, x1, y1, z1]);
@@ -974,7 +972,6 @@ impl Level {
     }
 
     /// One block of [`Level::clip`]. An id without a block (Java threw there) is passed through.
-    #[allow(clippy::too_many_arguments)]
     fn clip_block(
         &self,
         x: i32,
@@ -1586,7 +1583,6 @@ impl Level {
         }
     }
 
-    #[allow(clippy::too_many_arguments)]
     pub fn add_particle(&mut self, id: &str, x: f64, y: f64, z: f64, xd: f64, yd: f64, zd: f64) {
         for l in &mut self.listeners {
             l.add_particle(id, x, y, z, xd, yd, zd);
@@ -1652,7 +1648,6 @@ impl Level {
 
     /// `setBlocksAndData`: a box of blocks, data and light as the network sends them, chunk by chunk, each marked dirty.
     /// Where no chunk is loaded the bytes are skipped, as the empty chunk did.
-    #[allow(clippy::too_many_arguments)]
     pub fn set_blocks_and_data(&mut self, x: i32, y: i32, z: i32, xs: i32, ys: i32, zs: i32, data: &[u8]) {
         let xc0 = x >> 4;
         let zc0 = z >> 4;
@@ -1728,8 +1723,200 @@ impl LevelSource for Level {
     }
 }
 
-/// Lets block code that holds a `&dyn Block` read its id without importing the trait's inherent methods.
-#[allow(dead_code)]
-fn block_id(block: &dyn Block) -> i32 {
-    block.id()
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::block_entity::BlockEntityBase;
+    use crate::entity::EntityBase;
+    use crate::ids::block::CHEST;
+    use std::any::Any;
+    use std::sync::{Arc, Mutex};
+
+    type Log = Arc<Mutex<Vec<&'static str>>>;
+
+    /// 5 x 5 chunks of air round the origin, so entities within 32 blocks of it tick.
+    fn level() -> Level {
+        let mut level = Level::new(LevelInfo::new(1, "test"), DimensionInfo::overworld());
+        for cx in -2..=2 {
+            for cz in -2..=2 {
+                level.insert_chunk(Box::new(LevelChunk::new(cx, cz)));
+            }
+        }
+        level
+    }
+
+    /// A block entity that logs its ticks and can remove its own block while ticking.
+    struct Probe {
+        base: BlockEntityBase,
+        name: &'static str,
+        log: Log,
+        remove_block: bool,
+    }
+
+    fn probe(name: &'static str, log: &Log, remove_block: bool) -> Box<dyn BlockEntity> {
+        Box::new(Probe { base: BlockEntityBase::default(), name, log: log.clone(), remove_block })
+    }
+
+    impl BlockEntity for Probe {
+        fn base(&self) -> &BlockEntityBase {
+            &self.base
+        }
+
+        fn base_mut(&mut self) -> &mut BlockEntityBase {
+            &mut self.base
+        }
+
+        fn save_id(&self) -> &'static str {
+            "Chest"
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+
+        fn as_any_mut(&mut self) -> &mut dyn Any {
+            self
+        }
+
+        fn tick(&mut self, level: &mut Level) {
+            self.log.lock().unwrap().push(self.name);
+            if self.remove_block {
+                level.set_tile(self.base.x, self.base.y, self.base.z, 0);
+            }
+        }
+    }
+
+    #[test]
+    fn displaced_block_entities_keep_ticking_as_java_objects_did() {
+        let log = Log::default();
+        let mut level = level();
+        level.set_tile(1, 64, 1, CHEST);
+        level.set_tile_entity(1, 64, 1, probe("a", &log, false));
+        level.set_tile_entity(1, 64, 1, probe("b", &log, false));
+        assert_eq!(level.tile_entity_list.len(), 3);
+        level.tick_entities();
+        assert_eq!(*log.lock().unwrap(), ["a", "b"]);
+
+        // Removing takes the placed one ("b") off the list; "a", displaced but still listed, ticks on.
+        level.remove_tile_entity(1, 64, 1);
+        log.lock().unwrap().clear();
+        level.tick_entities();
+        assert_eq!(*log.lock().unwrap(), ["a"]);
+        assert_eq!(level.tile_entity_list.len(), 2);
+    }
+
+    #[test]
+    fn a_block_entity_that_removes_its_block_while_ticking_goes() {
+        let log = Log::default();
+        let mut level = level();
+        level.set_tile(1, 64, 1, CHEST);
+        level.set_tile_entity(1, 64, 1, probe("c", &log, true));
+        level.tick_entities();
+        assert_eq!(*log.lock().unwrap(), ["c"]);
+        assert_eq!(level.get_tile(1, 64, 1), 0);
+        assert!(level.get_chunk(0, 0).unwrap().get_block_entity(1, 64, 1).is_none());
+        // The placeholder the chest made first was displaced while listed: it stays, as in Java.
+        assert_eq!(level.tile_entity_list.len(), 1);
+        log.lock().unwrap().clear();
+        level.tick_entities();
+        assert!(log.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn block_entities_set_while_ticking_wait_until_the_tick_is_done() {
+        struct Spawner(BlockEntityBase, Log);
+        impl BlockEntity for Spawner {
+            fn base(&self) -> &BlockEntityBase {
+                &self.0
+            }
+            fn base_mut(&mut self) -> &mut BlockEntityBase {
+                &mut self.0
+            }
+            fn save_id(&self) -> &'static str {
+                "Chest"
+            }
+            fn as_any(&self) -> &dyn Any {
+                self
+            }
+            fn as_any_mut(&mut self) -> &mut dyn Any {
+                self
+            }
+            fn tick(&mut self, level: &mut Level) {
+                self.1.lock().unwrap().push("spawner");
+                level.set_tile_and_data_raw(2, 64, 1, CHEST, 0);
+                level.set_tile_entity(2, 64, 1, probe("new", &self.1, false));
+            }
+        }
+        let log = Log::default();
+        let mut level = level();
+        level.set_tile(1, 64, 1, CHEST);
+        level.set_tile_entity(1, 64, 1, Box::new(Spawner(BlockEntityBase::default(), log.clone())));
+        level.tick_entities();
+        assert_eq!(*log.lock().unwrap(), ["spawner"]);
+        assert!(level.get_chunk(0, 0).unwrap().get_block_entity(2, 64, 1).is_some());
+    }
+
+    /// An entity that logs its ticks, walks along x and can remove itself.
+    struct Walker {
+        base: EntityBase,
+        name: &'static str,
+        log: Log,
+        dx: f64,
+        remove: bool,
+    }
+
+    impl Entity for Walker {
+        fn base(&self) -> &EntityBase {
+            &self.base
+        }
+
+        fn base_mut(&mut self) -> &mut EntityBase {
+            &mut self.base
+        }
+
+        fn as_any(&self) -> &dyn Any {
+            self
+        }
+
+        fn as_any_mut(&mut self) -> &mut dyn Any {
+            self
+        }
+
+        fn tick(&mut self, level: &mut Level) {
+            // Out of the arena while it ticks.
+            assert!(level.entities.get(self.base.id).is_none());
+            self.log.lock().unwrap().push(self.name);
+            self.base.x += self.dx;
+            if self.remove {
+                self.base.removed = true;
+            }
+        }
+    }
+
+    fn walker(id: i32, name: &'static str, log: &Log, x: f64, dx: f64, remove: bool) -> Box<dyn Entity> {
+        let mut base = EntityBase::new(EntityId(id));
+        base.x = x;
+        base.y = 70.0;
+        base.z = 8.0;
+        Box::new(Walker { base, name, log: log.clone(), dx, remove })
+    }
+
+    #[test]
+    fn entities_tick_in_order_out_of_the_arena_and_move_between_chunks() {
+        let log = Log::default();
+        let mut level = level();
+        assert!(level.add_entity(walker(1, "one", &log, 15.5, 1.0, false)));
+        assert!(level.add_entity(walker(2, "two", &log, 4.0, 0.0, true)));
+        assert!(level.add_entity(walker(3, "three", &log, 6.0, 0.0, false)));
+        assert!(!level.add_entity(walker(4, "far", &log, 500.0, 0.0, false)), "its chunk is not loaded");
+        assert!(level.get_chunk(0, 0).unwrap().entity_blocks[4].contains(&EntityId(1)));
+
+        level.tick_entities();
+        assert_eq!(*log.lock().unwrap(), ["one", "two", "three"]);
+        assert_eq!(level.entities.order, [EntityId(1), EntityId(3)]);
+        assert!(level.entities.get(EntityId(2)).is_none());
+        let (old, new) = (level.get_chunk(0, 0).unwrap(), level.get_chunk(1, 0).unwrap());
+        assert!(!old.entity_blocks[4].contains(&EntityId(1)) && new.entity_blocks[4].contains(&EntityId(1)));
+        assert!(!old.entity_blocks[4].contains(&EntityId(2)));
+    }
 }
