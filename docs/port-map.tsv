@@ -36,19 +36,19 @@ minecraft/src/argo/saj/JsonListener.java	29	-	-	JsonListener	drop	WP22	dropped	a
 minecraft/src/argo/saj/PositionTrackingPushbackReader.java	73	-	-	PositionTrackingPushbackReader	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
 minecraft/src/argo/saj/SajParser.java	433	-	-	SajParser	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
 minecraft/src/argo/saj/ThingWithPosition.java	7	-	-	ThingWithPosition	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
-minecraft/src/com/mojang/nbt/ByteArrayTag.java	35	pc-nbt	pc_nbt::tag	ByteArrayTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ByteTag.java	32	pc-nbt	pc_nbt::tag	ByteTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/CompoundTag.java	142	pc-nbt	pc_nbt::tag	CompoundTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/DoubleTag.java	32	pc-nbt	pc_nbt::tag	DoubleTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/EndTag.java	21	pc-nbt	pc_nbt::tag	EndTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/FloatTag.java	32	pc-nbt	pc_nbt::tag	FloatTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/IntTag.java	32	pc-nbt	pc_nbt::tag	IntTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ListTag.java	65	pc-nbt	pc_nbt::tag	ListTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/LongTag.java	32	pc-nbt	pc_nbt::tag	LongTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/NbtIo.java	46	pc-nbt	pc_nbt::io	NbtIo	faithful	WP01	todo	bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ShortTag.java	32	pc-nbt	pc_nbt::tag	ShortTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/StringTag.java	35	pc-nbt	pc_nbt::tag	StringTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/Tag.java	102	pc-nbt	pc_nbt::tag	Tag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/ByteArrayTag.java	35	pc-nbt	pc_nbt::tag	ByteArrayTag	redesign	WP01	done	Tag::ByteArray(Vec<u8>); a negative length is NbtError::NegativeLength (Java: NegativeArraySizeException)
+minecraft/src/com/mojang/nbt/ByteTag.java	32	pc-nbt	pc_nbt::tag	ByteTag	redesign	WP01	done	Tag::Byte(i8)
+minecraft/src/com/mojang/nbt/CompoundTag.java	142	pc-nbt	pc_nbt::compound	CompoundTag	redesign	WP01	done	CompoundTag over a port of JDK 25's HashMap (pc_nbt::java_map), so it iterates and writes in Java's order; typed getters with Java's defaults, strict try_ getters where Java's cast would throw
+minecraft/src/com/mojang/nbt/DoubleTag.java	32	pc-nbt	pc_nbt::tag	DoubleTag	redesign	WP01	done	Tag::Double(f64); NaN written as Java's canonical NaN
+minecraft/src/com/mojang/nbt/EndTag.java	21	pc-nbt	pc_nbt::tag	EndTag	redesign	WP01	done	Tag::End; a list of End tags keeps only its count (ListTag::End)
+minecraft/src/com/mojang/nbt/FloatTag.java	32	pc-nbt	pc_nbt::tag	FloatTag	redesign	WP01	done	Tag::Float(f32); NaN written as Java's canonical NaN
+minecraft/src/com/mojang/nbt/IntTag.java	32	pc-nbt	pc_nbt::tag	IntTag	redesign	WP01	done	Tag::Int(i32)
+minecraft/src/com/mojang/nbt/ListTag.java	65	pc-nbt	pc_nbt::tag	ListTag	redesign	WP01	done	ListTag: one variant per element type, elements unboxed; Empty(type) keeps the type read; an empty list is written as type 1
+minecraft/src/com/mojang/nbt/LongTag.java	32	pc-nbt	pc_nbt::tag	LongTag	redesign	WP01	done	Tag::Long(i64)
+minecraft/src/com/mojang/nbt/NbtIo.java	46	pc-nbt	pc_nbt::io	NbtIo	faithful	WP01	done	read, read_compressed, read_zlib and the writers; Java's lazy gzip and zlib outcomes; limits of 512 levels and 128 MiB inflated (docs/reports/WP01.md)
+minecraft/src/com/mojang/nbt/ShortTag.java	32	pc-nbt	pc_nbt::tag	ShortTag	redesign	WP01	done	Tag::Short(i16)
+minecraft/src/com/mojang/nbt/StringTag.java	35	pc-nbt	pc_nbt::tag	StringTag	redesign	WP01	done	Tag::String; modified UTF-8 in pc_nbt::mutf8; a lone surrogate reads as U+FFFD
+minecraft/src/com/mojang/nbt/Tag.java	102	pc-nbt	pc_nbt::tag	Tag	redesign	WP01	done	the Tag enum and TagRef; an unknown type id is NbtError::UnknownTagType (Java: NullPointerException)
 minecraft/src/net/minecraft/Direction.java	7	pc-core	pc_core::direction	Direction	faithful	WP00	done	
 minecraft/src/net/minecraft/Facing.java	8	pc-core	pc_core::direction	Facing	faithful	WP00	done	
 minecraft/src/net/minecraft/Pos.java	50	pc-core	pc_core::pos	Pos	faithful	WP00	done	
@@ -137,7 +137,7 @@ minecraft/src/net/minecraft/client/harness/ScriptPending.java	131	pc-harness	pc_
 minecraft/src/net/minecraft/client/harness/ScriptRunner.java	73	pc-harness	pc_harness::script_runner	ScriptRunner	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/SelfTestCommands.java	1417	pc-harness	pc_harness::self_test_commands	SelfTestCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/SkyCommands.java	152	pc-harness	pc_harness::sky_commands	SkyCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
-minecraft/src/net/minecraft/client/harness/Snbt.java	507	pc-nbt	pc_nbt::snbt	Snbt	faithful	WP01	todo	the harness's NBT text, parsed and printed as the Java harness does
+minecraft/src/net/minecraft/client/harness/Snbt.java	507	pc-nbt	pc_nbt::snbt	Snbt	faithful	WP01	done	parse, write, merge, path, matches; Java's Float/Double.toString and Integer.parseInt in snbt::java_num
 minecraft/src/net/minecraft/client/harness/TestHarness.java	959	pc-harness	pc_harness::test_harness	TestHarness	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/TickBenchCommands.java	343	pc-harness	pc_harness::tick_bench_commands	TickBenchCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/WorldCommands.java	438	pc-harness	pc_harness::world_commands	WorldCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
@@ -585,7 +585,7 @@ minecraft/src/net/minecraft/world/level/pathfinder/Path.java	34	pc-world	pc_worl
 minecraft/src/net/minecraft/world/level/pathfinder/PathFinder.java	202	pc-world	pc_world::pathfinder::path_finder	PathFinder	faithful	WP07	todo	
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorage.java	172	pc-storage	pc_storage::file_level_storage	FileLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorageSource.java	121	pc-storage	pc_storage::file_level_storage_source	FileLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
-minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	todo	
+minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	done	client and server fields and accessors; create_tag_at takes LastPlayed for exact runs
 minecraft/src/net/minecraft/world/level/storage/LevelStorage.java	21	pc-storage	pc_storage::level_storage	LevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/LevelStorageSource.java	24	pc-storage	pc_storage::level_storage_source	LevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/LevelSummary.java	45	pc-storage	pc_storage::level_summary	LevelSummary	redesign	WP10	todo	same files on disk; IO off the tick thread
@@ -594,8 +594,8 @@ minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorage.java	31	pc-
 minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorageSource.java	184	pc-storage	pc_storage::mc_region_level_storage_source	McRegionLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/MemoryLevelStorage.java	29	pc-storage	pc_storage::memory_level_storage	MemoryLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/OldChunkFile.java	46	pc-storage	pc_storage::old_chunk_file	OldChunkFile	redesign	WP10	todo	same files on disk; IO off the tick thread
-minecraft/src/net/minecraft/world/level/storage/RegionFile.java	281	pc-storage	pc_storage::region::region_file	RegionFile	faithful	WP01	todo	byte-compatible region files
-minecraft/src/net/minecraft/world/level/storage/RegionFiles.java	71	pc-storage	pc_storage::region::region_files	RegionFiles	faithful	WP01	todo	byte-compatible region files
+minecraft/src/net/minecraft/world/level/storage/RegionFile.java	281	pc-storage	pc_storage::region::region_file	RegionFile	faithful	WP01	done	first-fit allocation and its quirks kept; whole files match Java's after seeded writes (tests/region_parity.rs)
+minecraft/src/net/minecraft/world/level/storage/RegionFiles.java	71	pc-storage	pc_storage::region::region_files	RegionFiles	faithful	WP01	done	a value its owner holds, not a static; strong references where Java has SoftReference
 minecraft/src/net/minecraft/world/level/storage/SavedData.java	28	pc-world	pc_world::saved_data	SavedData	faithful	WP10	todo	
 minecraft/src/net/minecraft/world/level/storage/SavedDataStorage.java	164	pc-storage	pc_storage::saved_data_storage	SavedDataStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/tile/BedTile.java	226	pc-world	pc_world::block::bed	BedBlock	split	WP02+WP05	todo	WP02: construction, shape, textures, properties; WP05: behaviour (ticks, use, neighbours, redstone)

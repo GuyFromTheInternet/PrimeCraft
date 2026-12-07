@@ -42,7 +42,7 @@ fn every_chunk_round_trips() {
     for path in &files {
         // Opening with write access would be needed by RegionFile; read the raw bytes instead so the saves are never
         // touched, through a copy in a temporary file.
-        let tmp = std::env::temp_dir().join(format!("pc-wp01-{}.mcr", std::process::id()));
+        let tmp = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("java-saves-{}.mcr", std::process::id()));
         std::fs::copy(path, &tmp).unwrap();
         let mut region = RegionFile::open(&tmp).unwrap();
         for z in 0..32 {
@@ -96,6 +96,13 @@ fn every_chunk_round_trips() {
         mb(nbt_bytes, t_parse),
         mb(nbt_bytes, t_write),
         mb(nbt_bytes, t_deflate)
+    );
+    eprintln!(
+        "read (inflate + parse) {:.0} MB/s, {:.0} us a chunk; write (write + deflate) {:.0} MB/s, {:.0} us a chunk",
+        mb(nbt_bytes, t_inflate + t_parse),
+        (t_inflate + t_parse).as_secs_f64() * 1e6 / chunks.max(1) as f64,
+        mb(nbt_bytes, t_write + t_deflate),
+        (t_write + t_deflate).as_secs_f64() * 1e6 / chunks.max(1) as f64
     );
     assert!(failures.is_empty(), "{} failures:\n{}", failures.len(), failures.join("\n"));
 }

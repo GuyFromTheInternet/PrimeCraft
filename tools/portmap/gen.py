@@ -120,6 +120,8 @@ RULES = [
 
     # --- NBT and files ---
     (r"com/mojang/nbt/NbtIo", "pc-nbt", "!pc_nbt::io", None, "faithful", "WP01", "bytes exactly b1.7.3's"),
+    (r"com/mojang/nbt/CompoundTag", "pc-nbt", "!pc_nbt::compound", None, "redesign", "WP01",
+     "bytes exactly b1.7.3's; Java's HashMap order"),
     (r"com/mojang/nbt/\w+", "pc-nbt", "!pc_nbt::tag", None, "redesign", "WP01", "one Tag enum; bytes exactly b1.7.3's"),
     (r"net/minecraft/client/harness/Snbt", "pc-nbt", "!pc_nbt::snbt", None, "faithful", "WP01",
      "the harness's NBT text, parsed and printed as the Java harness does"),
