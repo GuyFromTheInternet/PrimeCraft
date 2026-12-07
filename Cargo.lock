@@ -1623,6 +1623,7 @@ dependencies = [
  "pc-core",
  "pc-nbt",
  "pc-world",
+ "pc-worldgen",
  "rayon",
  "thiserror 2.0.21",
  "tracing",

@@ -16,5 +16,12 @@ rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+pc-worldgen.workspace = true                   # real terrain for the size table and the benchmark (tests only)
+
+[[bench]]
+name = "codec"
+harness = false
+
 [lints]
 workspace = true

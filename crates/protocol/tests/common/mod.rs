@@ -604,3 +604,29 @@ pub fn serverbound(rng: &mut Rng, kind: usize) -> ServerboundPacket {
         _ => unreachable!("no serverbound kind {kind}"),
     }
 }
+
+/// Chunks of real terrain, made and lit from above as a new chunk is, each with the bytes b1.7.3's chunk packet
+/// (`BlockRegionUpdatePacket` of the whole chunk: 18 bytes and its zlib-deflated region at Java's default level) took.
+pub fn terrain(seed: i64, chunks: &[(i32, i32)]) -> Vec<(ChunkSnapshot, usize)> {
+    use pc_world::chunk::LevelChunk;
+    use pc_world::dimension::{Dimension, DimensionKind};
+    use pc_world::level::{Level, LevelInfo};
+    use std::io::Write;
+    let generator = pc_worldgen::level_source_for(&Dimension::new(DimensionKind::Normal, seed), seed);
+    chunks
+        .iter()
+        .map(|&(x, z)| {
+            let blocks = generator.generate(x, z);
+            let mut chunk = LevelChunk::from_blocks(x, z, &blocks[..]);
+            chunk.recalc_heightmap_columns(false);
+            let snapshot = ChunkSnapshot::capture(&chunk);
+            let mut level = Level::new(LevelInfo::new(seed, "terrain"), DimensionKind::Normal);
+            level.insert_chunk(Box::new(chunk));
+            let region = BlockRegion::capture(&level, x * 16, 0, z * 16, 16, 128, 16);
+            let mut zlib = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(6));
+            zlib.write_all(region.data()).unwrap();
+            let b173 = 18 + zlib.finish().unwrap().len();
+            (snapshot, b173)
+        })
+        .collect()
+}
