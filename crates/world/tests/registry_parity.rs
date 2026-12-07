@@ -13,13 +13,16 @@
 //! against air, and where four rays hit it. Java kept a block's last shape in the block; the reference sets the shape
 //! back to the constructor's before each question, which is the shape pc-world's blocks return.
 //!
-//! Two kinds of value are left out, each listed below with its reason: what WP05 ports (drops), and the few blocks
-//! whose Java shape was only ever set by some other call, where pc-world returns the shape the placed block has.
+//! `drop` lines break each block with each data under four seeded randoms: `spawnResources` draws the count first,
+//! then the kind of each item, from one random. `spawnaux` lines give the data of what drops.
+//!
+//! One kind of value is left out, listed below with its reason: the few blocks whose Java shape was only ever set by
+//! some other call, where pc-world returns the shape the placed block has.
 
 mod common;
 
 use common::*;
-use pc_core::Vec3;
+use pc_core::{JavaRandom, Vec3};
 use pc_world::block::blocks;
 use pc_world::chunk::LevelChunk;
 use pc_world::dimension::DimensionKind;
@@ -28,10 +31,6 @@ use pc_world::level::{Level, LevelInfo};
 use pc_world::material;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
-
-/// Keys of `tile` lines that WP05 ports: `getResource`, `getResourceCount` and `getSpawnResourcesAuxValue`, the
-/// drops (WORK_PACKAGES.md, WP05: "spawning items when broken"). The data is here for WP05 to switch on.
-const LEFT_TO_WP05: &[&str] = &["drop", "spawnaux"];
 
 /// `lone` values where Java's answer is the shape some other call left in the block, not the block's own.
 ///
@@ -106,9 +105,6 @@ fn blocks_match_java() {
         let p = bl.props();
         let ctx = format!("tile {id} {}", t[2]);
         let v = &t[3..];
-        if LEFT_TO_WP05.contains(&t[2]) {
-            continue;
-        }
         match t[2] {
             "class" => {}
             "desc" => m.whole(ctx, v, &[opt(bl.get_description_id())]),
@@ -183,6 +179,13 @@ fn blocks_match_java() {
             "color" => m.each(ctx, v, |data| s(bl.get_color(data as i32))),
             "pick" => m.each(ctx, v, |i| b(bl.may_pick_data(i as i32 % 16, i >= 16))),
             "itemglow" => m.each(ctx, v, |i| s(bl.get_item_glow(i as i32 / 16, i as i32 % 16))),
+            "spawnaux" => m.each(ctx, v, |data| s(bl.get_spawn_resources_aux_value(data as i32))),
+            "drop" => m.each(ctx, v, |i| {
+                let data = (i / 4) as i32;
+                let mut random = JavaRandom::new(1000 * data as i64 + (i % 4) as i64);
+                let count = bl.get_resource_count(&mut random);
+                s(format!("{count}:{}", bl.get_resource(data, &mut random)))
+            }),
             other => panic!("unknown key {other}"),
         }
     }

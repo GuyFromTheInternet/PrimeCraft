@@ -1,0 +1,27 @@
+# Benchmark: water from 16 sources over a 96 x 96 floor with posts, 400 ticks.
+scene bench_water
+fill -48 64 -48 47 64 47 0 0
+repeat 1
+fill -40 64 -40 -40 64 40 1 0
+fill 40 64 -40 40 64 40 1 0
+fill -30 64 -30 30 64 -30 1 0
+fill -30 64 30 30 64 30 1 0
+end
+lights
+set -36 65 -36 8 0
+set -36 65 -12 8 0
+set -36 65 12 8 0
+set -36 65 36 8 0
+set -12 65 -36 8 0
+set -12 65 -12 8 0
+set -12 65 12 8 0
+set -12 65 36 8 0
+set 12 65 -36 8 0
+set 12 65 -12 8 0
+set 12 65 12 8 0
+set 12 65 36 8 0
+set 36 65 -36 8 0
+set 36 65 -12 8 0
+set 36 65 12 8 0
+set 36 65 36 8 0
+ticks 400

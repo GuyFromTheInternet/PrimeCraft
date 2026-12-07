@@ -1,9 +1,11 @@
 //! `world.level.tile.TallGrass`: tall grass, ferns and the dead shrub, tinted by the grass colour at a jittered
 //! place.
 
-use super::bush::{BUSH_RENDER_SHAPE, bush_props, bush_shape_methods};
+use super::bush::{BUSH_RENDER_SHAPE, bush_may_place_on, bush_methods, bush_props, bush_shape_methods};
 use super::{Block, BlockProps, Icon};
+use crate::ids::item;
 use crate::level::LevelSource;
+use pc_core::JavaRandom;
 
 pub struct TallGrassBlock {
     props: BlockProps,
@@ -19,6 +21,12 @@ impl TallGrassBlock {
 impl Block for TallGrassBlock {
     block_props!();
     bush_shape_methods!();
+    bush_methods!(bush_may_place_on);
+
+    /// Seeds one time in eight.
+    fn get_resource(&self, _data: i32, random: &mut JavaRandom) -> i32 {
+        if random.next_int_bounded(8) == 0 { item::SEEDS } else { -1 }
+    }
 
     fn get_render_shape(&self) -> i32 {
         BUSH_RENDER_SHAPE

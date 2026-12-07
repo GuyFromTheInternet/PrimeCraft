@@ -1,9 +1,11 @@
-//! `world.level.tile.StairTile`: stairs of planks or cobblestone, which take most of their looks from that block.
+//! `world.level.tile.StairTile`: stairs of planks or cobblestone, which take most of their looks and behaviour from
+//! that block, its drops included (b1.7.3's stairs drop planks or cobblestone).
 
+use super::entity::placer_quarter;
 use super::{Block, BlockProps, FULL_CUBE, Icon, at, blocks, shape};
 use crate::entity::Entity;
-use crate::level::LevelSource;
-use pc_core::Aabb;
+use crate::level::{Level, LevelSource};
+use pc_core::{Aabb, JavaRandom, Vec3};
 
 pub struct StairBlock {
     props: BlockProps,
@@ -110,5 +112,88 @@ impl Block for StairBlock {
 
     fn may_pick_data(&self, data: i32, liquid: bool) -> bool {
         self.base().may_pick_data(data, liquid)
+    }
+
+    fn animate_tick(&self, level: &mut Level, x: i32, y: i32, z: i32, random: &mut JavaRandom) {
+        self.base().animate_tick(level, x, y, z, random);
+    }
+
+    fn attack(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) {
+        self.base().attack(level, x, y, z, player);
+    }
+
+    fn destroy(&self, level: &mut Level, x: i32, y: i32, z: i32, data: i32) {
+        self.base().destroy(level, x, y, z, data);
+    }
+
+    fn get_resource(&self, data: i32, random: &mut JavaRandom) -> i32 {
+        self.base().get_resource(data, random)
+    }
+
+    fn get_resource_count(&self, random: &mut JavaRandom) -> i32 {
+        self.base().get_resource_count(random)
+    }
+
+    fn handle_entity_inside(
+        &self,
+        level: &mut Level,
+        x: i32,
+        y: i32,
+        z: i32,
+        entity: &mut dyn Entity,
+        current: &mut Vec3,
+    ) {
+        self.base().handle_entity_inside(level, x, y, z, entity, current);
+    }
+
+    fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        self.base().may_place(level, x, y, z)
+    }
+
+    /// `this.neighborChanged(level, x, y, z, 0)` (Tile's, which does nothing), then the base's.
+    fn on_place(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        self.neighbor_changed(level, x, y, z, 0);
+        self.base().on_place(level, x, y, z);
+    }
+
+    fn on_remove(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        self.base().on_remove(level, x, y, z);
+    }
+
+    fn spawn_resources_odds(&self, level: &mut Level, x: i32, y: i32, z: i32, data: i32, odds: f32) {
+        self.base().spawn_resources_odds(level, x, y, z, data, odds);
+    }
+
+    fn step_on(&self, level: &mut Level, x: i32, y: i32, z: i32, entity: &mut dyn Entity) {
+        self.base().step_on(level, x, y, z, entity);
+    }
+
+    fn tick(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        self.base().tick(level, x, y, z);
+    }
+
+    fn use_(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) -> bool {
+        self.base().use_(level, x, y, z, player)
+    }
+
+    fn was_exploded(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        self.base().was_exploded(level, x, y, z);
+    }
+
+    /// The low step faces the placer.
+    fn set_placed_by(&self, level: &mut Level, x: i32, y: i32, z: i32, by: &mut dyn Entity) {
+        let dir = placer_quarter(by.base().y_rot);
+        if dir == 0 {
+            level.set_data(x, y, z, 2);
+        }
+        if dir == 1 {
+            level.set_data(x, y, z, 1);
+        }
+        if dir == 2 {
+            level.set_data(x, y, z, 3);
+        }
+        if dir == 3 {
+            level.set_data(x, y, z, 0);
+        }
     }
 }

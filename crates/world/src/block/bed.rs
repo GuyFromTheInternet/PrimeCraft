@@ -1,7 +1,14 @@
-//! `world.level.tile.BedTile`: the bed, two blocks (foot and head, data bit 8) facing data & 3. Sleeping is WP05's.
+//! `world.level.tile.BedTile`: the bed, two blocks (foot and head, data bit 8) facing data & 3, with an occupied bit
+//! (4). Players sleep in it; outside the overworld it explodes.
 
 use super::{Block, BlockProps, Icon, blocks};
+use crate::entity::Entity;
+use crate::entity::player::BedSleepingResult;
+use crate::entity::player::player::player_start_sleep_in_bed;
+use crate::ids::item;
+use crate::level::Level;
 use crate::material;
+use pc_core::JavaRandom;
 use pc_core::direction::RELATIVE_DIRECTION_FACING;
 
 /// `BedTile.HEAD_DIRECTION_OFFSETS`: from the foot to the head, by direction.
@@ -76,6 +83,101 @@ impl BedBlock {
 
 impl Block for BedBlock {
     block_props!();
+
+    /// Sleeps in the bed, from either piece. Where players cannot respawn the bed goes off like TNT, with fire.
+    fn use_(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) -> bool {
+        if level.is_online {
+            return true;
+        }
+        let (mut x, mut z) = (x, z);
+        let mut data = level.get_data(x, y, z);
+        if !Self::is_head_piece(data) {
+            let direction = Self::get_direction(data) as usize;
+            x += HEAD_DIRECTION_OFFSETS[direction][0];
+            z += HEAD_DIRECTION_OFFSETS[direction][1];
+            if level.get_tile(x, y, z) != self.props.id {
+                return true;
+            }
+            data = level.get_data(x, y, z);
+        }
+        if !level.dimension.may_respawn() {
+            // Java worked out the bed's centre here and never used it.
+            level.set_tile(x, y, z, 0);
+            let direction = Self::get_direction(data) as usize;
+            x += HEAD_DIRECTION_OFFSETS[direction][0];
+            z += HEAD_DIRECTION_OFFSETS[direction][1];
+            if level.get_tile(x, y, z) == self.props.id {
+                level.set_tile(x, y, z, 0);
+            }
+            // `x + 0.5F` is a float sum.
+            level.explode(None, (x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, 5.0, true);
+            return true;
+        }
+        let Some(p) = player.as_player_mut() else { return true };
+        if Self::is_occupied(data) {
+            let me = p.base().id;
+            let sleeping_here = |q: &dyn crate::entity::player::Player| {
+                q.player().is_sleeping()
+                    && q.player().bed_position.is_some_and(|pos| pos.x == x && pos.y == y && pos.z == z)
+            };
+            let mut sleeping_player = false;
+            for &id in &level.players {
+                // The player using the bed is out of the arena while it acts.
+                let found = if id == me {
+                    sleeping_here(&*p)
+                } else {
+                    level.entities.get(id).and_then(|e| e.as_player()).is_some_and(sleeping_here)
+                };
+                if found {
+                    sleeping_player = true;
+                }
+            }
+            if sleeping_player {
+                p.display_client_message("tile.bed.occupied");
+                return true;
+            }
+            Self::set_occupied(level, x, y, z, false);
+        }
+        // WP11: the server's player tells the players around when it lies down (its `startSleepInBed` override sends
+        // WP12's `UseBed`).
+        let result = player_start_sleep_in_bed(p, level, x, y, z);
+        if result == BedSleepingResult::Ok {
+            Self::set_occupied(level, x, y, z, true);
+            return true;
+        }
+        if result == BedSleepingResult::NotPossibleNow {
+            p.display_client_message("tile.bed.noSleep");
+        }
+        true
+    }
+
+    /// A piece without its other half goes; the foot drops the bed.
+    fn neighbor_changed(&self, level: &mut Level, x: i32, y: i32, z: i32, _type: i32) {
+        let data = level.get_data(x, y, z);
+        let direction = Self::get_direction(data) as usize;
+        let [dx, dz] = HEAD_DIRECTION_OFFSETS[direction];
+        if Self::is_head_piece(data) {
+            if level.get_tile(x - dx, y, z - dz) != self.props.id {
+                level.set_tile(x, y, z, 0);
+            }
+        } else if level.get_tile(x + dx, y, z + dz) != self.props.id {
+            level.set_tile(x, y, z, 0);
+            if !level.is_online {
+                self.spawn_resources(level, x, y, z, data);
+            }
+        }
+    }
+
+    fn get_resource(&self, data: i32, _random: &mut JavaRandom) -> i32 {
+        if Self::is_head_piece(data) { 0 } else { item::BED }
+    }
+
+    /// Only the foot drops anything.
+    fn spawn_resources_odds(&self, level: &mut Level, x: i32, y: i32, z: i32, data: i32, odds: f32) {
+        if !Self::is_head_piece(data) {
+            super::tile_spawn_resources_odds(self, level, x, y, z, data, odds);
+        }
+    }
 
     /// `this.icon` is the foot's top.
     fn get_texture(&self, _face: i32) -> Icon {
