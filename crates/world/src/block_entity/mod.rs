@@ -144,16 +144,25 @@ pub fn load_static(tag: &CompoundTag) -> Option<Box<dyn BlockEntity>> {
     }
 }
 
-/// A block entity with only `TileEntity`'s data, standing in for each class until WP05 ports it.
+/// A block entity with only `TileEntity`'s data, standing in for each class until WP05 ports it. One read from a save
+/// keeps the tag it was read from and writes it back, with its place put again, so that a chest's items or a sign's
+/// text survive loading and saving (WP10).
 #[derive(Clone, Debug)]
 pub struct PlaceholderBlockEntity {
     base: BlockEntityBase,
     save_id: &'static str,
+    /// The tag it was loaded from, if any.
+    tag: Option<CompoundTag>,
 }
 
 impl PlaceholderBlockEntity {
     pub fn new(save_id: &'static str) -> Self {
-        PlaceholderBlockEntity { base: BlockEntityBase::default(), save_id }
+        PlaceholderBlockEntity { base: BlockEntityBase::default(), save_id, tag: None }
+    }
+
+    /// The tag it was loaded from, if any.
+    pub fn tag(&self) -> Option<&CompoundTag> {
+        self.tag.as_ref()
     }
 }
 
@@ -177,6 +186,19 @@ impl BlockEntity for PlaceholderBlockEntity {
     fn as_any_mut(&mut self) -> &mut dyn Any {
         self
     }
+
+    fn load(&mut self, tag: &CompoundTag) {
+        block_entity_load(&mut self.base, tag);
+        self.tag = Some(tag.clone());
+    }
+
+    /// The tag it was loaded from, with `id`, `x`, `y` and `z` put again (they keep their places in the compound).
+    fn save(&self, tag: &mut CompoundTag) {
+        if let Some(kept) = &self.tag {
+            *tag = kept.clone();
+        }
+        block_entity_save(self.save_id, &self.base, tag);
+    }
 }
 
 #[cfg(test)]
@@ -196,5 +218,25 @@ mod tests {
         assert_eq!(*loaded.base(), BlockEntityBase::new(-5, 64, 1_000_000));
         tag.put_string("id", "Hopper");
         assert!(load_static(&tag).is_none());
+    }
+
+    #[test]
+    fn a_loaded_placeholder_keeps_its_tag() {
+        let mut tag = CompoundTag::new();
+        tag.put_string("Text1", "hello");
+        tag.put_string("id", "Sign");
+        tag.put_int("x", 3);
+        tag.put_int("y", 70);
+        tag.put_int("z", -9);
+        tag.put_string("Text2", "");
+        let mut sign = load_static(&tag).expect("known id");
+        let mut saved = CompoundTag::new();
+        sign.save(&mut saved);
+        assert_eq!(pc_nbt::write("", &saved).unwrap(), pc_nbt::write("", &tag).unwrap());
+        sign.base_mut().x = 19;
+        let mut moved = CompoundTag::new();
+        sign.save(&mut moved);
+        assert_eq!(moved.get_int("x"), 19);
+        assert_eq!(moved.get_string("Text1"), "hello");
     }
 }

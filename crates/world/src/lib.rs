@@ -20,4 +20,6 @@ pub mod item;
 pub mod level;
 pub mod light;
 pub mod material;
+pub mod progress;
+pub mod saved_data;
 pub mod synth;
