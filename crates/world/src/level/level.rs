@@ -604,23 +604,32 @@ impl Level {
     fn light_gaps(&mut self, cx: i32, cz: i32, x: i32, z: i32) {
         let Some(chunk) = self.chunks.get(cx, cz) else { return };
         let height = chunk.get_heightmap(x, z);
-        let xo = cx * 16 + x;
-        let zo = cz * 16 + z;
-        self.light_gap(cx, cz, xo - 1, zo, height);
-        self.light_gap(cx, cz, xo + 1, zo, height);
-        self.light_gap(cx, cz, xo, zo - 1, height);
-        self.light_gap(cx, cz, xo, zo + 1, height);
+        if self.light_gaps_of(cx * 16 + x, cz * 16 + z, height) {
+            self.with_chunk(cx, cz, |c| c.unsaved = true);
+        }
     }
 
-    /// `LevelChunk.lightGap`: marks the chunk at `(cx, cz)` unsaved when it asks for an update.
-    fn light_gap(&mut self, cx: i32, cz: i32, x: i32, z: i32, source: i32) {
+    /// `lightGaps` for the column at world `(xo, zo)` that is `height` high. Answers whether it asked for an update,
+    /// when Java marked the chunk unsaved.
+    fn light_gaps_of(&mut self, xo: i32, zo: i32, height: i32) -> bool {
+        let mut asked = self.light_gap(xo - 1, zo, height);
+        asked |= self.light_gap(xo + 1, zo, height);
+        asked |= self.light_gap(xo, zo - 1, height);
+        asked |= self.light_gap(xo, zo + 1, height);
+        asked
+    }
+
+    /// `LevelChunk.lightGap`: answers whether it asked for an update.
+    fn light_gap(&mut self, x: i32, z: i32, source: i32) -> bool {
         let height = self.get_heightmap(x, z);
         if height > source {
             self.update_light(LightLayer::Sky, x, source, z, x, height, z);
-            self.with_chunk(cx, cz, |c| c.unsaved = true);
+            true
         } else if height < source {
             self.update_light(LightLayer::Sky, x, height, z, x, source, z);
-            self.with_chunk(cx, cz, |c| c.unsaved = true);
+            true
+        } else {
+            false
         }
     }
 
@@ -645,6 +654,20 @@ impl Level {
             }
         }
         self.with_chunk(cx, cz, |c| c.unsaved = true);
+    }
+
+    /// `LevelChunk.recalcHeightmap` for a chunk the level does not hold yet. The level sources call it on the chunk
+    /// they have just made, before the chunk cache takes it, so the level cannot see the chunk: in `lightGap` its own
+    /// columns read height 0, and the light updates centred in it are dropped (WP08). Call this, then put the chunk in.
+    pub fn recalc_heightmap_detached(&mut self, chunk: &mut LevelChunk) {
+        chunk.recalc_heightmap_columns(self.dimension.has_ceiling);
+        for x in 0..16 {
+            for z in 0..16 {
+                let height = chunk.get_heightmap(x, z);
+                self.light_gaps_of(chunk.x * 16 + x, chunk.z * 16 + z, height);
+            }
+        }
+        chunk.unsaved = true;
     }
 
     /// `LevelChunk.relightFacedLights`: relights round every faced-light block of a chunk just read.

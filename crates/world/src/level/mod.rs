@@ -6,7 +6,8 @@
 //!   last-hit cache, so `get_tile`, `get_data` and `set_tile` neither hash on a repeat hit nor allocate. A chunk that is
 //!   not loaded reads as b1.7.3's `EmptyLevelChunk` (air, no light, writes ignored but answered true). The chunk cache
 //!   (WP11 on the server, the client's own on the client) owns the [`ChunkSource`](crate::chunk::ChunkSource)s and puts
-//!   chunks into the level with [`Level::insert_chunk`] and [`Level::load_chunk`].
+//!   chunks into the level with [`Level::insert_chunk`] and [`Level::load_chunk`]. A level source works out a new
+//!   chunk's heightmap with [`Level::recalc_heightmap_detached`] before the cache puts it in, as Java's did.
 //! - **`LevelChunk` methods that called back into the level live on `Level`** (`chunk_set_tile_and_data`,
 //!   `chunk_set_tile`, `chunk_set_data`, `recalc_heightmap`, `relight_faced_lights`). They keep Java's statement order:
 //!   where a block's `onRemove` ran between storing the block and storing its data, it still does.
@@ -53,7 +54,7 @@ pub mod scheduled_ticks;
 
 pub use block_runtime::BlockRuntime;
 pub use entity_arena::EntityArena;
-pub use level::Level;
+pub use level::{Level, LightRequestHook};
 pub use level_info::{DimensionInfo, LevelInfo};
 pub use level_listener::LevelListener;
 pub use level_source::LevelSource;

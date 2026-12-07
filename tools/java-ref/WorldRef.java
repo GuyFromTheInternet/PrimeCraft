@@ -641,18 +641,21 @@ public class WorldRef {
     static void chunkState(RefLevel level, String tag) {
         for (int cx = -1; cx <= 1; cx++) {
             for (int cz = -1; cz <= 1; cz++) {
-                LevelChunk c = level.source.chunks.get(MapSource.key(cx, cz));
-                out.append("chunk ").append(tag).append(' ').append(cx).append(' ').append(cz).append(' ')
-                    .append(c.minHeight).append(' ').append(java.util.Arrays.hashCode(c.blocks)).append(' ')
-                    .append(java.util.Arrays.hashCode(c.data.data)).append(' ')
-                    .append(java.util.Arrays.hashCode(c.skyLight.data)).append(' ')
-                    .append(java.util.Arrays.hashCode(c.blockLight.data)).append(" h");
-                for (int i = 0; i < 256; i++) {
-                    out.append(' ').append(c.heightmap[i] & 255);
-                }
-                out.append('\n');
+                chunkLine(level.source.chunks.get(MapSource.key(cx, cz)), tag);
             }
         }
+    }
+
+    static void chunkLine(LevelChunk c, String tag) {
+        out.append("chunk ").append(tag).append(' ').append(c.x).append(' ').append(c.z).append(' ')
+            .append(c.minHeight).append(' ').append(java.util.Arrays.hashCode(c.blocks)).append(' ')
+            .append(java.util.Arrays.hashCode(c.data.data)).append(' ')
+            .append(java.util.Arrays.hashCode(c.skyLight.data)).append(' ')
+            .append(java.util.Arrays.hashCode(c.blockLight.data)).append(" h");
+        for (int i = 0; i < 256; i++) {
+            out.append(' ').append(c.heightmap[i] & 255);
+        }
+        out.append('\n');
     }
 
     static void queries(RefLevel level, String tag, long seed) {
@@ -860,5 +863,20 @@ public class WorldRef {
         level.logLight = false;
         chunkState(level, "after");
         queries(level, "after", 8L);
+
+        // A level source calls recalcHeightmap on the chunk it has just made, before the chunk cache holds it: the
+        // level does not see the chunk, so its own columns read height 0 in lightGap. One chunk beside the others,
+        // one at a corner, one far from all.
+        out.append("section detached\n");
+        level.logLight = true;
+        int[][] places = {{2, 0}, {-2, 2}, {7, -5}};
+        for (int[] p : places) {
+            out.append("detached ").append(p[0]).append(' ').append(p[1]).append('\n');
+            LevelChunk c = new LevelChunk(level, terrain(p[0], p[1]), p[0], p[1]);
+            c.recalcHeightmap();
+            level.put(c);
+            chunkLine(c, "detached");
+        }
+        queries(level, "detached", 9L);
     }
 }

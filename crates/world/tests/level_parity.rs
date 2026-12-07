@@ -16,6 +16,8 @@
 //! - `section ops`: a listener is added, then each `op` line is done; the `ev` lines after it are the listener calls
 //!   and light requests it made, in order, and `result` what the place reads after it.
 //! - `section after`: the state and reads again.
+//! - `section detached`: each `detached` chunk has its heightmap worked out before the level holds it, as a level
+//!   source does with a chunk it has just made, and is then put in; its light requests and its state follow.
 //!
 //! Java's light requests only queue (nothing here runs the light engine), so the light in the chunks is what the
 //! chunk code wrote itself, and pc-world's must be the same.
@@ -31,7 +33,7 @@ use common::*;
 use pc_core::{EntityId, JavaRandom, Vec3};
 use pc_world::chunk::LevelChunk;
 use pc_world::entity::PlaceholderEntity;
-use pc_world::level::{DimensionInfo, Level, LevelInfo, LevelListener, LevelSource};
+use pc_world::level::{DimensionInfo, Level, LevelInfo, LevelListener, LevelSource, LightRequestHook};
 use pc_world::light::LightLayer;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -127,19 +129,20 @@ fn int(t: &str) -> i32 {
     t.parse().unwrap_or_else(|_| panic!("not an int: {t}"))
 }
 
+/// Logs each light request as the Java reference prints it.
+fn light_logger(log: Log) -> LightRequestHook {
+    Box::new(move |layer, b| {
+        let name = if layer == LightLayer::Sky { "sky" } else { "block" };
+        log.lock().unwrap().push_back(format!("light {name} {} {} {} {} {} {}", b[0], b[1], b[2], b[3], b[4], b[5]));
+    })
+}
+
 #[test]
 fn level_matches_java() {
     let data = read_gz("world_level.txt.gz");
     let log: Log = Arc::default();
     let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionInfo::overworld());
-    let hook_log = log.clone();
-    level.light_request_hook = Some(Box::new(move |layer, b| {
-        let name = if layer == LightLayer::Sky { "sky" } else { "block" };
-        hook_log
-            .lock()
-            .unwrap()
-            .push_back(format!("light {name} {} {} {} {} {} {}", b[0], b[1], b[2], b[3], b[4], b[5]));
-    }));
+    level.light_request_hook = Some(light_logger(log.clone()));
     let source = PlaceholderEntity::new(EntityId(1), 0.0, 0.0, 0.0);
 
     let mut m = Mismatches::default();
@@ -192,8 +195,16 @@ fn level_matches_java() {
                 }
                 "ops" => level.add_listener(Box::new(LogListener(log.clone()))),
                 "after" => level.light_request_hook = None,
+                "detached" => level.light_request_hook = Some(light_logger(log.clone())),
                 other => panic!("section {other}"),
             },
+            "detached" => {
+                let (cx, cz) = (int(t[1]), int(t[2]));
+                last_op = line.to_owned();
+                let mut chunk = Box::new(LevelChunk::from_blocks(cx, cz, &terrain(cx, cz)));
+                level.recalc_heightmap_detached(&mut chunk);
+                level.insert_chunk(chunk);
+            }
             "chunk" => {
                 let (cx, cz) = (int(t[2]), int(t[3]));
                 let chunk = level.get_chunk(cx, cz).expect("chunk");
