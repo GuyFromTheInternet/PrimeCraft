@@ -23,5 +23,9 @@ harness = false
 name = "entity_tick"
 harness = false
 
+[[bench]]
+name = "recipe_lookup"
+harness = false
+
 [lints]
 workspace = true

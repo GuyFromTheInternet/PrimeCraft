@@ -48,6 +48,11 @@ impl CraftingContainer {
     pub fn width(&self) -> i32 {
         self.width
     }
+
+    /// How many slots hold a stack.
+    pub fn stack_count(&self) -> usize {
+        self.items.iter().filter(|item| item.is_some()).count()
+    }
 }
 
 impl Container for CraftingContainer {

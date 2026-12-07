@@ -294,7 +294,8 @@ pub trait Player: Mob {
 
     /// `openContainer(container)`: a chest's menu (one chest, a double chest or a chest minecart). `name` and `size`
     /// are the container's as it opens (a minecart being interacted with is out of the level); `container` is how the
-    /// menu finds it after. `Player` itself opens nothing; the server's player and the client's do.
+    /// menu finds it after (`ContainerMenu::with_size` makes the menu from these). `Player` itself opens nothing; the
+    /// server's player and the client's do.
     fn open_container(&mut self, level: &mut Level, name: &str, size: i32, container: ContainerRef) {
         let _ = (level, name, size, container);
     }

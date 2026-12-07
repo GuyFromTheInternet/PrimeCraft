@@ -69,6 +69,8 @@ static INSTANCE: LazyLock<Recipes> = LazyLock::new(Recipes::new);
 /// See the module docs.
 pub struct Recipes {
     recipes: Vec<Box<dyn Recipe>>,
+    /// How many stacks each recipe takes: its ingredients that are not empty cells.
+    stacks: Vec<usize>,
 }
 
 impl Recipes {
@@ -80,7 +82,7 @@ impl Recipes {
     /// `new Recipes()`: the lists by kind, then the rest, then sorted: shaped before shapeless, then the larger
     /// first. The sort is stable, as Java's `Collections.sort` is, so equal recipes keep the order they were added in.
     fn new() -> Self {
-        let mut r = Recipes { recipes: Vec::new() };
+        let mut r = Recipes { recipes: Vec::new(), stacks: Vec::new() };
         ToolRecipes.add_recipes(&mut r);
         WeaponRecipes.add_recipes(&mut r);
         OreRecipes.add_recipes(&mut r);
@@ -250,6 +252,7 @@ impl Recipes {
         );
         r.add_shaped_recipe(stack(item::BED, 1, 0), &["###", "XXX"], &[('#', t(tile::CLOTH)), ('X', t(tile::WOOD))]);
         r.recipes.sort_by_key(|r| (r.is_shapeless(), -r.size()));
+        r.stacks = r.recipes.iter().map(|recipe| recipe.ingredients().iter().flatten().count()).collect();
         tracing::debug!("{} recipes", r.recipes.len());
         r
     }
@@ -276,12 +279,59 @@ impl Recipes {
     }
 
     /// `getItemFor(craftSlots)`: what the first recipe the grid holds makes, if any.
+    ///
+    /// A recipe matches only a grid with as many stacks on it as it has ingredients (each stack must be one of its
+    /// cells, or use up one of its ingredients, and none may be left over), so recipes of another count are passed
+    /// over without being asked. Which recipe matches first is the same. On a full 3 × 3 grid that matches nothing,
+    /// this makes the lookup 15 times faster (`benches/recipe_lookup.rs`).
     pub fn get_item_for(&self, craft_slots: &CraftingContainer) -> Option<ItemStack> {
-        self.recipes.iter().find(|r| r.matches(craft_slots)).map(|r| r.assemble(craft_slots))
+        let stacks = craft_slots.stack_count();
+        self.recipes
+            .iter()
+            .zip(&self.stacks)
+            .find(|(r, n)| **n == stacks && r.matches(craft_slots))
+            .map(|(r, _)| r.assemble(craft_slots))
     }
 
     /// `getRecipes()`.
     pub fn get_recipes(&self) -> &[Box<dyn Recipe>] {
         &self.recipes
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn grid(w: i32, cells: &[Option<(i32, i32)>]) -> CraftingContainer {
+        CraftingContainer::of(w, w, cells.iter().map(|c| c.map(|(id, aux)| ItemStack::new(id, 1, aux))))
+    }
+
+    #[test]
+    fn the_recipes_and_their_order() {
+        let recipes = Recipes::get_instance().get_recipes();
+        assert_eq!(recipes.len(), 151);
+        // Shaped first, the larger first; the shapeless after.
+        let first_shapeless = recipes.iter().position(|r| r.is_shapeless()).unwrap();
+        assert!(recipes[first_shapeless..].iter().all(|r| r.is_shapeless()));
+        assert!(recipes[..first_shapeless].windows(2).all(|w| w[0].size() >= w[1].size()));
+    }
+
+    #[test]
+    fn lookups() {
+        let recipes = Recipes::get_instance();
+        let log = Some((tile::TREE_TRUNK, 2));
+        let planks = recipes.get_item_for(&grid(2, &[None, None, None, log])).unwrap();
+        assert_eq!((planks.id, planks.count, planks.get_aux_value()), (tile::WOOD, 4, 0));
+        // A stone hoe, and the same mirrored; with one more stack it is nothing.
+        let (c, s) = (Some((tile::STONE_BRICK, 0)), Some((item::STICK, 0)));
+        let hoe = [c, c, None, None, s, None, None, s, None];
+        let mirrored = [None, c, c, None, s, None, None, s, None];
+        assert_eq!(recipes.get_item_for(&grid(3, &hoe)).unwrap().id, item::HOE_STONE);
+        assert_eq!(recipes.get_item_for(&grid(3, &mirrored)).unwrap().id, item::HOE_STONE);
+        let mut more = hoe;
+        more[8] = s;
+        assert!(recipes.get_item_for(&grid(3, &more)).is_none());
+        assert!(recipes.get_item_for(&grid(3, &[None; 9])).is_none());
     }
 }

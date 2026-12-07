@@ -19,7 +19,15 @@ impl ContainerMenu {
     /// by a row for each row past four.
     #[allow(clippy::new_ret_no_self)]
     pub fn new(container: ContainerRef, level: &Level) -> AbstractContainerMenu {
-        let container_rows = container.get_container_size(level) / 9;
+        let size = container.get_container_size(level);
+        Self::with_size(container, size)
+    }
+
+    /// As [`ContainerMenu::new`], for a container of `size` slots that the level cannot show while the menu is made:
+    /// a chest minecart opens its menu from its own `interact`, while it is out of the level (`Player.openContainer`
+    /// passes its size).
+    pub fn with_size(container: ContainerRef, size: i32) -> AbstractContainerMenu {
+        let container_rows = size / 9;
         let mut menu = AbstractContainerMenu::new(MenuKind::Container(ContainerMenu { container, container_rows }));
         let yo = (container_rows - 4) * 18;
         for i in 0..container_rows {

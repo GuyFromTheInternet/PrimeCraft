@@ -138,11 +138,11 @@ fn saved_data_and_id_counts() {
     let base = scratch("saved-data");
     let storage = McRegionLevelStorage::new(&base, "w", false).unwrap();
     let mut saved = SavedDataStorage::for_storage(&storage);
-    assert!(saved.get("map_0", &RawSavedData::boxed).is_none());
+    assert!(saved.get("map_0", &MapSavedData::boxed).is_none());
     assert_eq!(saved.get_next_id("map"), 0);
     assert_eq!(saved.get_next_id("map"), 1);
     assert_eq!(saved.get_next_id("other"), 0);
-    let mut map = RawSavedData::boxed("map_1");
+    let mut map = MapSavedData::boxed("map_1");
     let mut tag = CompoundTag::new();
     tag.put_int("xCenter", 5);
     map.load(&tag);
@@ -150,10 +150,10 @@ fn saved_data_and_id_counts() {
     saved.save();
     saved.flush();
     assert!(!base.join("w/data/map_1.dat").exists(), "clean data is not written");
-    saved.get("map_1", &RawSavedData::boxed).unwrap().set_dirty();
+    saved.get("map_1", &MapSavedData::boxed).unwrap().set_dirty();
     saved.save();
     saved.flush();
-    assert!(!saved.get("map_1", &RawSavedData::boxed).unwrap().is_dirty());
+    assert!(!saved.get("map_1", &MapSavedData::boxed).unwrap().is_dirty());
 
     // idcounts.dat is plain NBT; data files are gzipped, their root holding "data".
     let (_, counts) = pc_nbt::read(&std::fs::read(base.join("w/data/idcounts.dat")).unwrap()).unwrap();
@@ -167,15 +167,17 @@ fn saved_data_and_id_counts() {
     counts.put_int("not a short", 3);
     std::fs::write(base.join("w/data/idcounts.dat"), pc_nbt::write("", &counts).unwrap()).unwrap();
     let mut again = SavedDataStorage::for_storage(&storage);
-    assert_eq!(again.get("map_1", &RawSavedData::boxed).unwrap().id(), "map_1");
+    assert_eq!(again.get("map_1", &MapSavedData::boxed).unwrap().id(), "map_1");
     assert_eq!(again.get_next_id("map"), 2);
     assert_eq!(again.get_next_id("wrap"), i16::MIN as i32);
     assert_eq!(again.id_count("not a short"), None);
 
     // A data file that fails to read leaves the new, empty data, as Java did.
     std::fs::write(base.join("w/data/map_9.dat"), b"broken").unwrap();
-    let data = again.get("map_9", &RawSavedData::boxed).unwrap();
-    assert!(data.downcast_ref::<RawSavedData>().unwrap().tag.is_empty());
+    let data = again.get("map_9", &MapSavedData::boxed).unwrap();
+    let blank = data.downcast_ref::<MapSavedData>().unwrap();
+    assert_eq!((blank.x_center, blank.scale), (0, 0));
+    assert!(blank.colors.iter().all(|&c| c == 0));
 
     let mut memory = SavedDataStorage::for_storage(&MemoryLevelStorage);
     assert_eq!(memory.get_next_id("map"), 0);

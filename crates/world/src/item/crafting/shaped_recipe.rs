@@ -87,4 +87,12 @@ impl Recipe for ShapedRecipe {
     fn is_shapeless(&self) -> bool {
         false
     }
+
+    fn shape(&self) -> Option<(i32, i32)> {
+        Some((self.width, self.height))
+    }
+
+    fn ingredients(&self) -> Vec<Option<&ItemStack>> {
+        self.recipe_items.iter().map(Option::as_ref).collect()
+    }
 }

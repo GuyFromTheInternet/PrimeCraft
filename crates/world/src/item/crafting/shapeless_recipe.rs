@@ -63,4 +63,12 @@ impl Recipe for ShapelessRecipe {
     fn is_shapeless(&self) -> bool {
         true
     }
+
+    fn shape(&self) -> Option<(i32, i32)> {
+        None
+    }
+
+    fn ingredients(&self) -> Vec<Option<&ItemStack>> {
+        self.ingredients.iter().map(Some).collect()
+    }
 }
