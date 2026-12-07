@@ -123,6 +123,11 @@ fn chunks_of_every_dimension() {
         seeds.insert(seed);
     }
     assert!(seeds.len() >= 4, "{} seeds", seeds.len());
+    for seed in [0, 1, -1] {
+        assert!(seeds.iter().any(|&s: &i64| s.signum() == seed), "no seed of sign {seed}");
+    }
+    // The text seed, as the new-world screen makes it.
+    assert!(seeds.contains(&(pc_core::java::string_hash("PrimeCraft") as i64)), "no text seed");
     for dim in ["normal", "hell", "sky"] {
         assert!(checked[dim] >= 4 * 32, "{dim}: {} chunks", checked[dim]);
     }
