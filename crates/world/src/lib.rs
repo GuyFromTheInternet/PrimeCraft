@@ -20,4 +20,5 @@ pub mod item;
 pub mod level;
 pub mod light;
 pub mod material;
+pub mod pathfinder;
 pub mod synth;

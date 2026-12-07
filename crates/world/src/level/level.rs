@@ -1196,14 +1196,15 @@ impl Level {
             return false;
         }
         let id = entity.id();
-        if entity.is_player() {
-            self.players.push(id);
-            // WP07: updateSleepingPlayerList().
-        }
+        let is_player = entity.is_player();
         if let Some(chunk) = self.chunks.get_mut(xc, zc) {
             chunk.add_entity(entity.base_mut());
         }
         self.entities.insert(entity);
+        if is_player {
+            self.players.push(id);
+            self.update_sleeping_player_list(None);
+        }
         self.entities.order.push(id);
         self.entity_added(id);
         true
@@ -1220,18 +1221,6 @@ impl Level {
     fn entity_removed(&mut self, entity: &dyn Entity) {
         for l in &mut self.listeners {
             l.entity_removed(entity);
-        }
-    }
-
-    /// `removeEntity`: unmounts it and its rider, and marks it removed; the next entity tick drops it.
-    pub fn remove_entity(&mut self, id: EntityId) {
-        // WP07: e.rider.ride(null) and e.ride(null) come first.
-        if let Some(e) = self.entities.get_mut(id) {
-            e.remove();
-            if e.is_player() {
-                self.players.retain(|&p| p != id);
-                // WP07: updateSleepingPlayerList().
-            }
         }
     }
 
@@ -1480,10 +1469,11 @@ impl Level {
         }
     }
 
-    /// Drops the item `item` as an entity at `(x, y, z)`, with a pickup delay (`Tile.popResource`). WP07: the item
-    /// entity; until then the item is lost.
+    /// Drops the item `item` as an entity at `(x, y, z)`, with a pickup delay (`Tile.popResource`).
     pub fn spawn_item_entity(&mut self, x: f64, y: f64, z: f64, item: ItemStack, throw_time: i32) {
-        let _ = (x, y, z, item, throw_time);
+        let mut e = crate::entity::item::ItemEntity::new(self, x, y, z, item);
+        e.throw_time = throw_time;
+        self.add_entity(Box::new(e));
     }
 
     // ---- Scheduled ticks ----------------------------------------------------------------------------------------------
@@ -1914,22 +1904,22 @@ mod tests {
         remove: bool,
     }
 
-    impl Entity for Walker {
-        fn base(&self) -> &EntityBase {
+    impl std::ops::Deref for Walker {
+        type Target = EntityBase;
+
+        fn deref(&self) -> &EntityBase {
             &self.base
         }
+    }
 
-        fn base_mut(&mut self) -> &mut EntityBase {
+    impl std::ops::DerefMut for Walker {
+        fn deref_mut(&mut self) -> &mut EntityBase {
             &mut self.base
         }
+    }
 
-        fn as_any(&self) -> &dyn Any {
-            self
-        }
-
-        fn as_any_mut(&mut self) -> &mut dyn Any {
-            self
-        }
+    impl Entity for Walker {
+        crate::entity_common!(crate::entity::EntityKind::Other);
 
         fn tick(&mut self, level: &mut Level) {
             // Out of the arena while it ticks.

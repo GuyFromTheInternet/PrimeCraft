@@ -6,6 +6,8 @@
 use crate::entity::Entity;
 use pc_core::EntityId;
 use std::collections::HashMap;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI32, Ordering};
 
 /// See the module docs.
 #[derive(Default)]
@@ -13,11 +15,32 @@ pub struct EntityArena {
     entities: HashMap<EntityId, Box<dyn Entity>>,
     /// `Level.entities`: the ids in the order they were added, which is the order they tick in.
     pub order: Vec<EntityId>,
+    /// `Entity.entityCounter`: the next entity id. Java's was one static for the whole game; a level has its own here
+    /// so tests run apart, and levels that must share one (the integrated server's and the client's) share it with
+    /// [`EntityArena::with_id_counter`].
+    ids: Arc<AtomicI32>,
+    /// `Level.allPlayersAreSleeping`, kept with the entities.
+    pub all_players_sleeping: bool,
 }
 
 impl EntityArena {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An empty arena that takes its ids from a shared counter.
+    pub fn with_id_counter(ids: Arc<AtomicI32>) -> Self {
+        EntityArena { ids, ..Self::default() }
+    }
+
+    /// The id counter, to share with another level.
+    pub fn id_counter(&self) -> Arc<AtomicI32> {
+        self.ids.clone()
+    }
+
+    /// `entityCounter++`.
+    pub fn next_id(&self) -> EntityId {
+        EntityId(self.ids.fetch_add(1, Ordering::Relaxed))
     }
 
     /// Puts an entity in the arena without listing it in [`EntityArena::order`]. Returns the entity it replaced.

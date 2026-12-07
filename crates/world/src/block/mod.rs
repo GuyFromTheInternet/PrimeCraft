@@ -531,8 +531,10 @@ pub trait Block: Any + Send + Sync {
         self.props().id
     }
 
-    fn get_destroy_progress(&self, player: &dyn Entity) -> f32 {
-        tile_get_destroy_progress(self, player)
+    /// `getDestroyProgress(player)`: how much of the block one tick of digging takes. The level tells whether the
+    /// player is under water.
+    fn get_destroy_progress(&self, level: &Level, player: &dyn Entity) -> f32 {
+        tile_get_destroy_progress(self, level, player)
     }
 
     /// `spawnResources(level, x, y, z, data)`, final in Java: drops with odds 1.
@@ -761,14 +763,14 @@ pub fn tile_on_remove<B: Block + ?Sized>(b: &B, level: &mut Level, x: i32, y: i3
     let _ = (b, level, x, y, z);
 }
 
-pub fn tile_get_destroy_progress<B: Block + ?Sized>(b: &B, player: &dyn Entity) -> f32 {
+pub fn tile_get_destroy_progress<B: Block + ?Sized>(b: &B, level: &Level, player: &dyn Entity) -> f32 {
     let destroy_speed = b.props().destroy_speed;
     if destroy_speed < 0.0 {
         0.0
     } else if !player.can_destroy(b.props().id) {
         1.0 / destroy_speed / 100.0
     } else {
-        player.get_destroy_speed(b.props().id) / destroy_speed / 30.0
+        player.get_destroy_speed(level, b.props().id) / destroy_speed / 30.0
     }
 }
 

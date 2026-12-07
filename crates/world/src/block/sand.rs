@@ -29,3 +29,13 @@ impl Block for SandBlock {
         SAND_TICK_DELAY
     }
 }
+
+/// `SandTile.isFree`: whether a falling block falls through what is here: air, fire, water or lava.
+pub fn is_free(level: &crate::level::Level, x: i32, y: i32, z: i32) -> bool {
+    let t = level.get_tile(x, y, z);
+    if t == 0 || t == crate::ids::block::FIRE {
+        return true;
+    }
+    let material = super::blocks().block(t).props().material;
+    material == &material::WATER || material == &material::LAVA
+}

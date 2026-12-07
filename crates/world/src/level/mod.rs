@@ -16,8 +16,8 @@
 //!   level.
 //! - **Entities live in an arena** ([`EntityArena`]), keyed by [`EntityId`](pc_core::EntityId), in Java's list order.
 //!   To tick one, the level takes it out of the arena, hands it `&mut Level`, and puts it back; while it is out,
-//!   lookups of its id find nothing. Chunks hold ids, not entities. WP07 fills in the entity types; the placeholder in
-//!   [`crate::entity`] stands in until then.
+//!   lookups of its id find nothing. Chunks hold ids, not entities. [`Level::with_entity`] takes another entity out
+//!   to act on it.
 //! - **Block entities live in their chunk**, in a map that iterates in Java's `HashMap<TilePos, TileEntity>` order.
 //!   The level keeps `tileEntityList` as `(place, serial)` pairs and ticks each one taken out of its chunk; a block
 //!   entity that a chunk let go while it was still listed (the furnace's `setLit` leaves one) is kept as an orphan and
@@ -45,6 +45,7 @@
 //!   chunk meshing reads, and `get_light_color` packs light as [`crate::light::light_color`] does.
 
 pub mod block_runtime;
+mod entities;
 pub mod entity_arena;
 pub mod level;
 pub mod level_info;
@@ -53,6 +54,7 @@ pub mod level_source;
 pub mod scheduled_ticks;
 
 pub use block_runtime::BlockRuntime;
+pub use entities::with_entity_query;
 pub use entity_arena::EntityArena;
 pub use level::{Level, LightRequestHook};
 pub use level_info::LevelInfo;
