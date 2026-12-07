@@ -2,6 +2,12 @@
 //!
 //! An entity acts while taken out of the arena ([`EntityArena::take`]), with the level borrowed mutably, and is put
 //! back after ([`EntityArena::put_back`]). While it is out, lookups do not find it. See [`crate::entity`].
+//!
+//! Java code held entities by reference, and a reference kept a removed entity alive: a mob looking at a player who
+//! has just died still turns to where the player fell, a dead player stays in `Level.players` until it respawns, and an
+//! arrow whose skeleton has died still hurts on the skeleton's behalf. So an entity that leaves the level is buried
+//! ([`EntityArena::bury`]): it stays findable by id, removed, as the object Java's references still reached. A grave is
+//! kept for [`GRAVE_TICKS`] entity ticks, or while the level still lists the player in it.
 
 use crate::entity::Entity;
 use pc_core::EntityId;
@@ -9,10 +15,25 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI32, Ordering};
 
+/// How many entity ticks a removed entity stays findable after it leaves the level: as long as an arrow lies in the
+/// ground, the longest b1.7.3 keeps a reference to an entity that may be gone. A reference held longer than this finds
+/// nothing, where Java's found the removed entity.
+pub const GRAVE_TICKS: u64 = 1200;
+
+/// A removed entity, buried at an entity tick. `None` while it is taken out to act.
+struct Grave {
+    entity: Option<Box<dyn Entity>>,
+    buried_at: u64,
+}
+
 /// See the module docs.
 #[derive(Default)]
 pub struct EntityArena {
     entities: HashMap<EntityId, Box<dyn Entity>>,
+    /// Entities that have left the level, still findable by id.
+    graveyard: HashMap<EntityId, Grave>,
+    /// How many times the level has ticked its entities, to date the graves.
+    ticks: u64,
     /// `Level.entities`: the ids in the order they were added, which is the order they tick in.
     pub order: Vec<EntityId>,
     /// `Entity.entityCounter`: the next entity id. Java's was one static for the whole game; a level has its own here
@@ -48,33 +69,64 @@ impl EntityArena {
         self.entities.insert(entity.id(), entity)
     }
 
+    /// The entity with this id: in the level, or buried.
     pub fn get(&self, id: EntityId) -> Option<&dyn Entity> {
-        self.entities.get(&id).map(|e| &**e)
+        match self.entities.get(&id) {
+            Some(e) => Some(&**e),
+            None => self.graveyard.get(&id).and_then(|g| g.entity.as_deref()),
+        }
     }
 
+    /// The entity with this id, in the level (not buried).
     pub fn get_mut(&mut self, id: EntityId) -> Option<&mut (dyn Entity + 'static)> {
         self.entities.get_mut(&id).map(|e| &mut **e)
     }
 
+    /// Whether [`EntityArena::get`] finds it.
     pub fn contains(&self, id: EntityId) -> bool {
-        self.entities.contains_key(&id)
+        self.get(id).is_some()
     }
 
-    /// Takes an entity out to act. Put it back with [`EntityArena::put_back`].
+    /// Takes an entity out to act, from the level or its grave. Put it back with [`EntityArena::put_back`].
     pub fn take(&mut self, id: EntityId) -> Option<Box<dyn Entity>> {
-        self.entities.remove(&id)
+        match self.entities.remove(&id) {
+            Some(e) => Some(e),
+            None => self.graveyard.get_mut(&id).and_then(|g| g.entity.take()),
+        }
     }
 
+    /// Puts back what [`EntityArena::take`] took: in its grave, if it came from one.
     pub fn put_back(&mut self, entity: Box<dyn Entity>) {
-        self.entities.insert(entity.id(), entity);
+        match self.graveyard.get_mut(&entity.id()) {
+            Some(grave) if grave.entity.is_none() => grave.entity = Some(entity),
+            _ => {
+                self.entities.insert(entity.id(), entity);
+            }
+        }
     }
 
-    /// Removes an entity from the arena (not from the order).
+    /// Removes an entity from the arena (not from the order). Bury it after, if it is leaving the level.
     pub fn remove(&mut self, id: EntityId) -> Option<Box<dyn Entity>> {
         self.entities.remove(&id)
     }
 
-    /// How many entities are in the arena (taken-out ones not counted).
+    /// Keeps an entity that has left the level findable for a while. See the module docs.
+    pub fn bury(&mut self, entity: Box<dyn Entity>) {
+        self.graveyard.insert(entity.id(), Grave { entity: Some(entity), buried_at: self.ticks });
+    }
+
+    /// Counts an entity tick, and empties the graves older than [`GRAVE_TICKS`] whose entity is not in `players`
+    /// (`Level.players`, which keeps a dead player until it respawns) or taken out.
+    pub fn tick_graveyard(&mut self, players: &[EntityId]) {
+        self.ticks += 1;
+        let now = self.ticks;
+        if !self.graveyard.is_empty() {
+            self.graveyard
+                .retain(|id, g| g.entity.is_none() || now - g.buried_at < GRAVE_TICKS || players.contains(id));
+        }
+    }
+
+    /// How many entities are in the level's arena (taken-out and buried ones not counted).
     pub fn len(&self) -> usize {
         self.entities.len()
     }

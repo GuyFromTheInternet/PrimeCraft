@@ -1253,6 +1253,7 @@ impl Level {
     /// `tickEntities`: the level entities, then dropping the entities of unloaded chunks, then every entity in order
     /// (each taken out of the arena to tick), then the block entities, then the block entities that waited.
     pub fn tick_entities(&mut self) {
+        self.entities.tick_graveyard(&self.players);
         let mut i = 0;
         while i < self.level_entities.len() {
             let mut e = self.level_entities.remove(i);
@@ -1276,6 +1277,7 @@ impl Level {
         for &id in &to_remove {
             if let Some(e) = self.entities.remove(id) {
                 self.entity_removed(&*e);
+                self.entities.bury(e);
             }
         }
 
@@ -1317,6 +1319,7 @@ impl Level {
                         }
                     }
                     self.entity_removed(&*e);
+                    self.entities.bury(e);
                     continue;
                 }
             }
@@ -1953,7 +1956,8 @@ mod tests {
         level.tick_entities();
         assert_eq!(*log.lock().unwrap(), ["one", "two", "three"]);
         assert_eq!(level.entities.order, [EntityId(1), EntityId(3)]);
-        assert!(level.entities.get(EntityId(2)).is_none());
+        assert!(level.entities.get(EntityId(2)).is_some_and(|e| e.base().removed), "buried: found, removed");
+        assert!(level.entities.get_mut(EntityId(2)).is_none(), "not in the level");
         let (old, new) = (level.get_chunk(0, 0).unwrap(), level.get_chunk(1, 0).unwrap());
         assert!(!old.entity_blocks[4].contains(&EntityId(1)) && new.entity_blocks[4].contains(&EntityId(1)));
         assert!(!old.entity_blocks[4].contains(&EntityId(2)));

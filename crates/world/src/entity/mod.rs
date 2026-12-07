@@ -7,7 +7,9 @@
 //! it back. While it is out, the arena does not have it: an entity looking itself up by id finds nothing, and a search
 //! of the level skips it (Java's searches excluded the entity asking, which is nearly always the one acting). A Java
 //! field holding another entity (`riding`, `rider`, a target, an owner) is an `Option<EntityId>`, looked up when used,
-//! and [`crate::level::Level::with_entity`] takes another entity out to act on it.
+//! and [`crate::level::Level::with_entity`] takes another entity out to act on it. An entity that has left the level
+//! is still found by id for a while, removed, as Java's references still reached the removed object (see
+//! [`crate::level::EntityArena`]).
 //!
 //! Java's class tree becomes data structs that embed their parent and deref to it ([`EntityBase`] ← [`MobBase`] ←
 //! [`PathfinderMobBase`] ← [`MonsterBase`], and [`MobBase`] ← [`PlayerBase`]), traits for the classes in between

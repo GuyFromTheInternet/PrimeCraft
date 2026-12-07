@@ -950,15 +950,16 @@ macro_rules! entity_as_monster {
     };
 }
 
-/// Whether the entity with this id is gone: removed, or no longer in the arena (Java's object would have been
-/// marked removed before it left the level's lists).
+/// Whether the entity with this id is gone: removed, or not found at all (it left the level so long ago that its grave
+/// is empty; Java's object was marked removed before it left the level's lists).
 pub fn is_removed(level: &Level, id: EntityId) -> bool {
     level.entities.get(id).is_none_or(|e| e.base().removed)
 }
 
 /// `target.hurt(source, dmg)` for an entity acting on another's behalf (an arrow for its owner): both are looked up
-/// in the level. A source that is not in the level (dead, or acting right now) counts as none; the target hurt by
-/// itself gets [`Source::Itself`]. Whether it took the damage; false if the target is not in the level.
+/// in the level, or in the graves of those that left it. A source that is not found (acting right now, or long gone)
+/// counts as none; the target hurt by itself gets [`Source::Itself`]. Whether it took the damage; false if the
+/// target is not found.
 pub fn hurt_by(level: &mut Level, target: EntityId, source: Option<EntityId>, dmg: i32) -> bool {
     match source {
         Some(s) if s == target => level.with_entity(target, |t, level| t.hurt(level, Source::Itself, dmg)),
