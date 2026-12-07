@@ -99,7 +99,8 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   repeat n ... end                      the lines between, n times
  *   nbt x y z                             the block entity there, saved and reloaded
  *
- * "bench" runs one script without printing, then again `runs` times, and prints the time of each run's ticks.
+ * "bench" runs one script without printing, then again `runs` times, and prints the time of each run's ticks and a
+ * hash of the blocks after it (blockHash), to show pc-world's benchmark did the same work.
  */
 public class BlockRef {
     static final StringBuilder out = new StringBuilder();
@@ -380,6 +381,19 @@ public class BlockRef {
         }
     }
 
+    /** The blocks of x and z from -64 to 63 and y from 58 to 80, as `h = h * 31 + (tile << 4 | data)`. */
+    static int blockHash() {
+        int h = 1;
+        for (int x = -64; x < 64; x++) {
+            for (int y = 58; y <= 80; y++) {
+                for (int z = -64; z < 64; z++) {
+                    h = h * 31 + (level.getTile(x, y, z) << 4 | level.getData(x, y, z));
+                }
+            }
+        }
+        return h;
+    }
+
     static String nbt(TileEntity te) throws Exception {
         CompoundTag tag = new CompoundTag();
         te.save(tag);
@@ -594,8 +608,8 @@ public class BlockRef {
                         ticks++;
                     }
                 }
-                stdout.printf("%s run %d: %d ticks, %.3f ms, %.2f us/tick%n", r == 0 ? "warm-up" : "timed", r, ticks,
-                    nanos / 1e6, nanos / 1e3 / ticks);
+                stdout.printf(java.util.Locale.ROOT, "%s run %d: %d ticks, %.3f ms, %.2f us/tick, blocks %08x%n",
+                    r == 0 ? "warm-up" : "timed", r, ticks, nanos / 1e6, nanos / 1e3 / ticks, blockHash());
             }
         }
     }

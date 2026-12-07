@@ -214,6 +214,20 @@ impl Scene {
         }
     }
 
+    /// `BlockRef.blockHash`: the blocks of x and z from -64 to 63 and y from 58 to 80.
+    pub fn block_hash(&self) -> i32 {
+        let mut h = 1i32;
+        for x in -64..64 {
+            for y in 58..=80 {
+                for z in -64..64 {
+                    let v = self.level.get_tile(x, y, z) << 4 | self.level.get_data(x, y, z);
+                    h = h.wrapping_mul(31).wrapping_add(v);
+                }
+            }
+        }
+        h
+    }
+
     /// `tick`.
     pub fn tick(&mut self) {
         let level = &mut self.level;
