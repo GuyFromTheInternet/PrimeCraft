@@ -10,9 +10,7 @@
 //! The world is either generated (`--seed`, 42; the terrain's shape, its surfaces and caves, without trees, ores or
 //! anything else population adds) or read from a b1.7.3 save (`--save <world folder>`, such as one the Java harness
 //! wrote with `world save`), the chunks within `--radius` chunks of the camera (the view's reach and two more). A
-//! generated world is lit here as the game's light engine would leave it once settled (WP08 brings that engine): sky
-//! light down every column, then both layers spread out, a block's light less what each block takes; a saved world
-//! keeps the light it was saved with. `--gallery x,y,z` lays out every kind of block on a stone floor there, in rows of
+//! generated world is lit by the game's light engine (WP08); a saved world keeps the light it was saved with. `--gallery x,y,z` lays out every kind of block on a stone floor there, in rows of
 //! 16, two blocks apart.
 //!
 //! Flags: `--size WxH` (854x480); `--pos x,y,z` (the eyes); `--yaw`, `--pitch` and `--fov` in degrees, as the Java
@@ -36,8 +34,8 @@ use pc_world::block::blocks;
 use pc_world::chunk::{FlatChunk, LevelChunk};
 use pc_world::dimension::{Dimension, DimensionKind};
 use pc_world::level::{Level, LevelInfo};
-use pc_world::light::LightLayer;
-use std::collections::{HashMap, VecDeque};
+use pc_world::light::LightState;
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -109,7 +107,7 @@ fn main() -> Result<(), Error> {
     }
     if !lit || has("--gallery") {
         let t = Instant::now();
-        light(&mut level, cx, cz, radius);
+        level.update_lights();
         println!("lit in {:.0} ms", t.elapsed().as_secs_f64() * 1000.0);
     }
 
@@ -261,6 +259,8 @@ fn load_save(level: &mut Level, dir: &Path, cx: i32, cz: i32, radius: i32) -> Re
             }
             let mut chunk = LevelChunk::from_flat(x, z, &flat);
             chunk.recalc_heightmap_only();
+            // Read with its light, as the storage reads a chunk: the light engine keeps it.
+            chunk.light_state = LightState::Joined;
             level.insert_chunk(Box::new(chunk));
             count += 1;
         }
@@ -284,88 +284,11 @@ fn gallery(level: &mut Level, x0: i32, y0: i32, z0: i32) {
         let (x, z) = (x0 + (i as i32 % 16) * 2, z0 + (i as i32 / 16) * 2);
         level.set_tile_and_data_raw(x, y0, z, id, 0);
     }
-}
-
-/// Lights the chunks within `radius` of chunk cx, cz as the light engine leaves them once settled: sky light 15 at and
-/// above each column's height, block light at what each block gives off, and from there each layer spreads to the six
-/// neighbours, less what the block it spreads into takes (at least 1). Nothing comes in from beyond the chunks.
-fn light(level: &mut Level, cx: i32, cz: i32, radius: i32) {
-    let w = ((2 * radius + 1) * 16) as usize;
-    let (x0, z0) = ((cx - radius) * 16, (cz - radius) * 16);
-    let at = |x: usize, y: usize, z: usize| (x * w + z) * 128 + y;
-    let mut tiles = vec![0u8; w * w * 128];
-    for x in 0..w {
-        for z in 0..w {
-            for y in 0..128 {
-                tiles[at(x, y, z)] = level.get_tile(x0 + x as i32, y as i32, z0 + z as i32) as u8;
-            }
-        }
-    }
-    let light_block = &blocks().light_block;
-    let emission = &blocks().light_emission;
-    let heights: Vec<usize> = (0..w * w)
-        .map(|c| {
-            let (x, z) = (c / w, c % w);
-            (0..128).rev().find(|&y| light_block[tiles[at(x, y, z)] as usize] != 0).map_or(0, |y| y + 1)
-        })
-        .collect();
-    let spread = |values: &mut Vec<u8>, queue: &mut VecDeque<usize>| {
-        while let Some(i) = queue.pop_front() {
-            let (x, y, z) = (i / 128 / w, i % 128, i / 128 % w);
-            let l = values[i] as i32;
-            let neighbours = [
-                (x > 0).then(|| i - w * 128),
-                (x + 1 < w).then_some(i + w * 128),
-                (z > 0).then(|| i - 128),
-                (z + 1 < w).then_some(i + 128),
-                (y > 0).then(|| i - 1),
-                (y < 127).then_some(i + 1),
-            ];
-            for n in neighbours.into_iter().flatten() {
-                let to = l - light_block[tiles[n] as usize].max(1);
-                if to > values[n] as i32 {
-                    values[n] = to as u8;
-                    queue.push_back(n);
-                }
-            }
-        }
-    };
-    let mut sky = vec![0u8; tiles.len()];
-    let mut queue = VecDeque::new();
-    for x in 0..w {
-        for z in 0..w {
-            let h = heights[x * w + z];
-            let mut top = h;
-            for (nx, nz) in [(x.wrapping_sub(1), z), (x + 1, z), (x, z.wrapping_sub(1)), (x, z + 1)] {
-                if nx < w && nz < w {
-                    top = top.max(heights[nx * w + nz]);
-                }
-            }
-            for y in h..128 {
-                sky[at(x, y, z)] = 15;
-                if y <= top {
-                    queue.push_back(at(x, y, z));
-                }
-            }
-        }
-    }
-    spread(&mut sky, &mut queue);
-    let mut block = vec![0u8; tiles.len()];
-    for (i, &t) in tiles.iter().enumerate() {
-        if emission[t as usize] > 0 {
-            block[i] = emission[t as usize] as u8;
-            queue.push_back(i);
-        }
-    }
-    spread(&mut block, &mut queue);
-    for x in 0..w {
-        for z in 0..w {
-            let (wx, wz) = (x0 + x as i32, z0 + z as i32);
-            let Some(chunk) = level.get_chunk_mut(wx >> 4, wz >> 4) else { continue };
-            for y in 0..128 {
-                chunk.set_brightness_raw(LightLayer::Sky, wx & 15, y as i32, wz & 15, sky[at(x, y, z)] as i32);
-                chunk.set_brightness_raw(LightLayer::Block, wx & 15, y as i32, wz & 15, block[at(x, y, z)] as i32);
-            }
+    // The raw writes moved no heightmap and asked for no light: work out the gallery's chunks again, so that the light
+    // engine lights them anew.
+    for cx in (x0 - 2) >> 4..=(x0 + 32) >> 4 {
+        for cz in (z0 - 2) >> 4..=(z0 + rows * 2) >> 4 {
+            level.recalc_heightmap(cx, cz);
         }
     }
 }
