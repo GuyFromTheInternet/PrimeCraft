@@ -26,7 +26,9 @@ pub struct AtlasSprite {
 }
 
 impl AtlasSprite {
-    pub(crate) fn new(name: &str) -> Self {
+    /// A sprite of 16 by 16 at the atlas's top left, until a stitcher places it. Atlases make their own; this is for
+    /// laying out sprites with a [`super::stitcher::Stitcher`] alone.
+    pub fn new(name: &str) -> Self {
         Self {
             name: name.to_owned(),
             x: AtomicI32::new(0),
@@ -42,7 +44,8 @@ impl AtlasSprite {
         }
     }
 
-    pub(crate) fn set_size(&self, width: i32, height: i32) {
+    /// Sets the size of the sprite's image, before it is stitched.
+    pub fn set_size(&self, width: i32, height: i32) {
         self.width.store(width, Relaxed);
         self.height.store(height, Relaxed);
     }
@@ -73,7 +76,8 @@ impl AtlasSprite {
         self.padding.load(Relaxed)
     }
 
-    pub(crate) fn get_strategy(&self) -> Strategy {
+    /// How the sprite's mipmaps are made ([`super::sprite_mipmaps`]).
+    pub fn get_strategy(&self) -> Strategy {
         Strategy::from_u8(self.strategy.load(Relaxed))
     }
 
