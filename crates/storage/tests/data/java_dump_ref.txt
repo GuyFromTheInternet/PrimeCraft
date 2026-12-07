@@ -1,0 +1,31 @@
+level 42 8 64 8 123456 0 0 19132 777 true 4321 false WP10 McRegion
+player level.dat 8.5 75.62 8.5 227d8244
+player Tester.dat 8.5 75.62 8.5 227d8244
+idcount map 0
+map map_0 8 8 0 3 ab54d286 bc297e74
+chunk overworld -1 -1 pop 1 blocks 464ff7bc data 75cf955 sky 5b1df193 block ab54d286 height e25773a3 had 1
+  entity 4 Zombie -6.5 64.0 -6.5 bb2f7065
+  entity 6 Creeper -3.5 104.0 -3.5 4d4046d9
+chunk overworld -1 0 pop 1 blocks 3fc7c067 data 29fffa7e sky 2cc72f17 block ab54d286 height 143635fb had 0
+chunk overworld -1 1 pop 0 blocks f9a7e051 data cab30cd1 sky 65a144e8 block ab54d286 height 70b73cd2 had 0
+chunk overworld 0 -1 pop 1 blocks bf8c7b50 data fb1f54ed sky 3495290e block ab54d286 height e53df5a2 had 0
+chunk overworld 1 -1 pop 0 blocks 888531fa data 81379873 sky fca1035a block ab54d286 height 3038bca6 had 0
+chunk overworld 0 0 pop 1 blocks 975c854c data b9955b45 sky 3904d676 block ab54d286 height f5880c90 had 1
+  entity 4 Item 3.5 68.5 9.25 546da569
+  entity 4 Minecart 6.5 68.34999999403954 9.5 5752f466
+  entity 4 Boat 9.5 74.30000001192093 9.5 f0f412f7
+  entity 4 Arrow 12.5 76.0 12.5 7bd7482f
+  tile Trap 14 69 2 bb5723c3
+  tile RecordPlayer 12 69 2 5a4e8736
+  tile Chest 2 68 2 28d846b4
+  tile MobSpawner 8 69 2 a31a8261
+  tile Sign 6 69 2 bc938fce
+  tile Furnace 4 69 2 b6f9610e
+  tile Music 10 69 2 49852c78
+chunk overworld 1 0 pop 0 blocks 8de629a6 data 875eb128 sky a4b44b27 block ab54d286 height 12d40d3f had 0
+chunk overworld 0 1 pop 0 blocks 547526ec data f2550fe7 sky 294b66c9 block ab54d286 height 5e92b4bc had 0
+chunk overworld 1 1 pop 0 blocks c72f504c data e1e2520 sky 2893a2 block ab54d286 height b64f721 had 0
+chunk nether -1 -1 pop 1 blocks 4c917a23 data ab54d286 sky ab54d286 block ab54d286 height d968558 had 0
+chunk nether -1 0 pop 1 blocks 4f7e5855 data ab54d286 sky ab54d286 block ab54d286 height d968558 had 0
+chunk nether 0 -1 pop 1 blocks a0eafafe data ab54d286 sky ab54d286 block ab54d286 height d968558 had 0
+chunk nether 0 0 pop 1 blocks 843d067 data ab54d286 sky ab54d286 block ab54d286 height d968558 had 0
