@@ -1,0 +1,20 @@
+requires true
+progress 0 9 18 27 36 45 55 64 73 82 91 100
+level 19132 42 4000 WP10 Alpha
+file DIM-1/region/r.-1.-1.mcr
+file DIM-1/region/r.-1.0.mcr
+file DIM-1/region/r.0.0.mcr
+file data/
+file level.dat
+file level.dat_old
+file region/r.-1.-1.mcr
+file region/r.-1.0.mcr
+file region/r.0.-1.mcr
+file region/r.0.0.mcr
+chunk overworld r.-1.-1.mcr 31 31 82360 f2fcf77f
+chunk overworld r.-1.0.mcr 31 0 82360 d3e3e523
+chunk overworld r.0.-1.mcr 0 31 82360 b28f5cd0
+chunk overworld r.0.0.mcr 0 0 82360 7274523
+chunk nether r.-1.-1.mcr 31 31 82360 a11f47ae
+chunk nether r.-1.0.mcr 31 0 82360 354986a6
+chunk nether r.0.0.mcr 0 0 82360 50f8bb4f

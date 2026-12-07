@@ -75,7 +75,9 @@ impl DataLayer {
             None => Some(self.fill),
             Some(data) => {
                 let b = data[0];
-                (b & 15 == b >> 4 && data.iter().all(|&x| x == b)).then_some(b & 15)
+                // The whole layer is compared, with no early exit, so that the compiler vectorises it (WP10: loading a
+                // chunk spent most of its time here).
+                (b & 15 == b >> 4 && data.iter().fold(0, |diff, &x| diff | (x ^ b)) == 0).then_some(b & 15)
             }
         }
     }
