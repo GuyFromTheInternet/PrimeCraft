@@ -25,7 +25,7 @@ use pc_world::ids::block as ids;
 use pc_world::level::{Level, LevelSource, colormap};
 use pc_world::light::light_color;
 use std::cell::{Cell, RefCell};
-use std::sync::Arc;
+use std::sync::{Arc, OnceLock};
 
 pub const MARGIN: i32 = 3;
 /// The copy's size along each side, in blocks.
@@ -35,6 +35,12 @@ const CELLS: usize = (SIZE * SIZE * SIZE) as usize;
 /// Whether a column is inside the world's border, as b1.7.3 tested it (z may equal the limit).
 const fn in_world(x: i32, z: i32) -> bool {
     x >= -32000000 && z >= -32000000 && x < 32000000 && z <= 32000000
+}
+
+/// Whether each block id hides the faces next to it, as the blocks say (`Tile.isSolidRender`).
+fn solid_render() -> &'static [bool; 256] {
+    static TABLE: OnceLock<[bool; 256]> = OnceLock::new();
+    TABLE.get_or_init(|| std::array::from_fn(|id| blocks().get(id as i32).is_some_and(|b| b.is_solid_render())))
 }
 
 /// See the module docs.
@@ -51,6 +57,9 @@ pub struct SectionSnapshot {
     sky_darken: i32,
     brightness_ramp: [f32; 16],
     fancy: bool,
+    /// Whether each block id hides the faces next to it (`isSolidRender`), with the leaves as the fancy setting makes
+    /// them: the faces' test asks this six times a block.
+    solid_render: [bool; 256],
     biomes: Option<Arc<BiomeCache>>,
     grass: Arc<[i32]>,
     foliage: Arc<[i32]>,
@@ -86,6 +95,7 @@ impl SectionSnapshot {
             sky_darken: 0,
             brightness_ramp: [0.0; 16],
             fancy: true,
+            solid_render: [false; 256],
             biomes: None,
             grass: Arc::from(&[][..]),
             foliage: Arc::from(&[][..]),
@@ -114,6 +124,10 @@ impl SectionSnapshot {
         self.sky_darken = level.sky_darken;
         self.brightness_ramp = level.dimension.brightness_ramp;
         self.fancy = fancy;
+        self.solid_render = *solid_render();
+        if fancy {
+            self.solid_render[ids::LEAVES as usize] = false;
+        }
         if !self.biomes.as_ref().is_some_and(|b| Arc::ptr_eq(b, biomes)) {
             self.biomes = Some(biomes.clone());
         }
@@ -286,18 +300,16 @@ impl SectionSnapshot {
         self.index(x, y, z).map_or(0, |i| self.block_light[i] as i32)
     }
 
-    fn column_of(&self, x: i32, z: i32) -> Option<(Arc<Column>, usize)> {
+    /// A column's colour from a colour map by its biome's temperature and downfall, or `None` without a biome cache.
+    fn color_at(&self, map: &[i32], x: i32, z: i32) -> Option<i32> {
         let biomes = self.biomes.as_ref()?;
         let mut last = self.last_column.borrow_mut();
-        let c = match &*last {
-            Some(c) if c.chunk_x == x >> 4 && c.chunk_z == z >> 4 => c.clone(),
-            _ => {
-                let c = biomes.column(x >> 4, z >> 4);
-                *last = Some(c.clone());
-                c
-            }
-        };
-        Some((c, Column::index(x, z)))
+        if !last.as_ref().is_some_and(|c| c.chunk_x == x >> 4 && c.chunk_z == z >> 4) {
+            *last = Some(biomes.column(x >> 4, z >> 4));
+        }
+        let c = last.as_ref()?;
+        let i = Column::index(x, z);
+        Some(colormap::lookup(map, c.temperature[i], c.downfall[i]))
     }
 
     /// The biome cache the copy reads colours from, if it was captured.
@@ -340,9 +352,18 @@ impl LevelSource for SectionSnapshot {
             let b = self.render_block(x, y + 1, z).max(self.render_block(x + 1, y, z));
             let b = b.max(self.render_block(x - 1, y, z).max(self.render_block(x, y, z + 1)));
             block = b.max(self.render_block(x, y, z - 1));
-        } else {
+        } else if !(0..128).contains(&y) {
             sky = self.render_sky(x, y, z);
-            block = self.render_block(x, y, z);
+            block = 0;
+        } else {
+            // Both lights from one look-up: render_sky and render_block at once.
+            (sky, block) = match self.index(x, y, z) {
+                Some(i) => (self.sky_light[i] as i32, self.block_light[i] as i32),
+                None => (0, 0),
+            };
+            if sky > 0 {
+                self.touched_sky.set(true);
+            }
         }
         light_color::pack(sky, block.max(min_block))
     }
@@ -355,11 +376,7 @@ impl LevelSource for SectionSnapshot {
     }
 
     fn is_solid_render_tile(&self, x: i32, y: i32, z: i32) -> bool {
-        let id = self.get_tile(x, y, z);
-        if self.fancy && id == ids::LEAVES {
-            return false;
-        }
-        blocks().get(id).is_some_and(|b| b.is_solid_render())
+        self.solid_render[self.get_tile(x, y, z) as usize & 255]
     }
 
     fn is_solid_tile(&self, x: i32, y: i32, z: i32) -> bool {
@@ -367,17 +384,11 @@ impl LevelSource for SectionSnapshot {
     }
 
     fn get_grass_color(&self, x: i32, z: i32) -> i32 {
-        match self.column_of(x, z) {
-            Some((c, i)) => colormap::lookup(&self.grass, c.temperature[i], c.downfall[i]),
-            None => 16777215,
-        }
+        self.color_at(&self.grass, x, z).unwrap_or(16777215)
     }
 
     fn get_foliage_color(&self, x: i32, z: i32) -> i32 {
-        match self.column_of(x, z) {
-            Some((c, i)) => colormap::lookup(&self.foliage, c.temperature[i], c.downfall[i]),
-            None => 16777215,
-        }
+        self.color_at(&self.foliage, x, z).unwrap_or(16777215)
     }
 }
 

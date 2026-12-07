@@ -17,8 +17,10 @@ use super::section_snapshot::SectionSnapshot;
 use super::section_visibility::SectionVisibility;
 use crate::tesselator::Tesselator;
 use pc_world::block::{Block, blocks};
+use pc_world::block_entity::BlockEntity;
 use pc_world::ids::block as ids;
 use pc_world::level::LevelSource;
+use std::sync::OnceLock;
 use std::time::Instant;
 
 /// What a [`SectionMesher::trace`] is told of every block handed to the block renderer: its place and id, its layer,
@@ -48,6 +50,77 @@ pub fn is_solid_cube(tile: &dyn Block, settings: MeshSettings) -> bool {
     tile.get_render_shape() == 0 && tile.is_solid_render() && !(settings.fancy && tile.id() == ids::LEAVES)
 }
 
+/// A world of one block everywhere, for asking a block's face test what it says when it is walled in.
+struct Walled {
+    id: i32,
+    data: i32,
+}
+
+impl LevelSource for Walled {
+    fn get_tile(&self, _x: i32, _y: i32, _z: i32) -> i32 {
+        self.id
+    }
+
+    fn get_tile_entity(&self, _x: i32, _y: i32, _z: i32) -> Option<&dyn BlockEntity> {
+        None
+    }
+
+    fn get_brightness_min(&self, _x: i32, _y: i32, _z: i32, _min: i32) -> f32 {
+        1.0
+    }
+
+    fn get_brightness(&self, _x: i32, _y: i32, _z: i32) -> f32 {
+        1.0
+    }
+
+    fn get_light_color(&self, _x: i32, _y: i32, _z: i32, _min_block: i32) -> i32 {
+        0
+    }
+
+    fn get_data(&self, _x: i32, _y: i32, _z: i32) -> i32 {
+        self.data
+    }
+}
+
+/// Which blocks draw nothing when every block beside them hides the faces next to it: the opaque cubes (render shape
+/// 0, solid render) whose face test says so with any such block all round and any data. Asked of each block's own
+/// face test once, so a block whose test is its own (the double slab always draws its top) is never taken for one.
+/// Drawn with smooth light, such a block reads nothing but its six neighbours' blocks before it finds it has no faces,
+/// so the mesher passes it by after the same six reads (most of the stone underground).
+fn walled_in(tile: &dyn Block, hiding: &[i32]) -> bool {
+    tile.get_render_shape() == 0
+        && tile.is_solid_render()
+        && hiding.iter().all(|&wall| {
+            (0..16).all(|data| {
+                let level = Walled { id: wall, data };
+                let shape = tile.get_shape(&level, 0, 64, 0);
+                (0..6).all(|face| !tile.should_render_face(&level, 0, 64, 0, face, &shape))
+            })
+        })
+}
+
+/// What the mesher asks of every block, by id, once: its layer, its render shape and whether it is
+/// [walled in](walled_in) when every block beside it hides faces. Blocks never change, so neither do the answers.
+struct Kinds {
+    layer: [i32; 256],
+    shape: [i32; 256],
+    walled: [bool; 256],
+}
+
+fn kinds() -> &'static Kinds {
+    static KINDS: OnceLock<Kinds> = OnceLock::new();
+    KINDS.get_or_init(|| {
+        let registry = blocks();
+        let hiding: Vec<i32> = (1..256).filter(|&id| registry.get(id).is_some_and(|b| b.is_solid_render())).collect();
+        let tile = |id: usize| registry.get(id as i32);
+        Kinds {
+            layer: std::array::from_fn(|id| tile(id).map_or(0, |b| b.get_render_layer())),
+            shape: std::array::from_fn(|id| tile(id).map_or(-1, |b| b.get_render_shape())),
+            walled: std::array::from_fn(|id| tile(id).is_some_and(|b| walled_in(b, &hiding))),
+        }
+    })
+}
+
 impl SectionMesher {
     pub fn new() -> Self {
         Self {
@@ -72,6 +145,7 @@ impl SectionMesher {
         let [x, y, z] = snapshot.origin();
         mesh.reset(x, y, z, generation);
         let registry = blocks();
+        let kinds = kinds();
         let (x1, y1, z1) = (x + 16, y + 16, z + 16);
         let t = &mut self.tesselator;
         for l in 0..LAYERS {
@@ -96,12 +170,23 @@ impl SectionMesher {
                             let Some(tile) = registry.get(id) else {
                                 continue;
                             };
-                            if tile.get_render_layer() as usize != l {
+                            let kind = id as usize & 255;
+                            if kinds.layer[kind] as usize != l {
                                 next_layer = true;
-                            } else if tile.get_render_shape() != -1 {
+                            } else if kinds.shape[kind] != -1 {
                                 // A block with no shape of its own (a sign, a moving piston) is drawn by its block
                                 // entity's renderer and builds nothing here.
                                 let before = renderer.t.vertex_count();
+                                if settings.smooth
+                                    && kinds.walled[kind]
+                                    && !(settings.fancy && id == ids::LEAVES)
+                                    && enclosed(snapshot, xx, yy, zz)
+                                {
+                                    if let Some(trace) = &mut self.trace {
+                                        trace(xx, yy, zz, id, l, before, before);
+                                    }
+                                    continue;
+                                }
                                 rendered |= renderer.tesselate_in_world(tile, xx, yy, zz);
                                 let after = renderer.t.vertex_count();
                                 if l == 0 && after > before {
@@ -140,5 +225,33 @@ impl SectionMesher {
         mesh.touched_sky = snapshot.touched_sky();
         mesh.misses = snapshot.misses();
         mesh.build_nanos = start.elapsed().as_nanos() as u64;
+    }
+}
+
+/// Whether every block beside a place hides the faces next to it, as the copy says.
+#[inline]
+fn enclosed(s: &SectionSnapshot, x: i32, y: i32, z: i32) -> bool {
+    s.is_solid_render_tile(x, y - 1, z)
+        && s.is_solid_render_tile(x, y + 1, z)
+        && s.is_solid_render_tile(x, y, z - 1)
+        && s.is_solid_render_tile(x, y, z + 1)
+        && s.is_solid_render_tile(x - 1, y, z)
+        && s.is_solid_render_tile(x + 1, y, z)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn plain_cubes_are_walled_in_and_cubes_with_tests_of_their_own_are_not() {
+        let walled = &kinds().walled;
+        for id in [ids::ROCK, ids::GRASS, ids::DIRT, ids::LEAVES, ids::LIGHT_GEM] {
+            assert!(walled[id as usize], "block {id} draws faces when walled in");
+        }
+        // The double slab always draws its top; glass, ice and the half slab hide nothing.
+        for id in [ids::STONE_SLAB, ids::GLASS, ids::ICE, ids::STONE_SLAB_HALF, ids::AIR] {
+            assert!(!walled[id as usize], "block {id} taken for walled in");
+        }
     }
 }
