@@ -47,6 +47,9 @@ A package can start as soon as everything it depends on is merged.
 each one when the second package merges:
 - **WP07 + WP23:** where Java calls `Math.sin` and `Math.cos` (`Player.drop`, `Boat`), WP07's code calls
   `pc_core::java::{sin, cos}`.
+- **WP07 + WP10:** `pc_storage::entities` stands in for `EntityIO` (docs/reports/WP10.md). Its `load_entity` and
+  `save_entity`, marked `// WP07:`, call WP07's entity loading and saving, and the stand-in `StoredEntity` goes. The
+  storage round-trip tests still pass.
 
 Moved at WP15's merge:
 - **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
@@ -89,7 +92,7 @@ Closed at WP02's merge:
 | WP07 | entities, pathfinding | in progress (wave 2) |
 | WP08 | light engine | in progress (wave 2) |
 | WP09 | population, features, Konsent | wave 3 |
-| WP10 | storage | in progress (wave 2) |
+| WP10 | storage | done |
 | WP11 | server | wave 4 |
 | WP12 | protocol | wave 3 |
 | WP13 | client play | wave 4 |
@@ -283,6 +286,10 @@ From WP02 (docs/reports/WP02.md):
 - Also WP05's: the drops (`getResource`, `getResourceCount`, `getSpawnResourcesAuxValue`), leaf decay's scratch
   state, and the block entity subclasses. Until then `entity_tile_on_place` makes a placeholder, marked `// WP05:`.
 
+From WP10 (docs/reports/WP10.md): `PlaceholderBlockEntity` keeps the tag it was loaded from and writes it back, so a
+chest's items survive a save. Each subclass you port takes over its id. `crates/storage/tests/java_world.rs` loads and
+saves every kind of block entity but the piston, byte for byte, and must still pass.
+
 **Acceptance**
 - **Scripted scenes compared tick by tick against the JVM:**
   - water and lava flow on a test layout;
@@ -308,6 +315,10 @@ From WP02 (docs/reports/WP02.md):
 - containers and menus with slot logic (`AbstractContainerMenu.clicked`: every click type);
 - the player's `Inventory`;
 - maps (`MapItem`, `MapSavedData`) with b1.7.3's colours.
+
+From WP10 (docs/reports/WP10.md): `MapSavedData` implements `pc_world::saved_data::SavedData`. `pc_storage`'s
+`SavedDataStorage` keeps it in `data/map_<n>.dat`, and `get_next_id("map")` gives the number. The storage tests use a
+raw stand-in until yours lands.
 
 **Acceptance**
 - **Crafting:** every recipe, and every 3×3 grid of a sampled set, gives the same result as the JVM.
@@ -442,6 +453,15 @@ From WP02 (docs/reports/WP02.md):
 - The tick wheel replaces the stand-in `ScheduledTicks`, with the same order.
 - `setInitialSpawn` goes through `SpawnLevel`.
 - A level source's chunk is `LevelChunk::from_blocks`, then `level.recalc_heightmap_detached`, then inserting it.
+
+From WP10 (docs/reports/WP10.md, "How the chunk cache (WP11) uses it"):
+- **Loading:** `request_load`, then `take_loaded` each tick, and `finish_load` before inserting a chunk. In exact runs
+  use the blocking `load`, which keeps b1.7.3's order: a background load arrives a tick later.
+- **Saving:** `save` or `save_in_level` for each chunk `LevelChunk::should_save` picks (24 per autosave). Set
+  `last_save_time`, clear `unsaved`, and call `flush` after a forced save. A `LevelConflict` from `save` is the
+  exception Java threw.
+- **Region files:** the cache still closes all at 256 files, as b1.7.3 did. Swap in an LRU only if a large server's
+  profile asks for it.
 
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
@@ -673,6 +693,8 @@ From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air
   write it again. Changing the sound or music volume calls
   `SoundEngine::update_options`;
 - languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
+- the world list, rename, delete and the conversion screen, through `pc_storage::LevelStorageSource`
+  (docs/reports/WP10.md);
 - `EffectsScreen` holds the mist, aurora and wetness still, and sends shooting stars, through the atmosphere's forced
   values and `add_shooting_star` (docs/reports/WP15.md);
 - texture packs. Java's `BufferedImage.getRGB` reads grayscale PNGs through a linear gray colour space, and pc-assets
