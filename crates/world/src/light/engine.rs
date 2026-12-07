@@ -38,6 +38,7 @@
 //! on a section's edge, whose faces and smooth lighting read it) are reported, so the level can tell its listeners.
 
 use super::LightLayer;
+use super::b173::LightMode;
 use super::chunk_light::{ChunkLightScratch, LightState, light_chunk};
 use super::light_update::{LightQueue, LightUpdate};
 use super::rules::{FACE_OFFSETS, LightView, opposite, rule_value, rules};
@@ -95,8 +96,15 @@ pub struct LightStats {
 }
 
 /// See the module docs. One per level.
+///
+/// In [`LightMode::B173`] (exact runs) it only holds the queue, for b1.7.3's drain ([`super::b173`]): chunks coming in,
+/// `recalcHeightmap` and `recalcHeight`'s sky writes are what b1.7.3 made of them and no more, and [`LightEngine::run`]
+/// is not called.
 #[derive(Default)]
 pub struct LightEngine {
+    mode: LightMode,
+    /// `Level.maxRecurse`: how deep b1.7.3's drain is in itself.
+    pub(super) max_recurse: i32,
     queue: LightQueue,
     raw_writes: Vec<RawWrite>,
     inserted: Vec<Inserted>,
@@ -115,6 +123,21 @@ pub struct LightEngine {
 impl LightEngine {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// An engine that keeps the light `mode` says.
+    pub fn with_mode(mode: LightMode) -> Self {
+        LightEngine { mode, ..Self::default() }
+    }
+
+    /// Which light this engine keeps.
+    pub fn mode(&self) -> LightMode {
+        self.mode
+    }
+
+    /// Takes the last box off the queue, as b1.7.3's drain took them.
+    pub(crate) fn pop_request(&mut self) -> Option<LightUpdate> {
+        self.queue.pop()
     }
 
     /// Queues a box the level accepted (`Level.updateLight` after its checks), joined into one of the last five as
@@ -138,25 +161,32 @@ impl LightEngine {
     }
 
     /// The chunk at `(cx, cz)` came into the level: at the next run, light it on its own if it is
-    /// [`LightState::Unlit`], and join it to its neighbours (fully if it was [`LightState::Joined`]).
+    /// [`LightState::Unlit`], and join it to its neighbours (fully if it was [`LightState::Joined`]). Nothing in
+    /// [`LightMode::B173`]: b1.7.3 neither lit a new chunk nor joined it.
     pub fn chunk_inserted(&mut self, chunk: &LevelChunk) {
+        if self.mode == LightMode::B173 {
+            return;
+        }
         let full = chunk.light_state == LightState::Joined;
         self.inserted.push(Inserted { x: chunk.x, z: chunk.z, full });
     }
 
     /// The loaded chunk's light was rewritten wholesale (`recalcHeightmap` on a chunk in the level): light it again
-    /// on its own at the next run, then check both sides of its borders.
+    /// on its own at the next run, then check both sides of its borders. Nothing in [`LightMode::B173`].
     pub fn chunk_relit(&mut self, chunk: &mut LevelChunk) {
+        if self.mode == LightMode::B173 {
+            return;
+        }
         chunk.light_state = LightState::Unlit;
         self.inserted.push(Inserted { x: chunk.x, z: chunk.z, full: true });
     }
 
     /// Writes sky light directly into a loaded chunk, as `recalcHeight` does, remembering the old value so the next
-    /// run can take back what it lit. `x` and `z` are chunk-local.
+    /// run can take back what it lit. `x` and `z` are chunk-local. In [`LightMode::B173`] it only writes, as Java did.
     pub fn set_sky_raw(&mut self, chunk: &mut LevelChunk, x: i32, y: i32, z: i32, value: i32) {
         let old = chunk.get_brightness(LightLayer::Sky, x, y, z);
         chunk.set_brightness_raw(LightLayer::Sky, x, y, z, value);
-        if old != value & 15 && chunk.light_state != LightState::Unlit {
+        if old != value & 15 && chunk.light_state != LightState::Unlit && self.mode == LightMode::Engine {
             self.raw_writes.push(RawWrite { x: chunk.x * 16 + x, y, z: chunk.z * 16 + z, old: old as u8 });
         }
     }

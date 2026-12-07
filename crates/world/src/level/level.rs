@@ -19,7 +19,7 @@ use crate::chunk::{ChunkMap, LevelChunk};
 use crate::dimension::{Dimension, DimensionKind, SpawnLevel};
 use crate::entity::Entity;
 use crate::item::ItemStack;
-use crate::light::{LightEngine, LightLayer, LightUpdate, light_color};
+use crate::light::{LightEngine, LightLayer, LightMode, LightUpdate, b173, light_color};
 use crate::material::Material;
 use pc_core::pos::BlockPos;
 use pc_core::{Aabb, EntityId, HitResult, JavaRandom, Vec3, mth, randoms};
@@ -97,7 +97,8 @@ pub struct Level {
     /// Hears every light update request before the light engine does, with its layer and box: for tests and tools
     /// that check the requests against Java's.
     pub light_request_hook: Option<LightRequestHook>,
-    /// The light engine (WP08): the queued boxes and what it needs to settle them.
+    /// The light engine (WP08): the queued boxes and what it needs to settle them. In exact runs it holds only the queue,
+    /// for b1.7.3's drain (WP24, [`LightMode::B173`]).
     light: LightEngine,
 }
 
@@ -154,7 +155,7 @@ impl Level {
             listeners: Vec::new(),
             chunks: ChunkMap::new(),
             light_request_hook: None,
-            light: LightEngine::new(),
+            light: LightEngine::with_mode(LightMode::for_this_run()),
         };
         level.init_weather();
         level
@@ -179,7 +180,7 @@ impl Level {
 
     /// Puts a chunk into the level (the chunk cache's job, WP11) and returns the one it replaced. At the next
     /// [`Level::update_lights`] the light engine lights it if it is [`LightState::Unlit`](crate::light::LightState)
-    /// and joins its light to its neighbours'.
+    /// and joins its light to its neighbours'; in exact runs ([`LightMode::B173`]) it keeps the light it came with.
     pub fn insert_chunk(&mut self, chunk: Box<LevelChunk>) -> Option<Box<LevelChunk>> {
         self.light.chunk_inserted(&chunk);
         self.chunks.insert(chunk.x, chunk.z, chunk)
@@ -660,7 +661,8 @@ impl Level {
     }
 
     /// `LevelChunk.recalcHeightmap`: the heightmap and the sky light from the top of every column, then the gaps
-    /// round each column. The light engine lights the chunk again from scratch at the next [`Level::update_lights`].
+    /// round each column. The light engine lights the chunk again from scratch at the next [`Level::update_lights`]
+    /// (not in exact runs: [`LightMode::B173`]).
     pub fn recalc_heightmap(&mut self, cx: i32, cz: i32) {
         let has_ceiling = self.dimension.has_ceiling;
         let Some(chunk) = self.chunks.get_mut(cx, cz) else { return };
@@ -854,10 +856,16 @@ impl Level {
     }
 
     /// `updateLights()`: settles the light (see [`crate::light::engine`]) and tells the listeners which sections'
-    /// light changed. b1.7.3 worked through 500 boxes a call and answered whether any were left, so its callers looped
+    /// light changed. b1.7.3 worked through 499 boxes a call and answered whether any were left, so its callers looped
     /// (the server, `prepareLevel`) or came back the next frame (the client); here one call does all of it and the
     /// answer is always false.
+    ///
+    /// In [`LightMode::B173`] (exact runs) it is b1.7.3's own drain ([`b173::update_lights`]): up to 499 boxes, and
+    /// true while boxes are left, so callers must drain where b1.7.3's callers drained (WP24's report says where).
     pub fn update_lights(&mut self) -> bool {
+        if self.light.mode() == LightMode::B173 {
+            return b173::update_lights(self);
+        }
         self.light.run(&mut self.chunks, self.dimension.has_ceiling);
         if !self.listeners.is_empty() {
             for &(x, y, z) in self.light.changed_sections() {
@@ -877,6 +885,22 @@ impl Level {
     /// The light engine, for what its last run did ([`LightEngine::stats`]).
     pub fn light_engine(&self) -> &LightEngine {
         &self.light
+    }
+
+    pub(crate) fn light_engine_mut(&mut self) -> &mut LightEngine {
+        &mut self.light
+    }
+
+    /// Which light this level keeps: the engine's, or b1.7.3's in exact runs.
+    pub fn light_mode(&self) -> LightMode {
+        self.light.mode()
+    }
+
+    /// Chooses the light this level keeps. A new level keeps [`LightMode::for_this_run`]; a test can choose either.
+    /// Choose before the first chunk comes in: the engine's light and b1.7.3's start from different states of a chunk.
+    pub fn set_light_mode(&mut self, mode: LightMode) {
+        assert!(self.chunks.is_empty(), "a level's light mode is chosen before its first chunk comes in");
+        self.light = LightEngine::with_mode(mode);
     }
 
     // ---- Collision and picking --------------------------------------------------------------------------------------
