@@ -1,7 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
-default-members = ["apps/primecraft", "apps/primecraft-server"]
+# `cargo run` starts the game; the dedicated server is `cargo run -p primecraft-server`.
+default-members = ["apps/primecraft"]
 
 [workspace.package]
 version = "0.1.0"
@@ -35,12 +36,16 @@ parking_lot = "0.12"
 rayon = "1"                                    # worker pools: terrain noise, meshing, lighting
 glam = { version = "0.30", features = ["bytemuck"] } # render-side math only; gameplay math is pc-core's, bit-exact to Java
 wgpu = "31"                                    # the GPU: Vulkan, DX12 or Metal (GL as a last resort)
+naga = { version = "31", features = ["wgsl-in"] } # tests: validates every WGSL program without a GPU (the naga wgpu 31 uses)
 winit = "0.30"                                 # windows and input
 pollster = "0.4"                               # blocks on wgpu's few async calls (adapter, device, readback)
 bytemuck = { version = "1", features = ["derive"] } # plain-old-data vertex and uniform structs
 png = "0.17"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 mimalloc = { version = "0.1", default-features = false }
+cpal = "0.18"                                  # the sound device: opens the output and runs its callback thread (pc-audio mixes)
+lewton = "0.10"                                # Ogg Vorbis decoding in pure Rust: the user's .ogg and .mus sounds
+hound = "3.5"                                  # WAV decoding, and writing test tones
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

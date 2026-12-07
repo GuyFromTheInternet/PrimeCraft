@@ -9,6 +9,7 @@ use crate::config::ClientConfig;
 use crate::shell_sky;
 use crate::timer::Timer;
 use pc_assets::{AssetError, Assets, RgbaImage};
+use pc_audio::{SoundEngine, SoundOptions};
 use pc_core::EntityId;
 use pc_platform::Window;
 use pc_platform::keys;
@@ -64,6 +65,8 @@ pub struct Client {
     fps: u32,
     second_started: Instant,
     title: String,
+    /// The game's sound: the player's own files, or silence (WP20).
+    sound: SoundEngine,
 }
 
 impl Client {
@@ -98,6 +101,13 @@ impl Client {
     ) -> Result<Self, ClientError> {
         let assets = Assets::locate()?;
         let scene = ShellScene::new(&gpu, &assets, format)?;
+        let mut sound = SoundEngine::new();
+        if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
+            sound.load_folder(&dir);
+        }
+        // Offscreen runs take pictures for tests and the harness, which plays with sound off as the Java harness did.
+        let offscreen = matches!(output, Output::Offscreen { .. });
+        sound.init(if offscreen { SoundOptions::OFF } else { SoundOptions::default() });
         let (server, connection) = launcher(&config.world).map_err(ClientError::Server)?;
         connection
             .send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: config.world.username.clone() })
@@ -118,6 +128,7 @@ impl Client {
             fps: 0,
             second_started: Instant::now(),
             title,
+            sound,
         })
     }
 
@@ -157,6 +168,8 @@ impl Client {
         if self.player.is_some() {
             // b1.7.3's MultiPlayerLevel counts its clock on between the server's time packets.
             self.level_time += 1;
+            // b1.7.3's game mode ticks the music while a level is open.
+            self.sound.play_music_tick();
         }
     }
 
@@ -300,6 +313,7 @@ impl Client {
         if let Some(server) = self.server.take() {
             server.stop();
         }
+        self.sound.destroy();
         self.running = false;
     }
 }

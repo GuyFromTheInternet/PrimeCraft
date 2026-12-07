@@ -6,6 +6,8 @@ it may touch, what it needs first, and how to tell it is done.
 
 ## Rules for every package
 
+- **Read the reports first.** `docs/reports/WPnn.md` exists for every merged package. It lists the interfaces, the
+  callers still to be wired up, and the caveats. Read the reports of the packages you build on before starting.
 - **Owned modules.** Touch only the modules your package owns. Where you need something from a package that is not
   merged yet, ask for it in your final report rather than building it in its place.
 - **Changes outside your modules.** If you must change shared code (a trait in pc-world, a `Cargo.toml`), keep the
@@ -31,7 +33,7 @@ it may touch, what it needs first, and how to tell it is done.
 ```text
 wave 1 (now):     WP01 nbt+files   WP02 world core   WP03 terrain gen   WP04 gpu   WP20 audio
 wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01)   WP14 terrain render (+WP04)
-                              WP15 sky (+WP04)
+                              WP15 sky (needs only WP04: started at WP04's merge)
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
 wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
@@ -40,15 +42,34 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 
 A package can start as soon as everything it depends on is merged.
 
+**Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
+each one when the second package merges:
+- **WP02 + WP03:**
+  - `Level` holds the `Dimension` and its `BiomeSource`, replacing WP02's placeholders;
+  - a `LevelChunk` is built from `pc_worldgen::ChunkBlocks`, with `recalcHeightmap`;
+  - `Level` implements `pc_world::dimension::SpawnLevel`;
+  - decide whether a chunk keeps the `BiomeBlock` that terrain already computed.
+- **WP01 + WP02:** `ItemStack` and block entity NBT on pc-nbt, replacing WP02's placeholders.
+- **WP02 + WP15:** the sky's level inputs (WP15's report names them) implemented for the level.
+
+**Crates the port map moved** (at WP04's merge, so that no crate reaches up the graph):
+- `LightColor` is in pc-world (`pc_world::light::light_color`), because `Level`, `Entity` and `LiquidTile` pack light
+  with it. WP02 ported the part the level uses; WP14 adds the rest to the same file.
+- `Wind` is in pc-render (`pc_render::weather::wind`), because `Atmosphere`, `GameRenderer` and `SnowFall` use it.
+- `ParticleSprites` is in pc-render (`pc_render::particle::particle_sprites`), because `Textures` and the fishing
+  line's renderer use it.
+- `Font` is in pc-render (`pc_render::font`) and is WP17's, because name tags, signs, maps and item counts draw text a
+  wave before the screens do.
+
 ## Status
 
 | WP | name | status |
 |---|---|---|
 | WP00 | shell | done |
-| WP01 | NBT, region files, level.dat | wave 1 |
-| WP02 | world core | wave 1 |
-| WP03 | noise, biomes, dimensions, terrain | wave 1 |
-| WP04 | GPU layer, textures, core shaders | wave 1 |
+| WP01 | NBT, region files, level.dat | done |
+| WP02 | world core | in progress (wave 1) |
+| WP03 | noise, biomes, dimensions, terrain | done |
+| WP04 | GPU layer, textures, core shaders | done |
 | WP05 | block behaviour, block entities | wave 3 |
 | WP06 | items, crafting, inventories | wave 3 |
 | WP07 | entities, pathfinding | wave 2 |
@@ -59,12 +80,12 @@ A package can start as soon as everything it depends on is merged.
 | WP12 | protocol | wave 3 |
 | WP13 | client play | wave 4 |
 | WP14 | terrain rendering | wave 2 |
-| WP15 | sky and atmosphere | wave 2 |
+| WP15 | sky and atmosphere | in progress (wave 2, started at WP04's merge) |
 | WP16 | world light and shadows | wave 3 |
 | WP17 | entity, item and hand rendering | wave 3 |
 | WP18 | weather and particles | wave 3 |
 | WP19 | interface | wave 4 |
-| WP20 | audio | wave 1 |
+| WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
 
@@ -237,6 +258,10 @@ Every `Tile` subclass's behaviour:
 
 Also every block entity: chest, furnace, dispenser, sign, mob spawner, note block, record player, piston piece.
 
+**Saplings** grow trees with pc-worldgen's features (WP09), which pc-world cannot call. Grow them through a hook the
+server installs on the level, naming the tree by WP03's `TreeKind` after the same random draws. WP09 implements the
+hook.
+
 **Acceptance**
 - **Scripted scenes compared tick by tick against the JVM:**
   - water and lava flow on a test layout;
@@ -280,12 +305,16 @@ Also every block entity: chest, furnace, dispenser, sign, mob spawner, note bloc
   - animals, monsters, `Player` (the shared part), items, boats, minecarts, TNT, falling blocks;
   - projectiles, paintings, lightning;
 - `SynchedEntityData`;
-- `EntityIO` (save ids and NBT);
+- `EntityIO` (save ids and NBT), including the mapping that turns the biomes' mob lists (save ids with weights,
+  WP03) into `Biome.getMobs(MobCategory)`;
 - `MobCategory`;
 - the pathfinder.
 
 Movement and collision (`Entity.move`), water and lava physics, damage, knockback, AI and pathfinding are all
 faithful, and every random call stays in order.
+
+`SynchedEntityData` keeps its values and dirty flags in pc-world. Writing them into packets (`pack`, `unpack`,
+`packAll`) is the protocol's (WP12), because pc-world cannot depend on pc-protocol.
 
 **Acceptance**
 - **Movement:** a scripted entity on test terrain matches the JVM's position, motion and flags tick by tick for each
@@ -322,6 +351,11 @@ faithful, and every random call stays in order.
 **Needs:** WP03, WP05 (plants' survival rules), WP07 (animals at generation). **Owns:** `pc_worldgen::feature`,
 `pc_worldgen::structure`, the `postProcess` of each level source, `MobSpawner.postProcessSpawnMobs`.
 
+From WP03 (docs/reports/WP03.md):
+- The level sources keep every noise generator as a public field, `forestNoise` included.
+- They keep no `Random`, so `postProcess` makes its own `JavaRandom`, seeded as b1.7.3 seeds it.
+- `Biome::get_tree_feature` returns a `TreeKind` after the same random draws; build the feature from it.
+
 **Acceptance**
 - **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
   and the spawned animals' kinds and positions.
@@ -339,6 +373,11 @@ faithful, and every random call stays in order.
 - old-format conversion (`OldChunkStorage`, as b1.7.3 converts Alpha worlds);
 - player files (`PlayerIO`), saved data (`SavedDataStorage`), `session.lock`;
 - an IO thread that loads and saves without blocking the tick thread (E7).
+
+From WP01 (docs/reports/WP01.md):
+- **The region file cache.** `RegionFiles` closes every file when 256 are open, as Java's cache did. An LRU cache is
+  better here and changes nothing on disk.
+- **Region IO errors.** Log them and carry on, as b1.7.3 did. A damaged region file must never stop the server.
 
 **Acceptance**
 - **Compatibility both ways:**
@@ -395,7 +434,14 @@ faithful, and every random call stays in order.
 - `RemotePlayer`, and interpolation of the entities the server sends;
 - `MultiPlayerGameMode` (digging progress, placing);
 - `MouseHandler`, camera turning;
-- what every packet does on arrival (b1.7.3's `ClientConnection` handlers).
+- what every packet does on arrival (b1.7.3's `ClientConnection` handlers);
+- the sound calls that belong to play (docs/reports/WP20.md, "Interfaces"):
+  - `SoundEngine::update` each frame, with the local player's pose;
+  - `play_music_tick` moved from `Client::tick` into the game mode's tick, skipped while paused;
+  - level sounds through `in_hearing_range`;
+  - records;
+- the animated textures' world (docs/reports/WP04.md): fill `pc_render::ptexture::AnimationContext` each tick (time
+  of day, fog, spawn, the player's x, z and yaw) and call `Textures::tick`, as `Minecraft.tick` did.
 
 **Acceptance**
 - the local player's movement matches the JVM tick by tick on test terrain, for the same inputs;
@@ -407,7 +453,7 @@ faithful, and every random call stays in order.
 
 **Needs:** WP02, WP04, WP05 (shapes that depend on behaviour state). **Owns:** `pc_render::terrain`,
 `pc_render::culling`, `pc_render::colormap`, the terrain half of `pc_render::level_renderer`,
-`pc_world::level::region`.
+`pc_world::level::region`, and `pc_world::light::light_color` beyond WP02's part.
 
 **Delivers**
 - `TileRenderer`, ported exactly: every block's quads, UVs, shading, smooth lighting and AO as PrimeCraft draws them;
@@ -416,7 +462,22 @@ faithful, and every random call stays in order.
 - visibility and culling;
 - chunk fade-in;
 - biome colours;
-- `LightColor` packing.
+- `LightColor` packing: the rest of `LightColor` (glow, corners, occlusion, averages, `max`, `blend`) in
+  `pc_world::light::light_color`, next to WP02's `pack`. Replace any stand-in WP02 left, such as
+  `block::liquid::light_color_max`.
+
+From WP04 (docs/reports/WP04.md):
+- **Block icons.** Register them on the block atlas (`Textures::atlas_mut(AtlasKind::Blocks).add_registrar(..)`),
+  from the texture names the block registry holds. Until then the atlas holds only the missing sprite.
+- **Sections** draw through `RenderSystem::draw_terrain`, an indirect multi-draw.
+- **Colormaps.** `Textures::load_pixels` gives 64x64 placeholders, and the colormaps want 256x256: add a way to ask for
+  the size (small and additive) rather than scaling. `load_pixels` hands out a shared copy, so ask again after a
+  texture pack change.
+- **Pictures.** The client has no level until WP13. Draw terrain through an example of your own, as WP04's test scene
+  does (`crates/render/examples/test_scene.rs`), and compare it with the Java harness's frame of the same scene. The
+  client's frame is WP15's: leave terrain out of it, behind the `// WP14:` mark WP15 leaves.
+- An animation tick with mipmaps costs 0.65 ms on the main thread. If meshing needs that time, the levels can be made
+  on a worker without changing a texel.
 
 **Acceptance**
 - **Exact quads.** For every block id and data value in a test layout, the mesher's quads (positions, UVs, colours,
@@ -436,6 +497,23 @@ faithful, and every random call stays in order.
 - copy `minecraft/src/sky/*` (PrimeCraft's own data) into `assets/sky/` with its `CREDITS.txt`;
 - replace the shell's placeholder sky (`pc_render::shell`, `pc_client::shell_sky`).
 
+**The client's frame** is WP15's to move onto the render system (decided at WP04's merge):
+- `RenderSystem`, then `SceneTarget` (`begin`, the sky, `copy_sky`, `finish`), with the frame uniforms filled each
+  frame;
+- leave a marked place (`// WP14:`) where terrain will draw;
+- delete the shell's sky (`pc_render::shell`, `pc_client::shell_sky`, `assets/shaders/shell/`) once nothing uses it.
+
+WP17's `GameRenderer` takes the frame over later.
+
+**Inputs from packages not merged yet:**
+- **The level.** In Java the atmosphere reads the level, the options and the camera through `mc`. pc-render cannot see
+  pc-client, and the level (WP02) is not merged, so take what it reads as inputs: a narrow trait or struct that the
+  client fills. The client knows only the level time today; the rest waits for WP13, behind a `// WP13:` mark.
+- **The wind.** `Atmosphere.air` is a `Wind` (WP18's, `pc_render::weather::wind`). Leave a `// WP18:` mark, and expose
+  the wind strength and angle that tick it.
+- **The world's light.** `WorldLight.colorAt` (WP16) is used by `fogColor`, `liquidColor` and `writeFrame`. Take it
+  through a seam with a neutral default.
+
 **Acceptance**
 - **Exact numbers:** sky, fog and sunrise colours, star positions and brightnesses, and moon phase match the JVM for
   sampled times, dimensions and biomes.
@@ -452,6 +530,9 @@ faithful, and every random call stays in order.
   passes);
 - moving lights.
 
+From WP04 (docs/reports/WP04.md): the shadow moments bind through `FrameInputs::set_shadow_moments`, and the light
+volumes through `FrameInputs::set_light_volume`. `pipelines.rs` notes a bind group conflict for the shadow map.
+
 **Acceptance**
 - the numbers each computes on the CPU match the JVM for test scenes;
 - shadow frames look right in offscreen screenshots.
@@ -461,14 +542,19 @@ faithful, and every random call stays in order.
 ## WP17: entity, item and hand rendering
 
 **Needs:** WP04, WP07. **Owns:** `pc_render::{model, entity, block_entity}`, `pc_render::{game_renderer,
-item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_renderer`, `pc_render::light::item_lighting`.
+item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_renderer`, `pc_render::light::item_lighting`,
+`pc_render::font`.
 
 **Delivers**
+- `Font`, moved here from WP19 at WP04's merge: the same metrics and wrapping, drawn from the user's font texture or a
+  readable built-in placeholder (never Mojang's). Name tags, signs, maps and item counts draw text with it;
 - every model and entity renderer, with animation (`setupAnim`);
 - block entity renderers;
 - items on the ground and in the hand;
-- `GameRenderer`: camera, view bobbing, FOV, hurt shake;
-- the map's drawing.
+- `GameRenderer`: camera, view bobbing, FOV, hurt shake. It takes over the client's frame that WP15 set up;
+- the map's drawing;
+- item icons registered on the item atlas (docs/reports/WP04.md). The clock and compass animate from the
+  `AnimationContext` the client fills (WP13).
 
 **Acceptance**
 - model geometry and animation poses match the JVM for sampled times;
@@ -485,7 +571,13 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 - `Wind`, `LocalWind`, `SnowFall`, rain;
 - every particle and the `ParticleEngine`;
 - block chips (`TileSurface`), falling leaves;
-- PrimeCraft's wind physics.
+- PrimeCraft's wind physics;
+- particle icons registered on the particle atlas (`ParticleSprites`, docs/reports/WP04.md).
+
+**Where things sit.** `Wind` and `ParticleSprites` are in pc-render (`pc_render::weather::wind`,
+`pc_render::particle::particle_sprites`), because pc-render code uses them; the atmosphere (WP15) holds the wind. Two
+Java renderer methods make particles: `LevelRenderer.addParticle` (by name) and `GameRenderer.tickRain` (splashes).
+pc-render cannot build pc-client's particles, so both move to the client's particle engine.
 
 **Acceptance**
 - particle motion matches the JVM tick by tick for the same random and wind;
@@ -495,16 +587,20 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 
 ## WP19: interface
 
-**Needs:** WP04, WP06, WP13. **Owns:** `pc_client::{gui, options}`, `pc_world::locale`,
+**Needs:** WP04, WP06, WP13, WP17 (`Font`). **Owns:** `pc_client::{gui, options}`, `pc_world::locale`,
 `pc_world::shared_constants`, `pc_assets::texture_pack`, `pc_client::{screenshot, crash_report}`.
 
 **Delivers**
-- `Font`: the same metrics and wrapping; the user's font texture or a built-in placeholder;
 - the HUD;
 - every screen, with the same layout and text;
-- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`;
+- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`. Java writes floats there with
+  `Float.toString`. WP01 ported that exactly as `pc_nbt::snbt::java_num`: move it to `pc_core::java` rather than
+  write it again. Changing the sound or music volume calls
+  `SoundEngine::update_options`;
 - languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
-- texture packs;
+- texture packs. Java's `BufferedImage.getRGB` reads grayscale PNGs through a linear gray colour space, and pc-assets
+  decodes them as sRGB gray. No PrimeCraft texture is gray, but a user's pack could be: match Java here
+  (docs/reports/WP04.md);
 - screenshots and crash reports.
 
 **Acceptance**

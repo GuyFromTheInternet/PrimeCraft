@@ -36,24 +36,24 @@ minecraft/src/argo/saj/JsonListener.java	29	-	-	JsonListener	drop	WP22	dropped	a
 minecraft/src/argo/saj/PositionTrackingPushbackReader.java	73	-	-	PositionTrackingPushbackReader	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
 minecraft/src/argo/saj/SajParser.java	433	-	-	SajParser	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
 minecraft/src/argo/saj/ThingWithPosition.java	7	-	-	ThingWithPosition	drop	WP22	dropped	a JSON library; PlayerStats uses serde_json instead
-minecraft/src/com/mojang/nbt/ByteArrayTag.java	35	pc-nbt	pc_nbt::tag	ByteArrayTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ByteTag.java	32	pc-nbt	pc_nbt::tag	ByteTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/CompoundTag.java	142	pc-nbt	pc_nbt::tag	CompoundTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/DoubleTag.java	32	pc-nbt	pc_nbt::tag	DoubleTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/EndTag.java	21	pc-nbt	pc_nbt::tag	EndTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/FloatTag.java	32	pc-nbt	pc_nbt::tag	FloatTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/IntTag.java	32	pc-nbt	pc_nbt::tag	IntTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ListTag.java	65	pc-nbt	pc_nbt::tag	ListTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/LongTag.java	32	pc-nbt	pc_nbt::tag	LongTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/NbtIo.java	46	pc-nbt	pc_nbt::io	NbtIo	faithful	WP01	todo	bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/ShortTag.java	32	pc-nbt	pc_nbt::tag	ShortTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/StringTag.java	35	pc-nbt	pc_nbt::tag	StringTag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
-minecraft/src/com/mojang/nbt/Tag.java	102	pc-nbt	pc_nbt::tag	Tag	redesign	WP01	todo	one Tag enum; bytes exactly b1.7.3's
+minecraft/src/com/mojang/nbt/ByteArrayTag.java	35	pc-nbt	pc_nbt::tag	ByteArrayTag	redesign	WP01	done	Tag::ByteArray(Vec<u8>); a negative length is NbtError::NegativeLength (Java: NegativeArraySizeException)
+minecraft/src/com/mojang/nbt/ByteTag.java	32	pc-nbt	pc_nbt::tag	ByteTag	redesign	WP01	done	Tag::Byte(i8)
+minecraft/src/com/mojang/nbt/CompoundTag.java	142	pc-nbt	pc_nbt::compound	CompoundTag	redesign	WP01	done	CompoundTag over a port of JDK 25's HashMap (pc_nbt::java_map), so it iterates and writes in Java's order; typed getters with Java's defaults, strict try_ getters where Java's cast would throw
+minecraft/src/com/mojang/nbt/DoubleTag.java	32	pc-nbt	pc_nbt::tag	DoubleTag	redesign	WP01	done	Tag::Double(f64); NaN written as Java's canonical NaN
+minecraft/src/com/mojang/nbt/EndTag.java	21	pc-nbt	pc_nbt::tag	EndTag	redesign	WP01	done	Tag::End; a list of End tags keeps only its count (ListTag::End)
+minecraft/src/com/mojang/nbt/FloatTag.java	32	pc-nbt	pc_nbt::tag	FloatTag	redesign	WP01	done	Tag::Float(f32); NaN written as Java's canonical NaN
+minecraft/src/com/mojang/nbt/IntTag.java	32	pc-nbt	pc_nbt::tag	IntTag	redesign	WP01	done	Tag::Int(i32)
+minecraft/src/com/mojang/nbt/ListTag.java	65	pc-nbt	pc_nbt::tag	ListTag	redesign	WP01	done	ListTag: one variant per element type, elements unboxed; Empty(type) keeps the type read; an empty list is written as type 1
+minecraft/src/com/mojang/nbt/LongTag.java	32	pc-nbt	pc_nbt::tag	LongTag	redesign	WP01	done	Tag::Long(i64)
+minecraft/src/com/mojang/nbt/NbtIo.java	46	pc-nbt	pc_nbt::io	NbtIo	faithful	WP01	done	read, read_compressed, read_zlib and the writers; Java's lazy gzip and zlib outcomes; limits of 512 levels and 128 MiB inflated (docs/reports/WP01.md)
+minecraft/src/com/mojang/nbt/ShortTag.java	32	pc-nbt	pc_nbt::tag	ShortTag	redesign	WP01	done	Tag::Short(i16)
+minecraft/src/com/mojang/nbt/StringTag.java	35	pc-nbt	pc_nbt::tag	StringTag	redesign	WP01	done	Tag::String; modified UTF-8 in pc_nbt::mutf8; a lone surrogate reads as U+FFFD
+minecraft/src/com/mojang/nbt/Tag.java	102	pc-nbt	pc_nbt::tag	Tag	redesign	WP01	done	the Tag enum and TagRef; an unknown type id is NbtError::UnknownTagType (Java: NullPointerException)
 minecraft/src/net/minecraft/Direction.java	7	pc-core	pc_core::direction	Direction	faithful	WP00	done	
 minecraft/src/net/minecraft/Facing.java	8	pc-core	pc_core::direction	Facing	faithful	WP00	done	
 minecraft/src/net/minecraft/Pos.java	50	pc-core	pc_core::pos	Pos	faithful	WP00	done	
 minecraft/src/net/minecraft/SharedConstants.java	34	pc-world	pc_world::shared_constants	SharedConstants	faithful	WP19	todo	the font's characters come with the font (WP19)
-minecraft/src/net/minecraft/client/BackgroundDownloader.java	129	-	-	BackgroundDownloader	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/BackgroundDownloader.java	129	-	-	BackgroundDownloader	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart; loadAll (adding the local files) is pc_audio::sound_folder::list with SoundEngine::load_folder (WP20)
 minecraft/src/net/minecraft/client/CrashInfoPanel.java	134	-	-	CrashInfoPanel	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
 minecraft/src/net/minecraft/client/CrashReport.java	11	pc-client	pc_client::crash_report	CrashReport	redesign	WP19	todo	
 minecraft/src/net/minecraft/client/GuiMessage.java	11	pc-client	pc_client::gui::gui_message	GuiMessage	faithful	WP19	todo	
@@ -81,7 +81,7 @@ minecraft/src/net/minecraft/client/gui/CreateWorldScreen.java	140	pc-client	pc_c
 minecraft/src/net/minecraft/client/gui/DeathScreen.java	48	pc-client	pc_client::gui::death_screen	DeathScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/EffectsScreen.java	570	pc-client	pc_client::gui::effects_screen	EffectsScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/ErrorScreen.java	19	pc-client	pc_client::gui::error_screen	ErrorScreen	faithful	WP19	todo	
-minecraft/src/net/minecraft/client/gui/Font.java	329	pc-client	pc_client::gui::font	Font	split	WP19	todo	same metrics and layout; glyphs from the user's font texture or a built-in placeholder
+minecraft/src/net/minecraft/client/gui/Font.java	329	pc-render	pc_render::font	Font	faithful	WP17	todo	in pc-render, as name tags, signs, maps and item counts draw text; same metrics and layout; glyphs from the user's font texture or a built-in placeholder
 minecraft/src/net/minecraft/client/gui/Gui.java	422	pc-client	pc_client::gui::gui	Gui	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/GuiComponent.java	155	pc-client	pc_client::gui::gui_component	GuiComponent	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/InBedScreen.java	54	pc-client	pc_client::gui::in_bed_screen	InBedScreen	faithful	WP19	todo	
@@ -137,7 +137,7 @@ minecraft/src/net/minecraft/client/harness/ScriptPending.java	131	pc-harness	pc_
 minecraft/src/net/minecraft/client/harness/ScriptRunner.java	73	pc-harness	pc_harness::script_runner	ScriptRunner	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/SelfTestCommands.java	1417	pc-harness	pc_harness::self_test_commands	SelfTestCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/SkyCommands.java	152	pc-harness	pc_harness::sky_commands	SkyCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
-minecraft/src/net/minecraft/client/harness/Snbt.java	507	pc-nbt	pc_nbt::snbt	Snbt	faithful	WP01	todo	the harness's NBT text, parsed and printed as the Java harness does
+minecraft/src/net/minecraft/client/harness/Snbt.java	507	pc-nbt	pc_nbt::snbt	Snbt	faithful	WP01	done	parse, write, merge, path, matches; Java's Float/Double.toString and Integer.parseInt in snbt::java_num
 minecraft/src/net/minecraft/client/harness/TestHarness.java	959	pc-harness	pc_harness::test_harness	TestHarness	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/TickBenchCommands.java	343	pc-harness	pc_harness::tick_bench_commands	TickBenchCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/WorldCommands.java	438	pc-harness	pc_harness::world_commands	WorldCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
@@ -184,7 +184,7 @@ minecraft/src/net/minecraft/client/particle/LocalWind.java	497	pc-client	pc_clie
 minecraft/src/net/minecraft/client/particle/NoteParticle.java	68	pc-client	pc_client::particle::note	NoteParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/Particle.java	571	pc-client	pc_client::particle	Particle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/ParticleEngine.java	647	pc-client	pc_client::particle::particle_engine	ParticleEngine	faithful	WP18	todo	simulation here; drawing in pc_render::particle
-minecraft/src/net/minecraft/client/particle/ParticleSprites.java	58	pc-client	pc_client::particle::particle_sprites	ParticleSprites	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/ParticleSprites.java	58	pc-render	pc_render::particle::particle_sprites	ParticleSprites	faithful	WP18	todo	in pc-render, as Textures and the fishing line's renderer use it
 minecraft/src/net/minecraft/client/particle/PortalParticle.java	68	pc-client	pc_client::particle::portal	PortalParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/RedDustParticle.java	78	pc-client	pc_client::particle::red_dust	RedDustParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/SmokeParticle.java	75	pc-client	pc_client::particle::smoke	SmokeParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
@@ -220,10 +220,10 @@ minecraft/src/net/minecraft/client/renderer/SnowFall.java	271	pc-render	pc_rende
 minecraft/src/net/minecraft/client/renderer/StarCatalogue.java	313	pc-render	pc_render::sky::star_catalogue	StarCatalogue	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
 minecraft/src/net/minecraft/client/renderer/StarField.java	391	pc-render	pc_render::sky::star_field	StarField	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
 minecraft/src/net/minecraft/client/renderer/SunShadow.java	373	pc-render	pc_render::light::sun_shadow	SunShadow	faithful	WP16	todo	
-minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	done	no global instance: each user owns one; end() records into the RenderSystem draw list, end_mesh() fills a Mesh, end_built() hands vertices to other threads; packing byte-for-byte as the Java (unit test)
+minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	done	atlases uploaded with mipmaps and R8 emission maps, single textures as Materials (TextureId for GL ids), animations played into the atlases; HttpTexture, MIPMAP and copyTo left out; reads through pc-assets (placeholders)
 minecraft/src/net/minecraft/client/renderer/TileRenderer.java	2823	pc-render	pc_render::terrain::block_renderer	BlockRenderer	faithful	WP14	todo	every block's geometry exactly as b1.7.3 + PrimeCraft draw it
-minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-client	pc_client::weather::wind	Wind	faithful	WP18	todo	
+minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-render	pc_render::weather::wind	Wind	faithful	WP18	todo	in pc-render, as Atmosphere, GameRenderer and SnowFall use it
 minecraft/src/net/minecraft/client/renderer/WorldLight.java	240	pc-render	pc_render::light::world_light	WorldLight	faithful	WP16	todo	
 minecraft/src/net/minecraft/client/renderer/culling/Culler.java	9	pc-render	pc_render::culling	Culler	redesign	WP14	todo	glam frustum
 minecraft/src/net/minecraft/client/renderer/culling/Frustum.java	73	pc-render	pc_render::culling	Frustum	redesign	WP14	todo	glam frustum
@@ -257,27 +257,27 @@ minecraft/src/net/minecraft/client/renderer/entity/SpiderRenderer.java	39	pc-ren
 minecraft/src/net/minecraft/client/renderer/entity/SquidRenderer.java	32	pc-render	pc_render::entity::squid	SquidRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/entity/TntRenderer.java	58	pc-render	pc_render::entity::tnt	TntRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/entity/WolfRenderer.java	21	pc-render	pc_render::entity::wolf	WolfRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FullscreenPass.java	31	pc-render	pc_render::gpu::fullscreen_pass	FullscreenPass	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Matrix4f.java	213	pc-render	pc_render::gpu::matrix	Matrix4f	replace	WP04	todo	glam; the stack is a Vec<Mat4>
-minecraft/src/net/minecraft/client/renderer/gpu/MatrixStack.java	49	pc-render	pc_render::gpu::matrix	MatrixStack	replace	WP04	todo	glam; the stack is a Vec<Mat4>
-minecraft/src/net/minecraft/client/renderer/gpu/Mesh.java	62	pc-render	pc_render::gpu::mesh	Mesh	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/QuadIndexBuffer.java	52	pc-render	pc_render::gpu::quad_index_buffer	QuadIndexBuffer	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/RenderSystem.java	955	pc-render	pc_render::gpu::pipelines	RenderSystem	replace	WP04	todo	GL state machine -> a cache of wgpu pipelines keyed by the state each draw needs
-minecraft/src/net/minecraft/client/renderer/gpu/SceneTarget.java	168	pc-render	pc_render::gpu::scene_target	SceneTarget	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Shader.java	262	pc-render	pc_render::gpu::shader	Shader	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/VertexLayout.java	110	pc-render	pc_render::gpu::vertex_layout	VertexLayout	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/ptexture/ClockTexture.java	98	pc-render	pc_render::ptexture::clock	ClockTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/CompassTexture.java	132	pc-render	pc_render::ptexture::compass	CompassTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/DynamicTexture.java	80	pc-render	pc_render::ptexture::dynamic	DynamicTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/FireTexture.java	89	pc-render	pc_render::ptexture::fire	FireTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/LavaSideTexture.java	100	pc-render	pc_render::ptexture::lava_side	LavaSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/LavaTexture.java	95	pc-render	pc_render::ptexture::lava	LavaTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/PortalTexture.java	96	pc-render	pc_render::ptexture::portal	PortalTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/WaterSideTexture.java	93	pc-render	pc_render::ptexture::water_side	WaterSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/WaterTexture.java	92	pc-render	pc_render::ptexture::water	WaterTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	done	post/bloom_*.wgsl; per-step bind groups and params at aligned offsets, made when the size changes
+minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	done	timestamp queries inside encoders where the device has them, read back a few frames later; ChunkCounter atomics for builder threads
+minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	done	same float offsets; shader test checks frame.wgsl against them; uploaded through a staging ring so it is ordered with the draws
+minecraft/src/net/minecraft/client/renderer/gpu/FullscreenPass.java	31	pc-render	pc_render::gpu::fullscreen_pass	FullscreenPass	redesign	WP04	done	one generated triangle, no vertex buffer
+minecraft/src/net/minecraft/client/renderer/gpu/Matrix4f.java	213	pc-render	pc_render::gpu::matrix	Matrix4f	replace	WP04	done	glam Mat4; GL-style ortho/perspective/rotate kept (clip space converted in the shader)
+minecraft/src/net/minecraft/client/renderer/gpu/MatrixStack.java	49	pc-render	pc_render::gpu::matrix	MatrixStack	replace	WP04	done	MatrixStack over Vec<Mat4> with a version for cached normal matrices
+minecraft/src/net/minecraft/client/renderer/gpu/Mesh.java	62	pc-render	pc_render::gpu::mesh	Mesh	redesign	WP04	done	one vertex buffer per mesh; fans and strips expanded on upload; quads through the shared QuadIndexBuffer
+minecraft/src/net/minecraft/client/renderer/gpu/QuadIndexBuffer.java	52	pc-render	pc_render::gpu::quad_index_buffer	QuadIndexBuffer	redesign	WP04	done	u32 indices, grown by doubling
+minecraft/src/net/minecraft/client/renderer/gpu/RenderSystem.java	955	pc-render	pc_render::gpu::pipelines	RenderSystem	replace	WP04	done	state in DrawState (gpu::state, Java names); draws recorded into a DrawList (gpu::draw_list) and flushed once per pass with dynamic uniform offsets; pipelines cached by PipelineKey; shadow pass left to WP16
+minecraft/src/net/minecraft/client/renderer/gpu/SceneTarget.java	168	pc-render	pc_render::gpu::scene_target	SceneTarget	redesign	WP04	done	Rgba16Float colour, Rg11b10 glow where renderable, Depth24PlusStencil8; sky and behind copies bound in group 0
+minecraft/src/net/minecraft/client/renderer/gpu/Shader.java	262	pc-render	pc_render::gpu::shader	Shader	redesign	WP04	done	WGSL through pc-assets preprocessor (#include/#ifdef); every program and variant validated by naga in tests/shaders.rs
+minecraft/src/net/minecraft/client/renderer/gpu/VertexLayout.java	110	pc-render	pc_render::gpu::vertex_layout	VertexLayout	redesign	WP04	done	32-byte packed vertex; lines drawn as instanced quads from two views of the stream (core_lines.gsh moved to the vertex shader)
+minecraft/src/net/minecraft/client/renderer/ptexture/ClockTexture.java	98	pc-render	pc_render::ptexture::clock	ClockTexture	faithful	WP04	done	faithful; level and player read from an AnimationContext; frames match the JVM (texture_parity.rs, synthetic faces)
+minecraft/src/net/minecraft/client/renderer/ptexture/CompassTexture.java	132	pc-render	pc_render::ptexture::compass	CompassTexture	faithful	WP04	done	faithful; spawn and player read from an AnimationContext; frames match the JVM (texture_parity.rs, synthetic face)
+minecraft/src/net/minecraft/client/renderer/ptexture/DynamicTexture.java	80	pc-render	pc_render::ptexture::dynamic	DynamicTexture	faithful	WP04	done	DynamicBase state + DynamicTexture trait; target sprite named, looked up in the atlas
+minecraft/src/net/minecraft/client/renderer/ptexture/FireTexture.java	89	pc-render	pc_render::ptexture::fire	FireTexture	faithful	WP04	done	faithful; 2 layers x 300 ticks match the JVM byte for byte (texture_parity.rs)
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaSideTexture.java	100	pc-render	pc_render::ptexture::lava_side	LavaSideTexture	faithful	WP04	done	faithful; shares the heat step with lava.rs; matches the JVM over 300 ticks
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaTexture.java	95	pc-render	pc_render::ptexture::lava	LavaTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks for two seeds
+minecraft/src/net/minecraft/client/renderer/ptexture/PortalTexture.java	96	pc-render	pc_render::ptexture::portal	PortalTexture	faithful	WP04	done	faithful (Math.atan2 as f64::atan2, checked); 32 frames from Random(100) match the JVM, anaglyph too
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterSideTexture.java	93	pc-render	pc_render::ptexture::water_side	WaterSideTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterTexture.java	92	pc-render	pc_render::ptexture::water	WaterTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks for three seeds, anaglyph too
 minecraft/src/net/minecraft/client/renderer/terrain/BiomeCache.java	157	pc-render	pc_render::terrain::biome_cache	BiomeCache	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/BufferArena.java	190	pc-render	pc_render::terrain::buffer_arena	BufferArena	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/QuadSlicer.java	289	pc-render	pc_render::terrain::quad_slicer	QuadSlicer	redesign	WP14	todo	
@@ -290,14 +290,14 @@ minecraft/src/net/minecraft/client/renderer/terrain/TerrainBuilder.java	175	pc-r
 minecraft/src/net/minecraft/client/renderer/terrain/TerrainRenderer.java	1494	pc-render	pc_render::terrain::terrain_renderer	TerrainRenderer	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/TerrainSection.java	133	pc-render	pc_render::terrain::terrain_section	TerrainSection	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/TileCopies.java	41	-	-	BlockCopies	drop	WP14	dropped	per-thread block copies: Rust blocks keep no drawing state, so threads share them
-minecraft/src/net/minecraft/client/renderer/texture/AtlasSprite.java	115	pc-render	pc_render::texture::atlas_sprite	AtlasSprite	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/FlippedIcon.java	62	pc-render	pc_render::texture::flipped_icon	FlippedIcon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/Icon.java	33	pc-render	pc_render::texture::icon	Icon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders; blocks and items name textures with pc_world::block::Icon (a name and flips); the atlas sprite is WP04's
-minecraft/src/net/minecraft/client/renderer/texture/IconRegister.java	15	pc-render	pc_render::texture::icon_register	IconRegister	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-render	pc_render::texture::icon_registrar	IconRegistrar	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/AtlasSprite.java	115	pc-render	pc_render::texture::atlas_sprite	AtlasSprite	redesign	WP04	done	place and UVs in atomics so mesh builders read while the atlas restitches; UVs match the JVM
+minecraft/src/net/minecraft/client/renderer/texture/FlippedIcon.java	62	pc-render	pc_render::texture::flipped_icon	FlippedIcon	redesign	WP04	done	wraps an IconRef
+minecraft/src/net/minecraft/client/renderer/texture/Icon.java	33	pc-render	pc_render::texture::icon	Icon	redesign	WP04	done	trait Icon; IconRef = Arc<dyn Icon>; blocks and items name their texture with pc_world::block::Icon (a name and flips; WP02)
+minecraft/src/net/minecraft/client/renderer/texture/IconRegister.java	15	pc-render	pc_render::texture::icon_register	IconRegister	redesign	WP04	done	trait; TextureAtlas implements it
+minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-render	pc_render::texture::icon_registrar	IconRegistrar	redesign	WP04	done	trait, with a blanket impl for closures
+minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	done	value for value: every level of 5 JVM-built atlases hashes equal; sRGB tables equal entry for entry
+minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	done	same placement as the JVM for 5 layouts (260 sprites) and 5 atlases
+minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	done	ResourceSource trait (texture/optional/replaces); AssetSource gives pc-assets placeholders; layout, levels, emission maps and lookups match the JVM
 minecraft/src/net/minecraft/client/renderer/tileentity/MobSpawnerRenderer.java	40	pc-render	pc_render::block_entity::mob_spawner	MobSpawnerRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/tileentity/PistonPieceRenderer.java	56	pc-render	pc_render::block_entity::piston_piece	PistonPieceRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/tileentity/SignRenderer.java	69	pc-render	pc_render::block_entity::sign	SignRenderer	faithful	WP17	todo	
@@ -308,11 +308,11 @@ minecraft/src/net/minecraft/client/skins/FileTexturePack.java	129	pc-assets	pc_a
 minecraft/src/net/minecraft/client/skins/TexturePack.java	36	pc-assets	pc_assets::texture_pack::texture_pack	TexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/TexturePackRepository.java	95	pc-assets	pc_assets::texture_pack::texture_pack_repository	TexturePackRepository	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/TexturePackSelectScreen.java	137	pc-client	pc_client::gui::texture_pack_select_screen	TexturePackSelectScreen	faithful	WP19	todo	
-minecraft/src/net/minecraft/client/sound/AudioFiles.java	129	pc-audio	pc_audio::audio_files	AudioFiles	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/AudioStream.java	159	pc-audio	pc_audio::audio_stream	AudioStream	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/Sound.java	13	pc-audio	pc_audio::sound	Sound	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/SoundEngine.java	343	pc-audio	pc_audio::sound_engine	SoundEngine	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/SoundRepository.java	52	pc-audio	pc_audio::sound_repository	SoundRepository	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/AudioFiles.java	129	pc-audio	pc_audio::audio_files	AudioFiles	redesign	WP20	done	reading, .mus unscrambling (key hashed from the URL-encoded name, as File.toURI gives it), Vorbis by lewton, WAVE by hound; JVM parity on .mus bytes and URL names
+minecraft/src/net/minecraft/client/sound/AudioStream.java	159	pc-audio	pc_audio::audio_stream	AudioStream	redesign	WP20	done	StreamDecoder on the sound thread, 4 chunks of 8192 frames queued to the mixer; StreamHandle is the game's side; a file that fails to open finishes its stream at once
+minecraft/src/net/minecraft/client/sound/Sound.java	13	pc-audio	pc_audio::sound	Sound	redesign	WP20	done	the URL is an Arc<Path>
+minecraft/src/net/minecraft/client/sound/SoundEngine.java	343	pc-audio	pc_audio::sound_engine	SoundEngine	redesign	WP20	done	game-thread logic statement by statement, checked against a JVM trace of every OpenAL call (tools/java-ref/SoundRef.java); OpenAL's work is pc_audio::mixer and the sound thread (cpal), which start at the first sound, never without files
+minecraft/src/net/minecraft/client/sound/SoundRepository.java	52	pc-audio	pc_audio::sound_repository	SoundRepository	redesign	WP20	done	JVM parity on names (Character.isDigit trimming, first-dot cut) and on variant picks for fixed seeds
 minecraft/src/net/minecraft/client/title/TitleScreen.java	124	pc-client	pc_client::gui::title_screen	TitleScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/isom/IsomPreview.java	401	-	-	IsomPreview	drop	-	dropped	the isometric preview applet, not part of the game
 minecraft/src/net/minecraft/isom/IsomPreviewApplet.java	21	-	-	IsomPreviewApplet	drop	-	dropped	the isometric preview applet, not part of the game
@@ -503,7 +503,7 @@ minecraft/src/net/minecraft/world/level/Level.java	2479	pc-world	pc_world::level
 minecraft/src/net/minecraft/world/level/LevelConflictException.java	7	pc-storage	pc_storage	LevelConflictException	replace	WP10	todo	an error variant (session.lock taken by another game)
 minecraft/src/net/minecraft/world/level/LevelListener.java	27	pc-world	pc_world::level::level_listener	LevelListener	redesign	WP11	todo	events out of the level: packets on the server, mesh rebuilds on the client; ported in WP02 (the trait, every method a no-op by default); the server's listener is WP11's
 minecraft/src/net/minecraft/world/level/LevelSource.java	49	pc-world	pc_world::level::level_source	LevelSource	split	WP02	done	getGrassColor and getFoliageColor answer 16777215 until WP03's biome source; getTileEntity does not make a missing one (Level::get_tile_entity_mut does)
-minecraft/src/net/minecraft/world/level/LightColor.java	134	pc-render	pc_render::terrain::light_color	LightColor	faithful	WP14	todo	WP02 put pack and takes_neighbour_light in pc_world::light::light_color for Level::get_light_color
+minecraft/src/net/minecraft/world/level/LightColor.java	134	pc-world	pc_world::light::light_color	LightColor	faithful	WP02+WP14	started	in pc-world, as Level, Entity and LiquidTile use it: WP02 has pack, FULL_BRIGHT and takesNeighbourLight; WP14 adds the rest to the same file; WP02's part is in (pc_world::light::light_color)
 minecraft/src/net/minecraft/world/level/LightLayer.java	12	pc-world	pc_world::light::light_layer	LightLayer	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct; ported in WP02 for the chunk and level
 minecraft/src/net/minecraft/world/level/LightUpdate.java	226	pc-world	pc_world::light::light_update	LightUpdate	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct
 minecraft/src/net/minecraft/world/level/MobSpawner.java	230	pc-world	pc_world::level::mob_spawner	MobSpawner	faithful	WP11	todo	
@@ -512,16 +512,16 @@ minecraft/src/net/minecraft/world/level/Region.java	195	pc-world	pc_world::level
 minecraft/src/net/minecraft/world/level/TickNextTickData.java	48	pc-world	pc_world::level::tick_wheel	TickNextTickData	redesign	WP11	todo	scheduled ticks in a wheel (RESEARCH.md 5.4); same order as b1.7.3's TreeSet; WP02 stand-in: pc_world::level::scheduled_ticks (Java's TreeSet order, a per-level counter for c); WP11 replaces it with the wheel
 minecraft/src/net/minecraft/world/level/TilePos.java	26	pc-core	pc_core::pos	BlockPos	faithful	WP00	done	
 minecraft/src/net/minecraft/world/level/WaterColor.java	9	pc-render	pc_render::colormap::water_color	WaterColor	faithful	WP14	todo	colormaps are textures: placeholders unless the user's pack has them
-minecraft/src/net/minecraft/world/level/biome/Biome.java	177	pc-world	pc_world::biome	Biome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/BiomeSource.java	133	pc-world	pc_world::biome::biome_source	BiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/FixedBiomeSource.java	62	pc-world	pc_world::biome::fixed_biome_source	FixedBiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/FlatBiome.java	4	pc-world	pc_world::biome::flat	FlatBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/ForestBiome.java	22	pc-world	pc_world::biome::forest	ForestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/HellBiome.java	14	pc-world	pc_world::biome::hell	HellBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/RainforestBiome.java	12	pc-world	pc_world::biome::rainforest	RainforestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/SkyBiome.java	16	pc-world	pc_world::biome::sky	SkyBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/SwampBiome.java	4	pc-world	pc_world::biome::swamp	SwampBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/TaigaBiome.java	17	pc-world	pc_world::biome::taiga	TaigaBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/Biome.java	177	pc-world	pc_world::biome	Biome	faithful	WP03	done	bit-exact (lookup map, colours, tree draws); one struct, the subclasses are BiomeId variants and statics. Mobs are save ids with weights until WP07, which builds getMobs(MobCategory) from enemies()/friendlies()/water_friendlies(). getTreeFeature returns a TreeKind for WP09 to build
+minecraft/src/net/minecraft/world/level/biome/BiomeSource.java	133	pc-world	pc_world::biome::biome_source	BiomeSource	faithful	WP03	done	bit-exact (biome, temperature and downfall blocks); thread-safe: results go into a caller-owned BiomeBlock, so Java's copy() is not needed
+minecraft/src/net/minecraft/world/level/biome/FixedBiomeSource.java	62	pc-world	pc_world::biome::fixed_biome_source	FixedBiomeSource	faithful	WP03	done	bit-exact; made with BiomeSource::fixed
+minecraft/src/net/minecraft/world/level/biome/FlatBiome.java	4	pc-world	pc_world::biome	FlatBiome	faithful	WP03	done	folded into Biome: SAVANNA, DESERT, PLAINS and ICE_DESERT, which override nothing
+minecraft/src/net/minecraft/world/level/biome/ForestBiome.java	22	pc-world	pc_world::biome	ForestBiome	faithful	WP03	done	folded into Biome: FOREST's wolves and tree draw
+minecraft/src/net/minecraft/world/level/biome/HellBiome.java	14	pc-world	pc_world::biome	HellBiome	faithful	WP03	done	folded into Biome: HELL's ghasts and pig zombies
+minecraft/src/net/minecraft/world/level/biome/RainforestBiome.java	12	pc-world	pc_world::biome	RainforestBiome	faithful	WP03	done	folded into Biome: RAIN_FOREST's tree draw
+minecraft/src/net/minecraft/world/level/biome/SkyBiome.java	16	pc-world	pc_world::biome	SkyBiome	faithful	WP03	done	folded into Biome: SKY's chickens and fixed sky colour
+minecraft/src/net/minecraft/world/level/biome/SwampBiome.java	4	pc-world	pc_world::biome	SwampBiome	faithful	WP03	done	folded into Biome: SWAMPLAND, which overrides nothing
+minecraft/src/net/minecraft/world/level/biome/TaigaBiome.java	17	pc-world	pc_world::biome	TaigaBiome	faithful	WP03	done	folded into Biome: TAIGA's wolves and tree draw
 minecraft/src/net/minecraft/world/level/chunk/ChunkCache.java	231	pc-server	pc_server::chunk_cache	ChunkCache	redesign	WP11	todo	one chunk cache for singleplayer and the dedicated server, with the async pipeline
 minecraft/src/net/minecraft/world/level/chunk/ChunkMap.java	273	pc-world	pc_world::chunk::chunk_map	ChunkMap	redesign	WP02	done	open addressing, Fibonacci hash, backward-shift deletion, 16-cell last-hit cache; generic over the value; tested against a HashMap
 minecraft/src/net/minecraft/world/level/chunk/ChunkSource.java	34	pc-world	pc_world::chunk::chunk_source	ChunkSource	redesign	WP02	done	a trait owned by the chunk cache (WP11); post_process takes the level
@@ -533,18 +533,18 @@ minecraft/src/net/minecraft/world/level/chunk/ServerChunkCache.java	238	pc-serve
 minecraft/src/net/minecraft/world/level/chunk/storage/ChunkStorage.java	17	pc-storage	pc_storage::chunk::chunk_storage	ChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
 minecraft/src/net/minecraft/world/level/chunk/storage/McRegionChunkStorage.java	91	pc-storage	pc_storage::chunk::mc_region_chunk_storage	McRegionChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
 minecraft/src/net/minecraft/world/level/chunk/storage/OldChunkStorage.java	225	pc-storage	pc_storage::chunk::old_chunk_storage	OldChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
-minecraft/src/net/minecraft/world/level/dimension/Dimension.java	123	pc-world	pc_world::dimension	Dimension	faithful	WP03	todo	until this lands, pc_world::level::DimensionInfo carries the id, ceiling, ultra-warm flag and brightness ramp
-minecraft/src/net/minecraft/world/level/dimension/FlatDimension.java	35	pc-world	pc_world::dimension::flat	FlatDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/HellDimension.java	52	pc-world	pc_world::dimension::hell	HellDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/NormalDimension.java	4	pc-world	pc_world::dimension::normal	NormalDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/SkyDimension.java	61	pc-world	pc_world::dimension::sky	SkyDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/levelgen/FlatLevelSource.java	94	pc-worldgen	pc_worldgen::flat_level_source	FlatLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/HellRandomLevelSource.java	378	pc-worldgen	pc_worldgen::hell_random_level_source	HellRandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/LargeCaveFeature.java	208	pc-worldgen	pc_worldgen::cave::large_cave_feature	LargeCaveFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/LargeFeature.java	27	pc-worldgen	pc_worldgen::cave::large_feature	LargeFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/LargeHellCaveFeature.java	195	pc-worldgen	pc_worldgen::cave::large_hell_cave_feature	LargeHellCaveFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/RandomLevelSource.java	682	pc-worldgen	pc_worldgen::random_level_source	RandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/SkyLevelSource.java	529	pc-worldgen	pc_worldgen::sky_level_source	SkyLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/dimension/Dimension.java	123	pc-world	pc_world::dimension	Dimension	faithful	WP03	done	bit-exact time of day, sunrise and fog; data plus functions: what needed the level is passed in (SpawnLevel); the level source comes from pc_worldgen::level_source_for; WP02's Level uses the stand-in pc_world::level::DimensionInfo until the WP02+WP03 join
+minecraft/src/net/minecraft/world/level/dimension/FlatDimension.java	35	pc-world	pc_world::dimension::flat	FlatDimension	faithful	WP03	done	FlatLayers parses the layers when the dimension is made (Dimension::flat), not in FlatLevelSource; only ASCII digits
+minecraft/src/net/minecraft/world/level/dimension/HellDimension.java	52	pc-world	pc_world::dimension	HellDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Hell
+minecraft/src/net/minecraft/world/level/dimension/NormalDimension.java	4	pc-world	pc_world::dimension	NormalDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Normal
+minecraft/src/net/minecraft/world/level/dimension/SkyDimension.java	61	pc-world	pc_world::dimension	SkyDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Sky
+minecraft/src/net/minecraft/world/level/levelgen/FlatLevelSource.java	94	pc-worldgen	pc_worldgen::flat_level_source	FlatLevelSource	split	WP03+WP09	started	WP03 done: getChunk's terrain, bit-exact, from FlatLayers. WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/HellRandomLevelSource.java	378	pc-worldgen	pc_worldgen::hell_random_level_source	HellRandomLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, bit-exact; Math.cos of the y offsets is a table of the JVM's values. WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/LargeCaveFeature.java	208	pc-worldgen	pc_worldgen::cave::large_cave_feature	LargeCaveFeature	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/LargeFeature.java	27	pc-worldgen	pc_worldgen::cave::large_feature	LargeFeature	faithful	WP03	done	bit-exact; apply takes the level seed
+minecraft/src/net/minecraft/world/level/levelgen/LargeHellCaveFeature.java	195	pc-worldgen	pc_worldgen::cave::large_hell_cave_feature	LargeHellCaveFeature	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/RandomLevelSource.java	682	pc-worldgen	pc_worldgen::random_level_source	RandomLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, terrainHeight, bit-exact; every noise is kept (forestNoise for WP09's trees). WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/SkyLevelSource.java	529	pc-worldgen	pc_worldgen::sky_level_source	SkyLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, bit-exact. WP09: postProcess (population)
 minecraft/src/net/minecraft/world/level/levelgen/feature/BasicTree.java	350	pc-worldgen	pc_worldgen::feature::basic_tree	BasicTree	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/feature/BirchFeature.java	76	pc-worldgen	pc_worldgen::feature::birch	BirchFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/feature/CactusFeature.java	26	pc-worldgen	pc_worldgen::feature::cactus	CactusFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
@@ -568,11 +568,11 @@ minecraft/src/net/minecraft/world/level/levelgen/feature/TallgrassFeature.java	3
 minecraft/src/net/minecraft/world/level/levelgen/feature/TreeFeature.java	76	pc-worldgen	pc_worldgen::feature::tree	TreeFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentBuilding.java	1261	pc-worldgen	pc_worldgen::structure::konsent_building	KonsentBuilding	faithful	WP09	todo	PrimeCraft's Konsent
 minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentSites.java	136	pc-worldgen	pc_worldgen::structure::konsent_sites	KonsentSites	faithful	WP09	todo	PrimeCraft's Konsent
-minecraft/src/net/minecraft/world/level/levelgen/synth/ImprovedNoise.java	217	pc-world	pc_world::synth::improved_noise	ImprovedNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinNoise.java	52	pc-world	pc_world::synth::perlin_noise	PerlinNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java	44	pc-world	pc_world::synth::perlin_simplex_noise	PerlinSimplexNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/SimplexNoise.java	113	pc-world	pc_world::synth::simplex_noise	SimplexNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/Synth.java	4	pc-world	pc_world::synth::synth	Synth	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/ImprovedNoise.java	217	pc-world	pc_world::synth::improved_noise	ImprovedNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinNoise.java	52	pc-world	pc_world::synth::perlin_noise	PerlinNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java	44	pc-world	pc_world::synth::perlin_simplex_noise	PerlinSimplexNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/SimplexNoise.java	113	pc-world	pc_world::synth::simplex_noise	SimplexNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/Synth.java	4	-	-	Synth	drop	WP03	dropped	an empty abstract base class; the noise types share no code
 minecraft/src/net/minecraft/world/level/material/DecorationMaterial.java	19	pc-world	pc_world::material::decoration	DecorationMaterial	faithful	WP02	done	a constructor function (decoration::new), not a type; materials are data
 minecraft/src/net/minecraft/world/level/material/GasMaterial.java	20	pc-world	pc_world::material::gas	GasMaterial	faithful	WP02	done	a constructor function (gas::new), not a type; materials are data
 minecraft/src/net/minecraft/world/level/material/LiquidMaterial.java	21	pc-world	pc_world::material::liquid	LiquidMaterial	faithful	WP02	done	a constructor function (liquid::new), not a type; materials are data
@@ -585,7 +585,7 @@ minecraft/src/net/minecraft/world/level/pathfinder/Path.java	34	pc-world	pc_worl
 minecraft/src/net/minecraft/world/level/pathfinder/PathFinder.java	202	pc-world	pc_world::pathfinder::path_finder	PathFinder	faithful	WP07	todo	
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorage.java	172	pc-storage	pc_storage::file_level_storage	FileLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/FileLevelStorageSource.java	121	pc-storage	pc_storage::file_level_storage_source	FileLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
-minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	todo	until this lands, pc_world::level::LevelInfo carries what Level needs (seed, time, spawn, name, weather)
+minecraft/src/net/minecraft/world/level/storage/LevelData.java	222	pc-storage	pc_storage::level_data	LevelData	faithful	WP01	done	client and server fields and accessors; create_tag_at takes LastPlayed for exact runs; WP02's Level uses the stand-in pc_world::level::LevelInfo until the WP01+WP02 join
 minecraft/src/net/minecraft/world/level/storage/LevelStorage.java	21	pc-storage	pc_storage::level_storage	LevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/LevelStorageSource.java	24	pc-storage	pc_storage::level_storage_source	LevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/LevelSummary.java	45	pc-storage	pc_storage::level_summary	LevelSummary	redesign	WP10	todo	same files on disk; IO off the tick thread
@@ -594,8 +594,8 @@ minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorage.java	31	pc-
 minecraft/src/net/minecraft/world/level/storage/McRegionLevelStorageSource.java	184	pc-storage	pc_storage::mc_region_level_storage_source	McRegionLevelStorageSource	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/MemoryLevelStorage.java	29	pc-storage	pc_storage::memory_level_storage	MemoryLevelStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/storage/OldChunkFile.java	46	pc-storage	pc_storage::old_chunk_file	OldChunkFile	redesign	WP10	todo	same files on disk; IO off the tick thread
-minecraft/src/net/minecraft/world/level/storage/RegionFile.java	281	pc-storage	pc_storage::region::region_file	RegionFile	faithful	WP01	todo	byte-compatible region files
-minecraft/src/net/minecraft/world/level/storage/RegionFiles.java	71	pc-storage	pc_storage::region::region_files	RegionFiles	faithful	WP01	todo	byte-compatible region files
+minecraft/src/net/minecraft/world/level/storage/RegionFile.java	281	pc-storage	pc_storage::region::region_file	RegionFile	faithful	WP01	done	first-fit allocation and its quirks kept; whole files match Java's after seeded writes (tests/region_parity.rs)
+minecraft/src/net/minecraft/world/level/storage/RegionFiles.java	71	pc-storage	pc_storage::region::region_files	RegionFiles	faithful	WP01	done	a value its owner holds, not a static; strong references where Java has SoftReference
 minecraft/src/net/minecraft/world/level/storage/SavedData.java	28	pc-world	pc_world::saved_data	SavedData	faithful	WP10	todo	
 minecraft/src/net/minecraft/world/level/storage/SavedDataStorage.java	164	pc-storage	pc_storage::saved_data_storage	SavedDataStorage	redesign	WP10	todo	same files on disk; IO off the tick thread
 minecraft/src/net/minecraft/world/level/tile/BedTile.java	226	pc-world	pc_world::block::bed	BedBlock	split	WP02+WP05	started	WP02 done: construction, properties, shapes, textures, colours (registry_parity.rs matches the JVM); WP05: behaviour (ticks, use, neighbours, redstone) and drops (getResource, getResourceCount, getSpawnResourcesAuxValue)

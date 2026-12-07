@@ -5,3 +5,9 @@
 //! load, and both come back through channels.
 //!
 //! Work packages WP01 (region files, `level.dat`) and WP10 (the rest) (docs/WORK_PACKAGES.md).
+
+pub mod level_data;
+pub mod region;
+
+pub use level_data::LevelData;
+pub use region::{RawChunk, RegionError, RegionFile, RegionFiles};

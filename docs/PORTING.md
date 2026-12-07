@@ -61,6 +61,10 @@ Most mismatches between a port and the Java come from here.
     bit. Where those bits reach anything saved, compared or generated, port fdlibm into `pc_core::java` as
     `strict_log` was, with a parity test. Elsewhere, such as a sky colour, a particle or an animation, `f64::sin` will
     do.
+  - `Math` is not `StrictMath`. HotSpot computes `Math.sin` and `Math.cos` with its own intrinsics, which can differ
+    from fdlibm. When the inputs are a fixed set, take the JVM's results as a table: WP03 did this for the Nether's
+    17 cosines. When they are not, port HotSpot's routine into `pc_core::java`. Either way, the parity test is what
+    tells you.
 - **Strings.** `String.hashCode` is `pc_core::java::string_hash`. Java strings are UTF-16: where code indexes or
   measures them, as the font, chat and signs do, count UTF-16 units the way Java does.
 

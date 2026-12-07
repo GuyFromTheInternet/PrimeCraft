@@ -1,6 +1,25 @@
+//! Shader modules from the WGSL under `assets/shaders` (Java: `gpu.Shader`, which built GLSL programs the same way).
+//!
+//! The preprocessor is pc-assets' ([`pc_assets::shader_source`]): `#include`, `#ifdef` and `#define`, so one file makes
+//! several programs, as the Java's defines did. Uniform locations, `use()` and the setters do not carry over: uniforms
+//! are buffers bound to groups (see [`super::bindings`]).
+
 use super::{Gpu, GpuError};
 use pc_assets::Assets;
 use pc_assets::shader_source::ShaderSource;
+
+/// Every WGSL program the game builds: a file under `shaders/` and the flags it is built with. The shader test
+/// (`tests/shaders.rs`) validates each one with naga, so a broken shader is caught without a GPU. A package that adds a
+/// program adds it here.
+pub const PROGRAMS: &[(&str, &[&str])] = &[
+    ("core.wgsl", &[]),
+    ("core.wgsl", &["TERRAIN"]),
+    ("post/bloom_down.wgsl", &["KARIS"]),
+    ("post/bloom_down.wgsl", &[]),
+    ("post/bloom_up.wgsl", &[]),
+    ("post/composite.wgsl", &[]),
+    ("shell/sky.wgsl", &[]),
+];
 
 /// Compiles `shaders/<file>` (with its includes, and the lines `flags` select) into a shader module. A compile error
 /// comes back naming the file and line it is really in, not the line of the assembled source.
@@ -12,12 +31,16 @@ pub fn create_shader_module(
 ) -> Result<wgpu::ShaderModule, GpuError> {
     let source = ShaderSource::load(assets, file, flags)?;
     let label = if flags.is_empty() { file.to_owned() } else { format!("{file} [{}]", flags.join(" ")) };
-    compile(gpu, &label, &source)
+    compile(&gpu.device, &label, &source)
 }
 
-pub(crate) fn compile(gpu: &Gpu, label: &str, source: &ShaderSource) -> Result<wgpu::ShaderModule, GpuError> {
-    let scope = gpu.device.push_error_scope(wgpu::ErrorFilter::Validation);
-    let module = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
+pub(crate) fn compile(
+    device: &wgpu::Device,
+    label: &str,
+    source: &ShaderSource,
+) -> Result<wgpu::ShaderModule, GpuError> {
+    let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+    let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
         label: Some(label),
         source: wgpu::ShaderSource::Wgsl(source.text.as_str().into()),
     });
