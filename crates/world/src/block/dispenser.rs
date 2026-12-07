@@ -12,6 +12,7 @@ use crate::entity::Entity;
 use crate::entity::item::ItemEntity;
 use crate::entity::projectile::{Arrow, Snowball, ThrownEgg};
 use crate::ids::{block as tile, item};
+use crate::inventory::ContainerRef;
 use crate::level::{Level, LevelSource};
 use crate::material;
 use pc_core::JavaRandom;
@@ -111,8 +112,9 @@ impl Block for DispenserBlock {
             return true;
         }
         let _ = level.get_tile_entity_mut(x, y, z);
-        // WP06: player.openTrap(the dispenser block entity at (x, y, z)).
-        let _ = player;
+        if let Some(p) = player.as_player_mut() {
+            p.open_trap(level, ContainerRef::Block { x, y, z });
+        }
         true
     }
 

@@ -1,6 +1,6 @@
 //! Helpers the WP10 tests share: scratch folders, copies of the checked-in worlds, CRCs as the Java reference prints
-//! them, a saved data that keeps its tag, the dump `tools/java-ref/StorageRef.java` prints, and what b1.7.3 keeps of a
-//! chunk when it loads it.
+//! them, the maps' saved data (pc-world's `MapSavedData`), the dump `tools/java-ref/StorageRef.java` prints, and what
+//! b1.7.3 keeps of a chunk when it loads it.
 
 #![allow(dead_code)]
 
@@ -12,9 +12,8 @@ use pc_storage::{IoMode, LevelStorage, McRegionLevelStorageSource, RegionFile, S
 use pc_world::block::blocks;
 use pc_world::chunk::TilePosMap;
 use pc_world::dimension::DimensionKind;
+pub use pc_world::item::map_data::MapSavedData;
 use pc_world::level::{Level, LevelInfo};
-use pc_world::saved_data::{SavedData, SavedDataBase};
-use std::any::Any;
 use std::path::{Path, PathBuf};
 
 pub const DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/data");
@@ -56,44 +55,6 @@ pub fn crc(bytes: &[u8]) -> String {
 
 pub fn nbt(tag: &CompoundTag) -> Vec<u8> {
     pc_nbt::write("", tag).unwrap()
-}
-
-/// A saved data that keeps the tag it was loaded with, standing in for `MapSavedData` (WP06).
-pub struct RawSavedData {
-    pub base: SavedDataBase,
-    pub tag: CompoundTag,
-}
-
-impl RawSavedData {
-    pub fn boxed(id: &str) -> Box<dyn SavedData> {
-        Box::new(RawSavedData { base: SavedDataBase::new(id), tag: CompoundTag::new() })
-    }
-}
-
-impl SavedData for RawSavedData {
-    fn base(&self) -> &SavedDataBase {
-        &self.base
-    }
-
-    fn base_mut(&mut self) -> &mut SavedDataBase {
-        &mut self.base
-    }
-
-    fn load(&mut self, tag: &CompoundTag) {
-        self.tag = tag.clone();
-    }
-
-    fn save(&self, tag: &mut CompoundTag) {
-        *tag = self.tag.clone();
-    }
-
-    fn as_any(&self) -> &dyn Any {
-        self
-    }
-
-    fn as_any_mut(&mut self) -> &mut dyn Any {
-        self
-    }
 }
 
 /// The region files in a folder, sorted by name.
@@ -213,7 +174,7 @@ pub fn dump_world(base: &Path, id: &str) -> Vec<String> {
     for (name, count) in counts {
         out.push(format!("idcount {name} {count}"));
     }
-    if let Some(map) = saved.get("map_0", &RawSavedData::boxed) {
+    if let Some(map) = saved.get("map_0", &MapSavedData::boxed) {
         let mut tag = CompoundTag::new();
         map.save(&mut tag);
         out.push(format!(

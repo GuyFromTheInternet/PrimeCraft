@@ -5,9 +5,9 @@ use super::entity::{drop_container_items, entity_tile_methods, entity_tile_on_re
 use super::{Block, BlockProps, Icon, blocks};
 use crate::block_entity::ChestBlockEntity;
 use crate::entity::Entity;
+use crate::inventory::{CompoundContainer, ContainerRef};
 use crate::level::{Level, LevelSource};
 use crate::material;
-use pc_core::pos::BlockPos;
 
 pub struct ChestBlock {
     props: BlockProps,
@@ -35,35 +35,31 @@ impl ChestBlock {
         }
     }
 
-    /// What `use` opens: the chests whose slots the menu shows, in slot order, and the menu's name. Java nested
-    /// `CompoundContainer`s, chest by chest; their slots run in the order of this list. The block entities are got
-    /// as Java's `getTileEntity` got them, in the same order, so a missing one is made the same way.
-    pub fn container_places(&self, level: &mut Level, x: i32, y: i32, z: i32) -> (&'static str, Vec<BlockPos>) {
+    /// What `use` opens: the chest, or Java's nest of `CompoundContainer`s named "Large chest", a chest beside it
+    /// going before (-x, -z) or after (+x, +z) what was there. The block entities are got as Java's `getTileEntity`
+    /// got them, in the same order, so a missing one is made the same way.
+    pub fn container(&self, level: &mut Level, x: i32, y: i32, z: i32) -> ContainerRef {
         let id = self.props.id;
         let _ = level.get_tile_entity_mut(x, y, z);
-        let mut places = vec![BlockPos::new(x, y, z)];
-        let mut name = "Chest";
+        let mut container = ContainerRef::Block { x, y, z };
+        let large = |c1, c2| ContainerRef::Compound(Box::new(CompoundContainer::new("Large chest", c1, c2)));
         if level.get_tile(x - 1, y, z) == id {
             let _ = level.get_tile_entity_mut(x - 1, y, z);
-            places.insert(0, BlockPos::new(x - 1, y, z));
-            name = "Large chest";
+            container = large(ContainerRef::Block { x: x - 1, y, z }, container);
         }
         if level.get_tile(x + 1, y, z) == id {
             let _ = level.get_tile_entity_mut(x + 1, y, z);
-            places.push(BlockPos::new(x + 1, y, z));
-            name = "Large chest";
+            container = large(container, ContainerRef::Block { x: x + 1, y, z });
         }
         if level.get_tile(x, y, z - 1) == id {
             let _ = level.get_tile_entity_mut(x, y, z - 1);
-            places.insert(0, BlockPos::new(x, y, z - 1));
-            name = "Large chest";
+            container = large(ContainerRef::Block { x, y, z: z - 1 }, container);
         }
         if level.get_tile(x, y, z + 1) == id {
             let _ = level.get_tile_entity_mut(x, y, z + 1);
-            places.push(BlockPos::new(x, y, z + 1));
-            name = "Large chest";
+            container = large(container, ContainerRef::Block { x, y, z: z + 1 });
         }
-        (name, places)
+        container
     }
 
     fn get_double_icon(front: bool, left: bool) -> Icon {
@@ -135,12 +131,15 @@ impl Block for ChestBlock {
         if level.get_tile(x, y, z + 1) == id && level.is_solid_tile(x, y + 1, z + 1) {
             return true;
         }
-        let (name, places) = self.container_places(level, x, y, z);
+        let container = self.container(level, x, y, z);
         if level.is_online {
             return true;
         }
-        // WP06: player.openContainer(the chests at `places`, in order, named `name`).
-        let _ = (player, name, places);
+        if let Some(p) = player.as_player_mut() {
+            let name = container.get_name(level);
+            let size = container.get_container_size(level);
+            p.open_container(level, &name, size, container);
+        }
         true
     }
 

@@ -5,19 +5,19 @@
 //!
 //! Items follow blocks (see [`crate::block`]). Every overridable `Item` method is a trait method whose default body
 //! is `Item`'s. An item class is a struct that embeds [`ItemProps`] (what its constructor and the static chain set)
-//! and overrides what its Java class overrode. Items hold no changing state; `Item.random` belongs to the code that
-//! draws from it (WP06).
+//! and overrides what its Java class overrode. Items hold no changing state; `Item.random` is the level's
+//! `item_random`.
 //!
 //! Item ids are `256 + n` for `new Item(n)`, and a block's id for its block item (`TileItem`). [`crate::ids::item`]
 //! names them. [`ItemRegistry::get`] is `Item.items[id]`.
 //!
-//! # For WP06
+//! # Behaviour
 //!
 //! The behaviour methods (`use_on`, `use_`, `hurt_enemy`, `mine_block`, `interact_enemy`, `tick_in_inventory`,
-//! `crafted`) keep `Item`'s base bodies here, except where they only wear the stack (diggers, swords, shears): WP06
-//! overrides them in the class modules that already exist. A Java method that changed the stack it was given takes
-//! `&mut ItemStack`; `use_` takes the stack by value and returns the one that takes its place, which is what Java's
-//! callers did with its result.
+//! `crafted`) have `Item`'s base bodies in the trait; each class module overrides what its Java class did. A Java method
+//! that changed the stack it was given takes `&mut ItemStack`; `use_` takes the stack by value and returns the one
+//! that takes its place, which is what Java's callers did with its result. The recipes are in [`crafting`], and a
+//! map's saved data in [`map_data`].
 
 pub mod armor;
 pub mod bed;
@@ -29,6 +29,7 @@ pub mod bowl_food;
 pub mod bucket;
 pub mod cloth_block;
 pub mod coal;
+pub mod crafting;
 pub mod data;
 pub mod digger;
 pub mod door;
@@ -43,6 +44,7 @@ pub mod item;
 pub mod item_stack;
 pub mod leaf_block;
 pub mod map;
+pub mod map_data;
 pub mod minecart;
 pub mod painting;
 pub mod pickaxe;

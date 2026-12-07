@@ -27,5 +27,9 @@ harness = false
 name = "block_tick"
 harness = false
 
+[[bench]]
+name = "recipe_lookup"
+harness = false
+
 [lints]
 workspace = true

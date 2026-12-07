@@ -10,6 +10,7 @@ use super::{Block, BlockProps, Icon, blocks};
 use crate::block_entity::FurnaceBlockEntity;
 use crate::entity::Entity;
 use crate::ids::block as tile;
+use crate::inventory::ContainerRef;
 use crate::level::{Level, LevelSource};
 use crate::material;
 use pc_core::JavaRandom;
@@ -142,8 +143,9 @@ impl Block for FurnaceBlock {
             return true;
         }
         let _ = level.get_tile_entity_mut(x, y, z);
-        // WP06: player.openFurnace(the furnace block entity at (x, y, z)).
-        let _ = player;
+        if let Some(p) = player.as_player_mut() {
+            p.open_furnace(level, ContainerRef::Block { x, y, z });
+        }
         true
     }
 

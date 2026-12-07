@@ -1,5 +1,5 @@
-//! `world.item.ShearsItem`: shears, fast on webs, leaves and wool, wearing on leaves and webs. Shearing sheep is
-//! WP06's.
+//! `world.item.ShearsItem`: shears, fast on webs, leaves and wool, wearing on leaves and webs. The sheep shears
+//! itself when used with them (`Sheep.interact`).
 
 use super::{Item, ItemProps, ItemStack, item_props};
 use crate::block::Block;

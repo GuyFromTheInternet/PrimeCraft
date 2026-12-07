@@ -1,5 +1,5 @@
 //! `world.item.ClothTileItem`: wool, whose aux value is the colour with its bits flipped (`!aux & 15` is the block
-//! data). Placing it is WP06's.
+//! data). It places as any block item does.
 
 use super::block::block_item_methods;
 use super::dye_powder::COLOR_DESCS;

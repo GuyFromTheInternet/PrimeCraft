@@ -87,6 +87,8 @@ impl DispenserBlockEntity {
     }
 }
 
+container::impl_container!(DispenserBlockEntity);
+
 impl BlockEntity for DispenserBlockEntity {
     fn base(&self) -> &BlockEntityBase {
         &self.base

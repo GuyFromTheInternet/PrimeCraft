@@ -6,6 +6,7 @@ use crate::block::{blocks, furnace};
 use crate::entity::Entity;
 use crate::ids::{block as tile, item};
 use crate::item::ItemStack;
+use crate::item::crafting::FurnaceRecipes;
 use crate::level::Level;
 use crate::material;
 use pc_nbt::CompoundTag;
@@ -30,24 +31,9 @@ impl Default for FurnaceBlockEntity {
     }
 }
 
-/// `FurnaceRecipes.getInstance().getResult(id)`: b1.7.3's ten recipes, as a stand-in.
-// WP06: call `pc_world::item::crafting::furnace_recipes` here once it is ported, and drop this table.
+/// `FurnaceRecipes.getInstance().getResult(id)`: what one of the input makes.
 fn furnace_result(id: i32) -> Option<ItemStack> {
-    use crate::ids::{block as tile, item};
-    let (result, aux) = match id {
-        tile::IRON_ORE => (item::IRON_INGOT, 0),
-        tile::GOLD_ORE => (item::GOLD_INGOT, 0),
-        tile::EMERALD_ORE => (item::EMERALD, 0),
-        tile::SAND => (tile::GLASS, 0),
-        item::PORK_CHOP_RAW => (item::PORK_CHOP_COOKED, 0),
-        item::FISH_RAW => (item::FISH_COOKED, 0),
-        tile::STONE_BRICK => (tile::ROCK, 0),
-        item::CLAY => (item::BRICK, 0),
-        tile::CACTUS => (item::DYE_POWDER, 2),
-        tile::TREE_TRUNK => (item::COAL, 1),
-        _ => return None,
-    };
-    Some(ItemStack::new(result, 1, aux))
+    FurnaceRecipes::get_instance().get_result(id).cloned()
 }
 
 impl FurnaceBlockEntity {
@@ -170,6 +156,28 @@ impl FurnaceBlockEntity {
         }
     }
 }
+
+container::impl_container!(FurnaceBlockEntity, {
+    /// The furnace's progress as `FurnaceMenu` numbers it: 0 `tickCount`, 1 `litTime`, 2 `litDuration`.
+    fn get_data(&self, id: i32) -> i32 {
+        match id {
+            0 => self.tick_count,
+            1 => self.lit_time,
+            2 => self.lit_duration,
+            _ => 0,
+        }
+    }
+
+    /// `FurnaceMenu.setData` on the client: the three values the server sent.
+    fn set_data(&mut self, id: i32, value: i32) {
+        match id {
+            0 => self.tick_count = value,
+            1 => self.lit_time = value,
+            2 => self.lit_duration = value,
+            _ => {}
+        }
+    }
+});
 
 impl BlockEntity for FurnaceBlockEntity {
     fn base(&self) -> &BlockEntityBase {

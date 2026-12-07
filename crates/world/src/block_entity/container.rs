@@ -1,15 +1,60 @@
 //! What the chest, the dispenser and the furnace share of `world.Container`: their slots, and the bodies of
 //! `removeItem`, `setItem` and the `Items` list in their NBT, which the three classes repeated word for word.
 //!
-//! `impl Container` for them is written when WP06's `Container` trait lands; until then each class has Java's
-//! methods as inherent methods.
+//! Each class keeps Java's methods as inherent methods, and [`impl_container`] makes them its
+//! [`crate::inventory::Container`], which the menus reach through
+//! [`crate::inventory::container::block_entity_container`].
 
 use crate::item::ItemStack;
 use pc_nbt::{CompoundTag, ListTag};
 
+/// `impl Container` for a block entity whose `items` field holds its slots and which has Java's container methods
+/// as inherent methods. Methods in braces after the type are added to the impl (the furnace's `get_data` and
+/// `set_data`).
+macro_rules! impl_container {
+    ($t:ty $(, { $($extra:tt)* })?) => {
+        impl $crate::inventory::Container for $t {
+            fn get_container_size(&self) -> i32 {
+                <$t>::get_container_size(self)
+            }
+            fn get_item(&self, slot: i32) -> Option<&$crate::item::ItemStack> {
+                <$t>::get_item(self, slot)
+            }
+            fn get_item_mut(&mut self, slot: i32) -> Option<&mut $crate::item::ItemStack> {
+                $crate::block_entity::container::get_mut(&mut self.items, slot)
+            }
+            fn remove_item(&mut self, slot: i32, count: i32) -> Option<$crate::item::ItemStack> {
+                <$t>::remove_item(self, slot, count)
+            }
+            fn set_item(&mut self, slot: i32, item: Option<$crate::item::ItemStack>) {
+                <$t>::set_item(self, slot, item)
+            }
+            fn get_name(&self) -> &str {
+                <$t>::get_name(self)
+            }
+            fn get_max_stack_size(&self) -> i32 {
+                <$t>::get_max_stack_size(self)
+            }
+            fn set_changed(&mut self) {
+                <$t>::set_changed(self)
+            }
+            fn still_valid(&self, level: &$crate::level::Level, player: &dyn $crate::entity::Entity) -> bool {
+                <$t>::still_valid(self, level, player)
+            }
+            $($($extra)*)?
+        }
+    };
+}
+pub(crate) use impl_container;
+
 /// `items[slot]`: the stack in a slot, `None` past the end as well as for an empty slot.
 pub(crate) fn get(items: &[Option<ItemStack>], slot: i32) -> Option<&ItemStack> {
     items.get(slot as usize).and_then(|s| s.as_ref())
+}
+
+/// The stack in a slot, to change in place, as Java changed the stack `getItem` returned.
+pub(crate) fn get_mut(items: &mut [Option<ItemStack>], slot: i32) -> Option<&mut ItemStack> {
+    items.get_mut(slot as usize).and_then(|s| s.as_mut())
 }
 
 /// `removeItem(slot, count)`: the whole stack if it has `count` or fewer, else `count` taken off it. The caller

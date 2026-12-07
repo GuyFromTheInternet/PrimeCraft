@@ -71,6 +71,8 @@ impl ChestBlockEntity {
     }
 }
 
+container::impl_container!(ChestBlockEntity);
+
 impl BlockEntity for ChestBlockEntity {
     fn base(&self) -> &BlockEntityBase {
         &self.base

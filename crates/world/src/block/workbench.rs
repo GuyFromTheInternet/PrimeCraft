@@ -22,8 +22,9 @@ impl Block for WorkbenchBlock {
         if level.is_online {
             return true;
         }
-        // WP06: player.startCrafting(x, y, z).
-        let _ = (player, x, y, z);
+        if let Some(p) = player.as_player_mut() {
+            p.start_crafting(level, x, y, z);
+        }
         true
     }
 
