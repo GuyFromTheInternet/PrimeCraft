@@ -1,0 +1,34 @@
+//! `world.level.LevelListener`: what the level tells its listeners (the renderer, the server's player tracking, test
+//! recorders). The methods do nothing by default, so a listener implements only what it cares about.
+//!
+//! A listener gets no access to the level while it is told; one that needs the level records what it was told and
+//! acts on it afterwards. The order of calls is the level's, as in b1.7.3.
+
+use crate::block_entity::BlockEntity;
+use crate::entity::Entity;
+use pc_core::EntityId;
+
+/// See the module docs.
+#[allow(unused_variables)]
+pub trait LevelListener: Send {
+    fn tile_changed(&mut self, x: i32, y: i32, z: i32) {}
+
+    fn set_tiles_dirty(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {}
+
+    fn play_sound(&mut self, name: &str, x: f64, y: f64, z: f64, volume: f32, pitch: f32) {}
+
+    fn add_particle(&mut self, name: &str, x: f64, y: f64, z: f64, xa: f64, ya: f64, za: f64) {}
+
+    fn entity_added(&mut self, entity: &dyn Entity) {}
+
+    fn entity_removed(&mut self, entity: &dyn Entity) {}
+
+    fn sky_color_changed(&mut self) {}
+
+    fn play_streaming_music(&mut self, name: &str, x: i32, y: i32, z: i32) {}
+
+    fn tile_entity_changed(&mut self, x: i32, y: i32, z: i32, entity: &dyn BlockEntity) {}
+
+    /// `levelEvent(source, type, x, y, z, data)`: `source` is the player who caused it, if one did.
+    fn level_event(&mut self, source: Option<EntityId>, type_: i32, x: i32, y: i32, z: i32, data: i32) {}
+}

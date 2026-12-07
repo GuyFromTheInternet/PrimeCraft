@@ -4,7 +4,7 @@
 //! Ids are `i32`, as Java's are: `Level.getTile` returns an int and gameplay code does arithmetic and comparisons on
 //! them. Storage keeps them in bytes (chunks) or `u16` (wherever more than 256 ever matter); the API does not.
 //!
-//! Item ids (`Item.items`, 256 and up) join this file with the item registry (WP02).
+//! Item ids (`Item.items`, 256 and up) are in [`item`], named after the fields of `Item`.
 
 /// Block ids. 0 is air: no block, not a block.
 pub mod block {
@@ -164,6 +164,118 @@ pub mod block {
 
     /// One past the highest block id in use.
     pub const COUNT: i32 = 102;
+}
+
+/// Item ids (`Item.items`, 256 and up), named as the Java fields in `Item` are (so `Item.pickAxe_iron.id` ports as
+/// `ids::item::PICK_AXE_IRON`). Block items have their block's id and are not listed: `Item.items[id]` for a block id
+/// below 256 is its `TileItem`.
+pub mod item {
+    pub const SHOVEL_IRON: i32 = 256;
+    pub const PICK_AXE_IRON: i32 = 257;
+    pub const HATCHET_IRON: i32 = 258;
+    pub const FLINT_AND_STEEL: i32 = 259;
+    pub const APPLE: i32 = 260;
+    pub const BOW: i32 = 261;
+    pub const ARROW: i32 = 262;
+    pub const COAL: i32 = 263;
+    pub const EMERALD: i32 = 264;
+    pub const IRON_INGOT: i32 = 265;
+    pub const GOLD_INGOT: i32 = 266;
+    pub const SWORD_IRON: i32 = 267;
+    pub const SWORD_WOOD: i32 = 268;
+    pub const SHOVEL_WOOD: i32 = 269;
+    pub const PICK_AXE_WOOD: i32 = 270;
+    pub const HATCHET_WOOD: i32 = 271;
+    pub const SWORD_STONE: i32 = 272;
+    pub const SHOVEL_STONE: i32 = 273;
+    pub const PICK_AXE_STONE: i32 = 274;
+    pub const HATCHET_STONE: i32 = 275;
+    pub const SWORD_EMERALD: i32 = 276;
+    pub const SHOVEL_EMERALD: i32 = 277;
+    pub const PICK_AXE_EMERALD: i32 = 278;
+    pub const HATCHET_EMERALD: i32 = 279;
+    pub const STICK: i32 = 280;
+    pub const BOWL: i32 = 281;
+    pub const MUSHROOM_STEW: i32 = 282;
+    pub const SWORD_GOLD: i32 = 283;
+    pub const SHOVEL_GOLD: i32 = 284;
+    pub const PICK_AXE_GOLD: i32 = 285;
+    pub const HATCHET_GOLD: i32 = 286;
+    pub const STRING: i32 = 287;
+    pub const FEATHER: i32 = 288;
+    pub const SULPHUR: i32 = 289;
+    pub const HOE_WOOD: i32 = 290;
+    pub const HOE_STONE: i32 = 291;
+    pub const HOE_IRON: i32 = 292;
+    pub const HOE_EMERALD: i32 = 293;
+    pub const HOE_GOLD: i32 = 294;
+    pub const SEEDS: i32 = 295;
+    pub const WHEAT: i32 = 296;
+    pub const BREAD: i32 = 297;
+    pub const HELMET_CLOTH: i32 = 298;
+    pub const CHESTPLATE_CLOTH: i32 = 299;
+    pub const LEGGINGS_CLOTH: i32 = 300;
+    pub const BOOTS_CLOTH: i32 = 301;
+    pub const HELMET_CHAIN: i32 = 302;
+    pub const CHESTPLATE_CHAIN: i32 = 303;
+    pub const LEGGINGS_CHAIN: i32 = 304;
+    pub const BOOTS_CHAIN: i32 = 305;
+    pub const HELMET_IRON: i32 = 306;
+    pub const CHESTPLATE_IRON: i32 = 307;
+    pub const LEGGINGS_IRON: i32 = 308;
+    pub const BOOTS_IRON: i32 = 309;
+    pub const HELMET_DIAMOND: i32 = 310;
+    pub const CHESTPLATE_DIAMOND: i32 = 311;
+    pub const LEGGINGS_DIAMOND: i32 = 312;
+    pub const BOOTS_DIAMOND: i32 = 313;
+    pub const HELMET_GOLD: i32 = 314;
+    pub const CHESTPLATE_GOLD: i32 = 315;
+    pub const LEGGINGS_GOLD: i32 = 316;
+    pub const BOOTS_GOLD: i32 = 317;
+    pub const FLINT: i32 = 318;
+    pub const PORK_CHOP_RAW: i32 = 319;
+    pub const PORK_CHOP_COOKED: i32 = 320;
+    pub const PAINTING: i32 = 321;
+    pub const APPLE_GOLD: i32 = 322;
+    pub const SIGN: i32 = 323;
+    pub const DOOR_WOOD: i32 = 324;
+    pub const BUCKET_EMPTY: i32 = 325;
+    pub const BUCKET_WATER: i32 = 326;
+    pub const BUCKET_LAVA: i32 = 327;
+    pub const MINECART: i32 = 328;
+    pub const SADDLE: i32 = 329;
+    pub const DOOR_IRON: i32 = 330;
+    pub const RED_STONE: i32 = 331;
+    pub const SNOW_BALL: i32 = 332;
+    pub const BOAT: i32 = 333;
+    pub const LEATHER: i32 = 334;
+    pub const MILK: i32 = 335;
+    pub const BRICK: i32 = 336;
+    pub const CLAY: i32 = 337;
+    pub const REEDS: i32 = 338;
+    pub const PAPER: i32 = 339;
+    pub const BOOK: i32 = 340;
+    pub const SLIME_BALL: i32 = 341;
+    pub const MINECART_CHEST: i32 = 342;
+    pub const MINECART_FURNACE: i32 = 343;
+    pub const EGG: i32 = 344;
+    pub const COMPASS: i32 = 345;
+    pub const FISHING_ROD: i32 = 346;
+    pub const CLOCK: i32 = 347;
+    pub const YELLOW_DUST: i32 = 348;
+    pub const FISH_RAW: i32 = 349;
+    pub const FISH_COOKED: i32 = 350;
+    pub const DYE_POWDER: i32 = 351;
+    pub const BONE: i32 = 352;
+    pub const SUGAR: i32 = 353;
+    pub const CAKE: i32 = 354;
+    pub const BED: i32 = 355;
+    pub const DIODE: i32 = 356;
+    pub const COOKIE: i32 = 357;
+    pub const MAP: i32 = 358;
+    pub const SHEARS: i32 = 359;
+    pub const RECORD_01: i32 = 2256;
+    pub const RECORD_02: i32 = 2257;
 }
 
 #[cfg(test)]
