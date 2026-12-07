@@ -1,11 +1,13 @@
-//! `world.level.tile.LiquidTile`: the base of water and lava, flowing and still. Flowing and its updates are WP05's;
-//! the read-only parts are here: shape, textures, light, and the flow direction the renderer and entities read.
+//! `world.level.tile.LiquidTile`: the base of water and lava, flowing and still: shape, textures, light, the flow
+//! direction the renderer and entities read, the push of the flow, lava hardening where it meets water, and the
+//! sounds and particles.
 
 use super::{Block, BlockProps, Icon, tile_should_render_face};
-use crate::level::LevelSource;
+use crate::ids::block as tile;
+use crate::level::{Level, LevelSource};
 use crate::material::{self, Material};
-use pc_core::Aabb;
 use pc_core::mth;
+use pc_core::{Aabb, JavaRandom, randoms};
 
 /// The `LiquidTile` constructor: full shape (with Java's zero offsets), ticking.
 pub fn liquid_props(id: i32, material: &'static Material) -> BlockProps {
@@ -207,6 +209,41 @@ macro_rules! liquid_methods {
         fn get_render_layer(&self) -> i32 {
             if *self.props.material == $crate::material::WATER { 1 } else { 0 }
         }
+
+        fn get_resource(&self, _data: i32, _random: &mut pc_core::JavaRandom) -> i32 {
+            0
+        }
+
+        fn get_resource_count(&self, _random: &mut pc_core::JavaRandom) -> i32 {
+            0
+        }
+
+        /// The flow pushes what is in it: its direction is added to `current`.
+        fn handle_entity_inside(
+            &self,
+            level: &mut $crate::level::Level,
+            x: i32,
+            y: i32,
+            z: i32,
+            _entity: &mut dyn $crate::entity::Entity,
+            current: &mut pc_core::Vec3,
+        ) {
+            let flow = $crate::block::liquid::liquid_flow(self.props.material, level, x, y, z);
+            current.x += flow[0];
+            current.y += flow[1];
+            current.z += flow[2];
+        }
+
+        fn animate_tick(
+            &self,
+            level: &mut $crate::level::Level,
+            x: i32,
+            y: i32,
+            z: i32,
+            random: &mut pc_core::JavaRandom,
+        ) {
+            $crate::block::liquid::liquid_animate_tick(self, level, x, y, z, random);
+        }
     };
 }
 pub(crate) use liquid_methods;
@@ -228,5 +265,75 @@ pub fn liquid_should_render_face<B: Block + ?Sized>(
         true
     } else {
         tile_should_render_face(b, level, x, y, z, face, shape)
+    }
+}
+
+/// `getDepth`: the data of this liquid at a place, or -1 for another material.
+pub fn liquid_get_depth(material: &Material, level: &Level, x: i32, y: i32, z: i32) -> i32 {
+    if *level.get_material(x, y, z) != *material { -1 } else { level.get_data(x, y, z) }
+}
+
+/// `updateLiquid`: lava with water beside or above it hardens, to obsidian where it is a source and to cobblestone
+/// where it is shallow (depth 1-4); deeper flowing lava stays but fizzes all the same.
+pub fn liquid_update_liquid<B: Block + ?Sized>(b: &B, level: &mut Level, x: i32, y: i32, z: i32) {
+    if level.get_tile(x, y, z) != b.props().id || *b.props().material != material::LAVA {
+        return;
+    }
+    let water = *level.get_material(x, y, z - 1) == material::WATER
+        || *level.get_material(x, y, z + 1) == material::WATER
+        || *level.get_material(x - 1, y, z) == material::WATER
+        || *level.get_material(x + 1, y, z) == material::WATER
+        || *level.get_material(x, y + 1, z) == material::WATER;
+    if water {
+        let data = level.get_data(x, y, z);
+        if data == 0 {
+            level.set_tile(x, y, z, tile::OBSIDIAN);
+        } else if data <= 4 {
+            level.set_tile(x, y, z, tile::STONE_BRICK);
+        }
+        liquid_fizz(level, x, y, z);
+    }
+}
+
+/// `fizz`: a hiss and smoke. The smoke's places come from `Math.random()`.
+pub fn liquid_fizz(level: &mut Level, x: i32, y: i32, z: i32) {
+    let pitch = 2.6f32 + (level.random.next_float() - level.random.next_float()) * 0.8;
+    level.play_sound((x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, "random.fizz", 0.5, pitch);
+    for _ in 0..8 {
+        let px = x as f64 + randoms::random();
+        let pz = z as f64 + randoms::random();
+        level.add_particle("largesmoke", px, y as f64 + 1.2, pz, 0.0, 0.0, 0.0);
+    }
+}
+
+/// `LiquidTile.animateTick`: now and then flowing water gurgles, and lava under open air spits.
+pub fn liquid_animate_tick<B: Block + ?Sized>(
+    b: &B,
+    level: &mut Level,
+    x: i32,
+    y: i32,
+    z: i32,
+    random: &mut JavaRandom,
+) {
+    let material = b.props().material;
+    if *material == material::WATER && random.next_int_bounded(64) == 0 {
+        let d = level.get_data(x, y, z);
+        if d > 0 && d < 8 {
+            let volume = random.next_float() * 0.25 + 0.75;
+            let pitch = random.next_float() * 1.0 + 0.5;
+            let (sx, sy, sz) = ((x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64);
+            level.play_sound(sx, sy, sz, "liquid.water", volume, pitch);
+        }
+    }
+    if *material == material::LAVA
+        && *level.get_material(x, y + 1, z) == material::AIR
+        && !level.is_solid_render_tile(x, y + 1, z)
+        && random.next_int_bounded(100) == 0
+    {
+        // `x + nextFloat()` is a float sum; `y + yy1` a double one.
+        let xx = (x as f32 + random.next_float()) as f64;
+        let yy = y as f64 + b.get_default_shape().y1;
+        let zz = (z as f32 + random.next_float()) as f64;
+        level.add_particle("lava", xx, yy, zz, 0.0, 0.0, 0.0);
     }
 }
