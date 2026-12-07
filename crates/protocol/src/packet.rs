@@ -19,7 +19,7 @@ use crate::chunk_data::{BlockRegion, ChunkSnapshot};
 use pc_core::EntityId;
 use pc_core::pos::BlockPos;
 use pc_nbt::CompoundTag;
-use pc_world::entity::synched_entity_data::{DataItem, SynchedEntityData};
+use pc_world::entity::synched_entity_data::{DataItem, DataValue, SynchedEntityData};
 use pc_world::item::ItemStack;
 use std::sync::Arc;
 
@@ -336,10 +336,15 @@ pub struct BlockChange {
 }
 
 /// Synched entity data as it crosses: the values in Java's order, as `SynchedEntityData.packAll` and `packDirty`
-/// list them. An empty list is b1.7.3's null. Two lists are equal when b1.7.3's wire form of them is (floats by their
-/// bits, as `Float.equals`).
+/// list them. An empty list is b1.7.3's null. Two lists are equal when their wire forms are (floats by their bits, as
+/// `Float.equals`).
 #[derive(Clone, Debug, Default)]
 pub struct EntityData(pub Vec<DataItem>);
+
+/// The most values one list may hold on the wire: b1.7.3's ids went up to 31, and a list held each id once.
+pub const MAX_ENTITY_DATA: usize = 32;
+/// The longest string value, in UTF-16 units (b1.7.3's `readString(dis, 64)`).
+pub const MAX_ENTITY_DATA_STRING: usize = 64;
 
 impl EntityData {
     /// What `pack_dirty` or `unpack` gave: `None` is the empty list.
@@ -360,9 +365,50 @@ impl EntityData {
         self.0.is_empty()
     }
 
-    /// b1.7.3's wire form (`SynchedEntityData.pack`), ending with 127.
+    /// The wire form: a count, then each value as b1.7.3's header byte (`type << 5 | id`) and the value, its integers
+    /// as varints. b1.7.3 ended its list with 127 instead of counting it, which left a float numbered 31 unsendable
+    /// (its header is 127), and narrowed an item's id and aux value to shorts; neither happens here.
     pub fn to_wire(&self, out: &mut Vec<u8>) {
-        SynchedEntityData::pack(Some(&self.0), out);
+        use crate::codec::WireWrite;
+        out.put_len(self.0.len());
+        for item in &self.0 {
+            out.put_u8(((item.get_type() << 5 | item.get_id() & 31) & 0xFF) as u8);
+            match &item.value {
+                DataValue::Byte(v) => out.put_u8(*v as u8),
+                DataValue::Short(v) => out.put_var_i32(*v as i32),
+                DataValue::Int(v) => out.put_var_i32(*v),
+                DataValue::Float(v) => out.put_f32(*v),
+                DataValue::String(v) => out.put_str(v),
+                DataValue::ItemStack(v) => out.put_item(NetItem::from(v)),
+                DataValue::Pos(v) => {
+                    out.put_var_i32(v.x);
+                    out.put_var_i32(v.y);
+                    out.put_var_i32(v.z);
+                }
+            }
+        }
+    }
+
+    /// Reads what [`EntityData::to_wire`] wrote.
+    pub fn from_wire(r: &mut crate::codec::Reader) -> Result<Self, crate::codec::DecodeError> {
+        let n = r.count(MAX_ENTITY_DATA)?;
+        let mut items = Vec::with_capacity(n);
+        for _ in 0..n {
+            let header = r.u8()?;
+            let id = (header & 31) as i32;
+            let value = match header >> 5 {
+                0 => DataValue::Byte(r.u8()? as i8),
+                1 => DataValue::Short(r.var_i16()?),
+                2 => DataValue::Int(r.var_i32()?),
+                3 => DataValue::Float(r.f32()?),
+                4 => DataValue::String(r.str(MAX_ENTITY_DATA_STRING)?),
+                5 => DataValue::ItemStack(r.item()?.to_stack()),
+                6 => DataValue::Pos(BlockPos::new(r.var_i32()?, r.var_i32()?, r.var_i32()?)),
+                _ => return Err(crate::codec::DecodeError::Invalid("an unknown synched data type")),
+            };
+            items.push(DataItem::new(id, value));
+        }
+        Ok(EntityData(items))
     }
 }
 

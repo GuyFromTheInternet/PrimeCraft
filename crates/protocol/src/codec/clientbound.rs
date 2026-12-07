@@ -8,7 +8,6 @@ use crate::packet::{
     limits,
 };
 use pc_core::pos::BlockPos;
-use pc_world::entity::synched_entity_data::SynchedEntityData;
 use std::sync::Arc;
 
 mod id {
@@ -65,8 +64,6 @@ pub(super) const HAS_POS: u8 = 1;
 pub(super) const HAS_ROT: u8 = 2;
 pub(super) const ON_GROUND: u8 = 4;
 
-/// The most a frame of entity data may hold.
-const MAX_ENTITY_DATA: usize = 4096;
 /// The most an NBT tag of a block entity may take.
 const MAX_BLOCK_ENTITY_TAG: usize = 256 << 10;
 
@@ -519,7 +516,7 @@ impl Decode for ClientboundPacket {
                 let kind = r.var_i32()?;
                 let (x, y, z) = read_position(&mut r)?;
                 let (y_rot, x_rot) = (r.angle()?, r.angle()?);
-                P::AddMob { entity, kind, x, y, z, y_rot, x_rot, data: read_entity_data(&mut r)? }
+                P::AddMob { entity, kind, x, y, z, y_rot, x_rot, data: EntityData::from_wire(&mut r)? }
             }
             id::ADD_ITEM_ENTITY => {
                 let entity = r.entity()?;
@@ -579,7 +576,7 @@ impl Decode for ClientboundPacket {
             }
             id::SET_RIDING => P::SetRiding { rider: r.entity()?, ridden: r.opt_entity()? },
             id::ENTITY_EVENT => P::EntityEvent { entity: r.entity()?, event: r.u8()? as i8 },
-            id::SET_ENTITY_DATA => P::SetEntityData { entity: r.entity()?, data: read_entity_data(&mut r)? },
+            id::SET_ENTITY_DATA => P::SetEntityData { entity: r.entity()?, data: EntityData::from_wire(&mut r)? },
             id::SET_EQUIPPED_ITEM => {
                 P::SetEquippedItem { entity: r.entity()?, slot: r.var_i32()?, item: r.opt_item()? }
             }
@@ -699,13 +696,4 @@ pub(super) fn read_move_player(r: &mut Reader) -> Result<MovePlayerBody, DecodeE
 
 pub(super) fn read_sign_lines(r: &mut Reader) -> Result<[String; 4], DecodeError> {
     Ok([r.str(limits::SIGN_LINE)?, r.str(limits::SIGN_LINE)?, r.str(limits::SIGN_LINE)?, r.str(limits::SIGN_LINE)?])
-}
-
-/// Synched data in b1.7.3's wire form (`SynchedEntityData.unpack`), which ends itself with 127.
-fn read_entity_data(r: &mut Reader) -> Result<EntityData, DecodeError> {
-    let rest = r.rest();
-    let rest = &rest[..rest.len().min(MAX_ENTITY_DATA)];
-    let (items, used) = SynchedEntityData::unpack(rest).map_err(|_| DecodeError::Invalid("bad synched entity data"))?;
-    r.take(used)?;
-    Ok(EntityData::from_packed(items))
 }
