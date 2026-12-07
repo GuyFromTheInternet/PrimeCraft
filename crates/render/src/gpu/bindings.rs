@@ -13,6 +13,7 @@
 //! | 0 | 6 | its sampler: linear, clamped | `shadowSampler` | |
 //! | 0 | 7, 8 | the scene with only the sky drawn, colour and glow | `skyBehind`, `skyGlowBehind` | SceneTarget.copySky |
 //! | 0 | 9, 10 | the scene before what fades in, colour and glow | `behind`, `glowBehind` | SceneTarget.copyBehind |
+//! | 0 | 11 | a linear sampler, repeating, for what the shadow pass cuts out (WP16) | `cutoutSampler` | SunShadow's sampler |
 //! | 1 | 0 | the draw's uniforms ([`super::DrawUniforms`]), at a dynamic offset | `draw` | RenderSystem's uniforms |
 //! | 2 | 0 | the texture | `texture` | texture unit 0 |
 //! | 2 | 1 | its emission map, one channel (full emission if it has none) | `emission` | `EMISSION_UNIT` |
@@ -25,7 +26,8 @@
 //! each texture, its emission map with it.
 //!
 //! A pass may not draw into a texture bound in group 0 (wgpu forbids a texture being both read and drawn into in a
-//! pass): the shadow pass, drawing the shadow map, needs a group 0 with the neutral map in its place (WP16).
+//! pass). The shadow pass draws a depth texture of its own, which is never bound here; the map of moments bound at 5
+//! is made from it by compute passes (WP16, `pc_render::light::sun_shadow`).
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
@@ -88,6 +90,8 @@ impl BindLayouts {
                 texture_entry(8, D2),
                 texture_entry(9, D2),
                 texture_entry(10, D2),
+                // WP16: the shadow pass reads cut-outs smoothly, whatever the texture's own filter.
+                sampler_entry(11),
             ],
         });
         let draw = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -158,6 +162,7 @@ pub struct FrameInputs {
     sky_glow_behind: wgpu::TextureView,
     behind: wgpu::TextureView,
     glow_behind: wgpu::TextureView,
+    cutout_sampler: wgpu::Sampler,
     neutral_volume: wgpu::TextureView,
     neutral_picture: wgpu::TextureView,
     neutral_shadow: wgpu::TextureView,
@@ -220,6 +225,7 @@ impl FrameInputs {
             sky_glow_behind: picture.clone(),
             behind: picture.clone(),
             glow_behind: picture.clone(),
+            cutout_sampler: linear("shadow cut-outs", Repeat, Repeat, Repeat),
             neutral_volume: volume,
             neutral_picture: picture,
             neutral_shadow: shadow,
@@ -275,6 +281,10 @@ impl FrameInputs {
                     view(8, &self.sky_glow_behind),
                     view(9, &self.behind),
                     view(10, &self.glow_behind),
+                    wgpu::BindGroupEntry {
+                        binding: 11,
+                        resource: wgpu::BindingResource::Sampler(&self.cutout_sampler),
+                    },
                 ],
             })
         })
