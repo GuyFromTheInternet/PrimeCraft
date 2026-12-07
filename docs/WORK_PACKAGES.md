@@ -45,7 +45,25 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges. None is open now.
+each one when the second package merges. Open now, from the packages of wave 3 running together:
+- **WP05 + WP06:** WP05 gives the chest, furnace and dispenser `Container`'s methods as inherent methods; the parent
+  writes `impl Container` for them. The furnace's stand-in, marked `// WP06:`, calls WP06's `FurnaceRecipes`. Bone
+  meal's seams, marked `// WP05:` if WP06 left any, call the sapling's and the crop's own methods.
+- **WP05 + WP17:** the sign, mob spawner and piston piece renderers read WP05's block entities, through WP17's
+  stand-in marked `// WP05:`.
+- **WP06 + WP17:** the map drawer draws WP06's `MapSavedData` colours.
+- **WP16 + WP17:**
+  - `crates/render/src/light/mod.rs` gets WP17's `pub mod item_lighting;`;
+  - WP17's `GameRenderer` updates the light volume and draws the sun shadow before the sky, as the Java did. WP16
+    runs them after `SkyFrame::begin` until then; the picture is the same;
+  - entity and block entity shadows go at the `// WP17:` mark at the end of `render_shadow_casters`, inside the
+    shadow pass, through the shadow programs, with `rs.set_fade` for the fade. `ShadowFit::reach` and
+    `SunShadow::render`'s partial tick `a` are there for them;
+  - falling blocks draw with `render_falling(.., Some(level_renderer.light_volume()))`;
+  - the 4096² shadow map could be drawn only when the sun, the camera's anchor or a caster moves: 0.34 ms a frame,
+    with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
+- **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
+  entry points are wired into the frame.
 
 Closed at WP07's merge:
 - **WP07 + WP23:** the boat (`tick`, `positionRider`) and `Player.drop` call `pc_core::java::{sin, cos}`, and
@@ -114,7 +132,7 @@ Closed at WP02's merge:
 | WP13 | client play | wave 4 |
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
-| WP16 | world light and shadows | in progress (wave 3) |
+| WP16 | world light and shadows | done |
 | WP17 | entity, item and hand rendering | in progress (wave 3) |
 | WP18 | weather and particles | in progress (wave 3) |
 | WP19 | interface | wave 4 |
@@ -560,12 +578,23 @@ From WP24 (docs/reports/WP24.md): the client's level drains light once a frame, 
 drawing. In exact runs it hears `tile_changed` for each light value set, and `LevelRenderer::tile_changed` marks the
 blocks round it dirty, as Java's did.
 
-From WP14 (docs/reports/WP14.md, "Open questions"), the client's frame in `Drawing::draw`:
+From WP14 (docs/reports/WP14.md, "Open questions") and WP16 (docs/reports/WP16.md, "Interfaces"), the client's frame
+in `Drawing::draw`. `crates/render/examples/light_scene.rs` does it all:
 - make the `LevelRenderer` before the atlas loads, and call `pc_render::colormap::load` after it;
 - call `set_level` when the level changes and `set_options` when the options do;
-- each frame: `prepare_frame`, WP16's shadow pass (`render_shadow_casters`), `SkyFrame::begin`, `render_level`,
-  `SkyFrame::finish`;
-- the level's listener calls `tile_changed`, `set_tiles_dirty` and `falling_block_moved`.
+- each frame:
+  1. set the world light's `view` (`LightView`) from the options and the player;
+  2. `prepare_frame`;
+  3. `SkyFrame::begin`;
+  4. `light_volume_mut().update(..)`;
+  5. `SunShadow::render(.., !has_ceiling, x, y, z, a)`;
+  6. `rs.upload_frame()`;
+  7. `render_level`;
+  8. `SkyFrame::finish`.
+
+  WP17's `GameRenderer` moves steps 4 and 5 before the sky, as the Java had them;
+- the level's listener forwards `tile_changed`, `set_tiles_dirty` and `falling_block_moved`, and keeps
+  `section_light_changed`'s default, which marks the section's blocks dirty so that the light volume reads them again.
 
 From WP07 (docs/reports/WP07.md): the client defines its own players (`LocalPlayer`, `RemotePlayer`) on the `Player`
 trait, with the macros `crates/world/tests/entity_parity.rs` uses for its player.
@@ -799,6 +828,9 @@ make them by name through `Level::add_particle`, which the level's listener pass
   (docs/reports/WP04.md);
 - screenshots and crash reports.
 
+From WP16 (docs/reports/WP16.md): the debug screen's light lines come from `gather_stats` on the light volume and
+on the sun shadow.
+
 **Acceptance**
 - widget positions match the JVM's for each screen at several window sizes;
 - `options.txt` round-trips with the Java game's;
@@ -838,6 +870,8 @@ make them by name through `Level::add_particle`, which the level's listener pass
 
 From WP24 (docs/reports/WP24.md): A/B runs should drive both games through a schedule that is deterministic in Java:
 `tickbench` with `light=frame` or `light=drain`, or `step` and `wait` where no tick queues more than 499 light boxes.
+
+From WP16 (docs/reports/WP16.md): the shadow's light direction for the harness is `SunShadow::light_y` and `light_z`.
 
 **Acceptance**
 - the Java suites pass;
