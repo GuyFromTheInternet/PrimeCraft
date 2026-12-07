@@ -14,9 +14,17 @@
 //! catalogue takes a moment to read and work out, so that is done on another thread as the game starts; until it is
 //! ready no stars are drawn.
 
-use super::deep_sky_catalogue::{DeepSkyCatalogue, KINDS, Thing};
-use super::star_catalogue::{east_and_north, equatorial};
+use super::atmosphere::Atmosphere;
+use super::deep_sky_catalogue::{DeepSkyCatalogue, KINDS, LARGE, SMALL, Thing};
+use super::sky_pass::{DEEP_STRIDE, STAR_STRIDE, SkyPass, SkyProgram, SkyUniforms, mat3, picture_sampler};
+use super::star_catalogue::{
+    FROM_SRGB, GRAIN, MAP_HEIGHT, MAP_WIDTH, MILKY_WAY, SkyDataError, StarCatalogue, east_and_north, equatorial,
+};
+use crate::gpu::RenderSystem;
+use glam::Mat4;
+use pc_assets::Assets;
 use std::sync::LazyLock;
+use std::thread::JoinHandle;
 
 /// The days the stars take to come round to the same place at the same time of night: twelve of the moon's months.
 pub const YEAR_DAYS: i32 = 96;
@@ -170,4 +178,332 @@ pub fn deep_sky_instances(deep: &DeepSkyCatalogue) -> (Vec<f32>, usize) {
         data.extend_from_slice(&[0.0, 0.0, 0.0]);
     }
     (data, small_drawn)
+}
+
+/// The sky made ready for the graphics card on the catalogue's thread.
+struct Prepared {
+    count: u32,
+    /// [`STAR_STRIDE`] bytes a star: its direction, colour and brightness, and look.
+    stars: Vec<u8>,
+    /// The Milky Way's map, RGBA on the sRGB curve.
+    map: Vec<u8>,
+    galaxy: [f32; 9],
+    deep: Vec<f32>,
+    small_drawn: u32,
+    large_drawn: u32,
+    small: Pictures,
+    large: Pictures,
+}
+
+/// A texture array's pictures, RGBA on the sRGB curve, every level of detail down to one pixel.
+struct Pictures {
+    size: u32,
+    count: u32,
+    levels: Vec<Vec<u8>>,
+}
+
+/// The sky on the graphics card.
+struct Uploaded {
+    stars: wgpu::Buffer,
+    count: u32,
+    map: wgpu::BindGroup,
+    galaxy: [f32; 9],
+    deep: wgpu::Buffer,
+    small_drawn: u32,
+    large_drawn: u32,
+    small: Option<wgpu::BindGroup>,
+    large: Option<wgpu::BindGroup>,
+}
+
+enum State {
+    Reading(JoinHandle<Result<Prepared, SkyDataError>>),
+    Ready(Box<Uploaded>),
+    Failed,
+}
+
+/// The stars, the Milky Way and the deep sky on the graphics card; see the module documentation.
+pub struct StarField {
+    state: State,
+    uniforms: SkyUniforms,
+}
+
+impl StarField {
+    /// Starts reading the catalogue on another thread; nothing is drawn until it is ready.
+    pub fn new(assets: &Assets) -> Self {
+        let assets = assets.clone();
+        let state = match std::thread::Builder::new().name("star catalogue".into()).spawn(move || prepare(&assets)) {
+            Ok(handle) => State::Reading(handle),
+            Err(e) => {
+                tracing::error!("could not start reading the star catalogue: {e}");
+                State::Failed
+            }
+        };
+        Self { state, uniforms: SkyUniforms::new() }
+    }
+
+    /// Whether the catalogue is on the graphics card.
+    pub fn is_ready(&self) -> bool {
+        matches!(self.state, State::Ready(_))
+    }
+
+    /// Waits for the catalogue and uploads it, for pictures that must show the stars from the first frame. False if
+    /// it could not be read.
+    pub fn wait(&mut self, pass: &SkyPass) -> bool {
+        self.take_catalogue(pass, true);
+        self.is_ready()
+    }
+
+    /// Uploads the catalogue once its thread is done (or, waiting, at once).
+    fn take_catalogue(&mut self, pass: &SkyPass, wait: bool) {
+        let State::Reading(handle) = &self.state else { return };
+        if !wait && !handle.is_finished() {
+            return;
+        }
+        let State::Reading(handle) = std::mem::replace(&mut self.state, State::Failed) else { unreachable!() };
+        match handle.join() {
+            Ok(Ok(prepared)) => self.state = State::Ready(Box::new(upload(pass, prepared))),
+            Ok(Err(e)) => tracing::error!("could not read the night sky's data: {e}"),
+            Err(_) => tracing::error!("reading the night sky's data failed"),
+        }
+    }
+
+    /// Draws the Milky Way and the stars, added onto the sky. `view_projection` takes directions from the camera
+    /// (times 100) to the screen; `turn` is how far the sky has turned with the time of day, in degrees; `moon_reach`
+    /// is the moon's half-width as a direction, inside which the sky is hidden behind it.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render(
+        &mut self,
+        rs: &mut RenderSystem,
+        pass: &mut SkyPass,
+        view_projection: &Mat4,
+        turn: f32,
+        atm: &Atmosphere,
+        moon_reach: f32,
+        anaglyph: bool,
+        screen_height: u32,
+    ) {
+        self.take_catalogue(pass, false);
+        let State::Ready(field) = &self.state else { return };
+
+        let year = rotation_x(atm.star_drift);
+        let day = rotation_x(turn);
+        let star_day = rotation_x(star_turn(turn));
+        let pixel = 1.0f32.max(pc_core::java::round_f32(screen_height as f32 / 540.0) as f32);
+        let moon_wash = 0.35 * atm.moon_light * atm.night;
+        let anaglyph = if anaglyph { 1.0 } else { 0.0 };
+
+        let u = &mut self.uniforms;
+        u.inverse = view_projection.inverse().to_cols_array();
+        u.galactic = mat3(&galactic_from_world(&field.galaxy, &star_day, &year));
+        u.day = mat3(&day);
+        u.sky = [atm.stars, moon_wash, moon_reach, atm.time];
+        u.params = [pixel, MILKY_WAY * (1.0 - GRAIN), anaglyph, 0.0];
+        pass.draw(rs, SkyProgram::MilkyWay, u, Some(&field.map), 3, None);
+
+        u.matrix = view_projection.to_cols_array();
+        u.year = mat3(&year);
+        u.stars = mat3(&star_day);
+        if let (Some(small), true) = (&field.small, field.small_drawn > 0) {
+            u.params[1] = SMALL as f32;
+            pass.draw(rs, SkyProgram::DeepSky, u, Some(small), 4, Some((&field.deep, 0..field.small_drawn)));
+        }
+        if let (Some(large), true) = (&field.large, field.large_drawn > 0) {
+            u.params[1] = LARGE as f32;
+            let range = field.small_drawn..field.small_drawn + field.large_drawn;
+            pass.draw(rs, SkyProgram::DeepSky, u, Some(large), 4, Some((&field.deep, range)));
+        }
+
+        if field.count > 0 {
+            pass.draw(rs, SkyProgram::Stars, u, None, 4, Some((&field.stars, 0..field.count)));
+        }
+    }
+}
+
+/// Reads the catalogue and lays it out for the graphics card: on the catalogue's thread.
+fn prepare(assets: &Assets) -> Result<Prepared, SkyDataError> {
+    let started = std::time::Instant::now();
+    let catalogue = StarCatalogue::read(assets)?;
+    let count = catalogue.count();
+    let mut stars = Vec::with_capacity(count * STAR_STRIDE as usize);
+    for i in 0..count {
+        stars.extend_from_slice(bytemuck::bytes_of(&catalogue.directions[i]));
+        stars.extend_from_slice(&catalogue.colors[i]);
+        stars.extend_from_slice(&catalogue.looks[i]);
+    }
+    let map = catalogue.milky_way.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect();
+    let mut galaxy = [0.0f32; 9];
+    for k in 0..3 {
+        galaxy[k] = catalogue.centre[k] as f32;
+        galaxy[3 + k] = catalogue.side[k] as f32;
+        galaxy[6 + k] = catalogue.pole[k] as f32;
+    }
+    let deep_sky = &catalogue.deep_sky;
+    let (deep, small_drawn) = deep_sky_instances(deep_sky);
+    let drawn = deep.len() / DEEP_FLOATS;
+    let prepared = Prepared {
+        count: count as u32,
+        stars,
+        map,
+        galaxy,
+        small_drawn: small_drawn as u32,
+        large_drawn: (drawn - small_drawn) as u32,
+        deep,
+        small: pictures(&deep_sky.small, SMALL, deep_sky.small_count),
+        large: pictures(&deep_sky.large, LARGE, deep_sky.large_count),
+    };
+    tracing::info!("the night sky: {count} points, {drawn} deep sky pictures, ready in {:?}", started.elapsed());
+    Ok(prepared)
+}
+
+/// The pictures as RGBA, with every smaller level of detail worked out down to one pixel, each pixel the mean of the
+/// light of the four under it (as OpenGL makes the levels of an sRGB texture: in light, not in its stored values).
+fn pictures(rgb: &[u8], size: usize, count: usize) -> Pictures {
+    let levels = 1 + size.trailing_zeros() as usize;
+    let mut out: Vec<Vec<u8>> = (0..levels).map(|l| Vec::with_capacity((size >> l).pow(2) * 4 * count)).collect();
+    let from_srgb = &*FROM_SRGB;
+    let mut light = vec![0.0f32; size * size * 3];
+    let mut smaller = vec![0.0f32; size * size * 3];
+    for picture in rgb.chunks_exact(size * size * 3).take(count) {
+        out[0].extend(picture.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]));
+        for (l, &b) in light.iter_mut().zip(picture) {
+            *l = from_srgb[b as usize];
+        }
+        let mut width = size;
+        for level in out.iter_mut().skip(1) {
+            let half = width / 2;
+            for y in 0..half {
+                for x in 0..half {
+                    for c in 0..3 {
+                        let at = |xx: usize, yy: usize| light[(yy * width + xx) * 3 + c];
+                        smaller[(y * half + x) * 3 + c] =
+                            (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1))
+                                * 0.25;
+                    }
+                }
+            }
+            let used = half * half * 3;
+            light[..used].copy_from_slice(&smaller[..used]);
+            level
+                .extend(light[..used].chunks_exact(3).flat_map(|p| [to_srgb(p[0]), to_srgb(p[1]), to_srgb(p[2]), 255]));
+            width = half;
+        }
+    }
+    Pictures { size: size as u32, count: count as u32, levels: out }
+}
+
+/// Light back onto the sRGB curve, as a byte.
+fn to_srgb(light: f32) -> u8 {
+    let l = light.clamp(0.0, 1.0);
+    let v = if l <= 0.003_130_8 { l * 12.92 } else { 1.055 * l.powf(1.0 / 2.4) - 0.055 };
+    (v * 255.0 + 0.5) as u8
+}
+
+/// Puts the prepared sky on the graphics card.
+fn upload(pass: &SkyPass, prepared: Prepared) -> Uploaded {
+    let (device, queue) = (pass.device(), pass.queue());
+    let buffer = |label: &str, bytes: &[u8], stride: u64| {
+        let buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some(label),
+            size: (bytes.len() as u64).max(stride),
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        if !bytes.is_empty() {
+            queue.write_buffer(&buffer, 0, bytes);
+        }
+        buffer
+    };
+    let stars = buffer("stars", &prepared.stars, STAR_STRIDE);
+    let deep = buffer("deep sky", bytemuck::cast_slice(&prepared.deep), DEEP_STRIDE);
+
+    // The map is stored on the sRGB curve, so the graphics card reads it back as the light it holds.
+    let map_texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("milky way"),
+        size: wgpu::Extent3d { width: MAP_WIDTH as u32, height: MAP_HEIGHT as u32, depth_or_array_layers: 1 },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format: wgpu::TextureFormat::Rgba8UnormSrgb,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+        texture_binding_view_dimension: None,
+    });
+    queue.write_texture(
+        map_texture.as_image_copy(),
+        &prepared.map,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(MAP_WIDTH as u32 * 4),
+            rows_per_image: Some(MAP_HEIGHT as u32),
+        },
+        map_texture.size(),
+    );
+    let map_view = map_texture.create_view(&wgpu::TextureViewDescriptor::default());
+    let map_sampler = picture_sampler(device, true, false);
+    let map = device.create_bind_group(&wgpu::BindGroupDescriptor {
+        label: Some("milky way"),
+        layout: &pass.map_layout,
+        entries: &[
+            wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&map_view) },
+            wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&map_sampler) },
+        ],
+    });
+
+    let picture_group = |label: &str, pictures: &Pictures| {
+        if pictures.count == 0 {
+            return None;
+        }
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some(label),
+            size: wgpu::Extent3d { width: pictures.size, height: pictures.size, depth_or_array_layers: pictures.count },
+            mip_level_count: pictures.levels.len() as u32,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Rgba8UnormSrgb,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+            texture_binding_view_dimension: None,
+        });
+        for (level, bytes) in pictures.levels.iter().enumerate() {
+            let size = (pictures.size >> level).max(1);
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &texture,
+                    mip_level: level as u32,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                bytes,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size * 4), rows_per_image: Some(size) },
+                wgpu::Extent3d { width: size, height: size, depth_or_array_layers: pictures.count },
+            );
+        }
+        let view = texture.create_view(&wgpu::TextureViewDescriptor {
+            dimension: Some(wgpu::TextureViewDimension::D2Array),
+            ..Default::default()
+        });
+        // The Java clamped to a black border; the pictures are black at their edges, so clamping to them is the same.
+        let sampler = picture_sampler(device, false, true);
+        Some(device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some(label),
+            layout: &pass.array_layout,
+            entries: &[
+                wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(&view) },
+                wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::Sampler(&sampler) },
+            ],
+        }))
+    };
+    let small = picture_group("deep sky, small pictures", &prepared.small);
+    let large = picture_group("deep sky, large pictures", &prepared.large);
+    Uploaded {
+        stars,
+        count: prepared.count,
+        map,
+        galaxy: prepared.galaxy,
+        deep,
+        small_drawn: prepared.small_drawn,
+        large_drawn: prepared.large_drawn,
+        small,
+        large,
+    }
 }

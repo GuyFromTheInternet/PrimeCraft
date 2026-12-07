@@ -64,7 +64,7 @@ const COLORS: [f32; 42] = [
 ];
 
 /// From the sRGB curve the map is stored with to its values.
-static FROM_SRGB: LazyLock<[f32; 256]> = LazyLock::new(|| {
+pub(crate) static FROM_SRGB: LazyLock<[f32; 256]> = LazyLock::new(|| {
     std::array::from_fn(|i| {
         let e = i as f64 / 255.0;
         (if e <= 0.04045 { e / 12.92 } else { ((e + 0.055) / 1.055).powf(2.4) }) as f32

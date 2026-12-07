@@ -13,16 +13,23 @@
 //! client plays.
 
 pub mod atmosphere;
+pub mod cloud_renderer;
 pub mod deep_sky_catalogue;
+pub mod frame;
 pub mod light_pollution;
 mod sky_math;
+pub mod sky_pass;
+pub mod sky_renderer;
 pub mod star_catalogue;
 pub mod star_field;
 
 pub use atmosphere::{Atmosphere, ShootingStar};
+pub use cloud_renderer::CloudRenderer;
 pub use deep_sky_catalogue::DeepSkyCatalogue;
 pub use light_pollution::LightPollution;
+pub use sky_renderer::SkyRenderer;
 pub use star_catalogue::StarCatalogue;
+pub use star_field::StarField;
 
 use pc_world::dimension::Dimension;
 
