@@ -46,14 +46,18 @@ A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
 each one when the second package merges:
-- **WP07 + WP23:** where Java calls `Math.sin` and `Math.cos` (`Player.drop`, `Boat`), WP07's code calls
-  `pc_core::java::{sin, cos}`.
+- **WP07 + WP23:** where Java calls `Math.sin` and `Math.cos` (`Player.drop`, and `Boat`'s `tick` and
+  `positionRider`), WP07's code calls `pc_core::java::{sin, cos}`. Keep Java's promotions: `Math.cos(dir2)` with a
+  float `dir2` is `java::cos(dir2 as f64)`.
 - **WP07 + WP10:** `pc_storage::entities` stands in for `EntityIO` (docs/reports/WP10.md). Its `load_entity` and
   `save_entity`, marked `// WP07:`, call WP07's entity loading and saving, and the stand-in `StoredEntity` goes. The
   storage round-trip tests still pass.
 
 Moved at WP15's merge:
 - **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
+
+Closed at WP23's merge: `Mth`'s sine table and `Dimension.getTimeOfDay` now call `pc_core::java::{sin, cos}`, so
+they are the JVM's for every input and on every platform.
 
 Closed at WP08's merge:
 - **WP08 + WP10:** a chunk read with its light comes in `LightState::Joined`, so the engine does not light it again
@@ -112,7 +116,7 @@ Closed at WP02's merge:
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
-| WP23 | Java's Math.sin and Math.cos | in progress (started at WP15's merge) |
+| WP23 | Java's Math.sin and Math.cos | done |
 | WP24 | b1.7.3's light for exact runs | in progress (started at WP08's merge) |
 
 ---
