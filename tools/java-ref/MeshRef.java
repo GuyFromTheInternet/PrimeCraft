@@ -56,6 +56,13 @@ import util.ProgressListener;
  * Textures are the made-up grid above, the grass and foliage colour maps made-up pixels (see colormapPixel), the
  * biomes those of seed 42. The Rust test (crates/render/tests/mesh_parity.rs) builds the same world and compares.
  *
+ *   cargo run -p pc-render --release --example mesh_bench -- --write target/meshbench/chunks.gz
+ *   "$JAVA" -Xmx4g -cp "$CP" tools/java-ref/MeshRef.java speed target/meshbench/chunks.gz [rounds] [threads]
+ *
+ * "speed" times the Java SectionMesher and QuadSlicer on the chunks the Rust mesh_bench example wrote (seed 42's
+ * terrain before population, lit down each column): every section with all its neighbours copied first, then built
+ * over and over on one thread, then on many, each thread its own share of the copies, as mesh_bench does.
+ *
  * Keep this file ASCII. Nothing here starts the game or a window. The Tesselator keeps its vertices in memory from
  * LWJGL, which needs only its jar and natives on the class path, not a GL context.
  */
@@ -152,6 +159,10 @@ public class MeshRef {
         String mode = args.length > 0 ? args[0] : "";
         if (mode.equals("mesh")) {
             mesh(args[1]);
+        } else if (mode.equals("speed")) {
+            int rounds = args.length > 2 ? Integer.parseInt(args[2]) : 5;
+            int threads = args.length > 3 ? Integer.parseInt(args[3]) : Runtime.getRuntime().availableProcessors();
+            speed(args[1], rounds, threads);
         } else if (mode.equals("icons")) {
             StringBuilder sb = new StringBuilder("[\n");
             for (String name : blockIcons.order) {
@@ -161,7 +172,7 @@ public class MeshRef {
             sb.append("]\n");
             System.out.print(sb);
         } else {
-            throw new IllegalArgumentException("mode: icons | mesh <out.gz>");
+            throw new IllegalArgumentException("mode: icons | mesh <out.gz> | speed <chunks.gz> [rounds] [threads]");
         }
     }
 
@@ -536,6 +547,121 @@ public class MeshRef {
         }
 
         System.err.println("kinds " + kinds.size() + ", throwing alone " + throwing.size());
+    }
+
+    static void speed(String in, int rounds, int threads) throws Exception {
+        setUp();
+        settings(true, true, false);
+        Chunks chunks = new Chunks();
+        Level level = level(chunks);
+        int radius = 0;
+        try (java.io.DataInputStream d = new java.io.DataInputStream(new java.io.BufferedInputStream(
+            new java.util.zip.GZIPInputStream(new java.io.FileInputStream(in))))) {
+            while (true) {
+                int cx;
+                try {
+                    cx = d.readInt();
+                } catch (java.io.EOFException e) {
+                    break;
+                }
+
+                int cz = d.readInt();
+                byte[] blocks = new byte[32768];
+                d.readFully(blocks);
+                LevelChunk c = new LevelChunk(level, blocks, cx, cz);
+                d.readFully(c.data.data);
+                d.readFully(c.skyLight.data);
+                d.readFully(c.blockLight.data);
+                chunks.chunks.put(Chunks.key(cx, cz), c);
+                radius = Math.max(radius, Math.abs(cx));
+            }
+        }
+
+        BiomeCache biomes = new BiomeCache(biomeSource(SEED));
+        List<SectionSnapshot> snapshots = new ArrayList<>();
+        List<int[]> origins = new ArrayList<>();
+        long start = System.nanoTime();
+        for (int x = 1 - radius; x < radius; x++) {
+            for (int z = 1 - radius; z < radius; z++) {
+                for (int y = 0; y < 8; y++) {
+                    SectionSnapshot s = new SectionSnapshot();
+                    s.capture(level, x, y, z, biomes);
+                    snapshots.add(s);
+                    origins.add(new int[]{x * 16, y * 16, z * 16});
+                }
+            }
+        }
+
+        double copy = (System.nanoTime() - start) / 1.0E9;
+        int n = snapshots.size();
+        System.out.printf("%d sections copied in %.1f ms: %.1f us each%n", n, copy * 1e3, copy * 1e6 / n);
+        SectionMesher mesher = new SectionMesher();
+        QuadSlicer slicer = new QuadSlicer();
+        long quads = 0;
+        // Three rounds unmeasured, for the JIT.
+        for (int r = 0; r < 3; r++) {
+            quads = 0;
+            for (int i = 0; i < n; i++) {
+                int[] o = origins.get(i);
+                SectionMesh mesh = mesher.build(snapshots.get(i), o[0], o[1], o[2], TileCopies.generation());
+                for (int l = 0; l < 2; l++) {
+                    quads += mesh.layers[l] == null ? 0 : mesh.layers[l].vertexCount / 4;
+                }
+
+                slicer.slice(mesh);
+                mesh.free();
+            }
+        }
+
+        System.out.printf("%d quads, %.0f a section%n", quads, (double)quads / n);
+        start = System.nanoTime();
+        for (int r = 0; r < rounds; r++) {
+            for (int i = 0; i < n; i++) {
+                int[] o = origins.get(i);
+                SectionMesh mesh = mesher.build(snapshots.get(i), o[0], o[1], o[2], TileCopies.generation());
+                slicer.slice(mesh);
+                mesh.free();
+            }
+        }
+
+        double one = (System.nanoTime() - start) / 1.0E9;
+        double built = (double)n * rounds;
+        System.out.printf("1 thread: %.0f sections a second, %.1f us each, %.1f M quads a second%n",
+            built / one, one * 1e6 / built, quads * rounds / one / 1e6);
+        mesher.free();
+        Thread[] workers = new Thread[threads];
+        for (int t = 0; t < threads; t++) {
+            final int share = t;
+            workers[t] = new Thread(() -> {
+                SectionMesher m = new SectionMesher();
+                QuadSlicer q = new QuadSlicer();
+                for (int r = 0; r < rounds; r++) {
+                    for (int i = share; i < n; i += threads) {
+                        int[] o = origins.get(i);
+                        SectionMesh mesh = m.build(snapshots.get(i), o[0], o[1], o[2], TileCopies.generation());
+                        q.slice(mesh);
+                        mesh.free();
+                    }
+                }
+
+                m.free();
+                q.free();
+            });
+        }
+
+        // Timed from the threads' start: the JIT is warm from the rounds above; each thread copies the blocks once.
+        start = System.nanoTime();
+        for (Thread w : workers) {
+            w.start();
+        }
+
+        for (Thread w : workers) {
+            w.join();
+        }
+
+        double all = (System.nanoTime() - start) / 1.0E9;
+        System.out.printf("%d threads: %.0f sections a second, %.2fx one thread%n", threads, built / all, one / all);
+        slicer.free();
     }
 
     static void put(Chunks chunks, int x, int y, int z, int id, int data) {
