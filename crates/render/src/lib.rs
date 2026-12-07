@@ -9,6 +9,7 @@ pub mod colormap;
 pub mod culling;
 pub mod gpu;
 pub mod level_renderer;
+pub mod model;
 pub mod ptexture;
 pub mod sky;
 pub mod terrain;
