@@ -13,7 +13,7 @@
 //! lookup from save id to class; WP05 fills it with the real classes in place of [`PlaceholderBlockEntity`].
 
 use crate::level::Level;
-use crate::tag::CompoundTagAccess;
+use pc_nbt::CompoundTag;
 use std::any::Any;
 
 /// `TileEntity`'s fields, but `level`.
@@ -57,12 +57,12 @@ pub trait BlockEntity: Any + Send + Sync {
     fn as_any_mut(&mut self) -> &mut dyn Any;
 
     /// Reads `x`, `y` and `z`. Subclasses read their own data after calling [`block_entity_load`].
-    fn load(&mut self, tag: &dyn CompoundTagAccess) {
+    fn load(&mut self, tag: &CompoundTag) {
         block_entity_load(self.base_mut(), tag);
     }
 
     /// Writes `id`, `x`, `y` and `z`. Subclasses write their own data after calling [`block_entity_save`].
-    fn save(&self, tag: &mut dyn CompoundTagAccess) {
+    fn save(&self, tag: &mut CompoundTag) {
         block_entity_save(self.save_id(), self.base(), tag);
     }
 
@@ -106,14 +106,14 @@ impl dyn BlockEntity {
 }
 
 /// `TileEntity.load`.
-pub fn block_entity_load(base: &mut BlockEntityBase, tag: &dyn CompoundTagAccess) {
+pub fn block_entity_load(base: &mut BlockEntityBase, tag: &CompoundTag) {
     base.x = tag.get_int("x");
     base.y = tag.get_int("y");
     base.z = tag.get_int("z");
 }
 
 /// `TileEntity.save`.
-pub fn block_entity_save(id: &str, base: &BlockEntityBase, tag: &mut dyn CompoundTagAccess) {
+pub fn block_entity_save(id: &str, base: &BlockEntityBase, tag: &mut CompoundTag) {
     tag.put_string("id", id);
     tag.put_int("x", base.x);
     tag.put_int("y", base.y);
@@ -130,9 +130,9 @@ pub fn create(id: &str) -> Option<Box<dyn BlockEntity>> {
 }
 
 /// `TileEntity.loadStatic`: the block entity a tag describes, loaded, or `None` (with a warning) for an unknown id.
-pub fn load_static(tag: &dyn CompoundTagAccess) -> Option<Box<dyn BlockEntity>> {
+pub fn load_static(tag: &CompoundTag) -> Option<Box<dyn BlockEntity>> {
     let id = tag.get_string("id");
-    match create(&id) {
+    match create(id) {
         Some(mut entity) => {
             entity.load(tag);
             Some(entity)
@@ -182,13 +182,13 @@ impl BlockEntity for PlaceholderBlockEntity {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::tag::MemoryTag;
+    use pc_nbt::CompoundTag;
 
     #[test]
     fn save_and_load_static() {
         let mut chest = PlaceholderBlockEntity::new("Chest");
         chest.base = BlockEntityBase::new(-5, 64, 1_000_000);
-        let mut tag = MemoryTag::new();
+        let mut tag = CompoundTag::new();
         chest.save(&mut tag);
         assert_eq!(tag.get_string("id"), "Chest");
         let loaded = load_static(&tag).expect("known id");

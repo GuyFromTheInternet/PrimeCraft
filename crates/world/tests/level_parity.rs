@@ -32,8 +32,9 @@ mod common;
 use common::*;
 use pc_core::{EntityId, JavaRandom, Vec3};
 use pc_world::chunk::LevelChunk;
+use pc_world::dimension::DimensionKind;
 use pc_world::entity::PlaceholderEntity;
-use pc_world::level::{DimensionInfo, Level, LevelInfo, LevelListener, LevelSource, LightRequestHook};
+use pc_world::level::{Level, LevelInfo, LevelListener, LevelSource, LightRequestHook};
 use pc_world::light::LightLayer;
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
@@ -141,7 +142,7 @@ fn light_logger(log: Log) -> LightRequestHook {
 fn level_matches_java() {
     let data = read_gz("world_level.txt.gz");
     let log: Log = Arc::default();
-    let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionInfo::overworld());
+    let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionKind::Normal);
     level.light_request_hook = Some(light_logger(log.clone()));
     let source = PlaceholderEntity::new(EntityId(1), 0.0, 0.0, 0.0);
 

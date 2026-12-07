@@ -22,8 +22,9 @@ use common::*;
 use pc_core::Vec3;
 use pc_world::block::blocks;
 use pc_world::chunk::LevelChunk;
+use pc_world::dimension::DimensionKind;
 use pc_world::item::{ItemStack, items};
-use pc_world::level::{DimensionInfo, Level, LevelInfo};
+use pc_world::level::{Level, LevelInfo};
 use pc_world::material;
 use std::collections::BTreeSet;
 use std::sync::OnceLock;
@@ -192,7 +193,7 @@ fn blocks_match_java() {
 
 #[test]
 fn lone_blocks_match_java() {
-    let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionInfo::overworld());
+    let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionKind::Normal);
     level.insert_chunk(Box::new(LevelChunk::from_blocks(0, 0, &[0; 32768])));
     let (x, y, z) = (8, 64, 8);
     let nb = [(0, -1, 0), (0, 1, 0), (0, 0, -1), (0, 0, 1), (-1, 0, 0), (1, 0, 0)];

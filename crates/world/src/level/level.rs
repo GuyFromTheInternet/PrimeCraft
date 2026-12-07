@@ -7,14 +7,16 @@
 
 use super::block_runtime::BlockRuntime;
 use super::entity_arena::EntityArena;
-use super::level_info::{DimensionInfo, LevelInfo};
+use super::level_info::LevelInfo;
 use super::level_listener::LevelListener;
 use super::level_source::LevelSource;
 use super::scheduled_ticks::ScheduledTicks;
+use crate::biome::BiomeSource;
 use crate::block::blocks;
 use crate::block_entity::BlockEntity;
 use crate::chunk::empty_level_chunk;
 use crate::chunk::{ChunkMap, LevelChunk};
+use crate::dimension::{Dimension, DimensionKind, SpawnLevel};
 use crate::entity::Entity;
 use crate::item::ItemStack;
 use crate::light::{LightLayer, light_color};
@@ -68,7 +70,8 @@ pub struct Level {
     pub spawn_enemies: bool,
     pub spawn_friendlies: bool,
     pub all_players_are_sleeping: bool,
-    pub dimension: DimensionInfo,
+    /// The dimension, with its biome source, made for this level's seed.
+    pub dimension: Dimension,
     pub info: LevelInfo,
     /// What blocks kept in fields and statics in Java.
     pub block_runtime: BlockRuntime,
@@ -97,13 +100,16 @@ pub struct Level {
 }
 
 impl Level {
-    /// A level with no chunks, from its save data and dimension. Java's field initialisers drew one number from the
-    /// level random (`delayUntilNextMoodSound`); so does this. WP03 and WP11 then pick the spawn on a new level
-    /// (`setInitialSpawn`) and work out the sky's darkness (`updateSkyBrightness`).
-    pub fn new(info: LevelInfo, dimension: DimensionInfo) -> Self {
+    /// A level with no chunks, from its save data and the kind of dimension it is in. The dimension is made for the
+    /// seed in `info`, as Java's `dimension.init(level)` made its biome source from the level's seed. Java's field
+    /// initialisers drew one number from the level random (`delayUntilNextMoodSound`); so does this. WP11 then picks
+    /// the spawn on a new level (`setInitialSpawn`, through [`SpawnLevel`]) and works out the sky's darkness
+    /// (`updateSkyBrightness`).
+    pub fn new(info: LevelInfo, dimension: DimensionKind) -> Self {
         let rand_value = randoms::next_int(0x52414E4456414C);
         let mut random = randoms::create(0x4C4556454C);
         let delay_until_next_mood_sound = random.next_int_bounded(12000);
+        let dimension = Dimension::new(dimension, info.seed);
         let mut level = Level {
             random,
             is_online: false,
@@ -273,6 +279,11 @@ impl Level {
 
     pub fn get_material(&self, x: i32, y: i32, z: i32) -> &'static Material {
         LevelSource::get_material(self, x, y, z)
+    }
+
+    /// `getBiomeSource()`: the dimension's biomes.
+    pub fn get_biome_source(&self) -> &BiomeSource {
+        &self.dimension.biome_source
     }
 
     /// `getTopTile`: the block under the first air above y 63.
@@ -1701,6 +1712,21 @@ fn own_emission_of(id: i32) -> i32 {
     if r.faced_light[id as usize] { 0 } else { r.light_emission[id as usize] }
 }
 
+/// What `Dimension.isValidSpawn` asks of the level.
+impl SpawnLevel for Level {
+    fn get_top_tile(&mut self, x: i32, z: i32) -> i32 {
+        Level::get_top_tile(self, x, z)
+    }
+
+    fn is_solid(&self, id: i32) -> bool {
+        blocks().solid[id as usize]
+    }
+
+    fn blocks_motion(&self, id: i32) -> bool {
+        blocks().get(id).is_some_and(|block| block.material().blocks_motion())
+    }
+}
+
 impl LevelSource for Level {
     fn get_tile(&self, x: i32, y: i32, z: i32) -> i32 {
         Level::get_tile(self, x, y, z)
@@ -1759,7 +1785,7 @@ mod tests {
 
     /// 5 x 5 chunks of air round the origin, so entities within 32 blocks of it tick.
     fn level() -> Level {
-        let mut level = Level::new(LevelInfo::new(1, "test"), DimensionInfo::overworld());
+        let mut level = Level::new(LevelInfo::new(1, "test"), DimensionKind::Normal);
         for cx in -2..=2 {
             for cz in -2..=2 {
                 level.insert_chunk(Box::new(LevelChunk::new(cx, cz)));

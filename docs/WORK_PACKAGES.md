@@ -44,13 +44,22 @@ A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
 each one when the second package merges:
-- **WP02 + WP03:**
-  - `Level` holds the `Dimension` and its `BiomeSource`, replacing WP02's placeholders;
-  - a `LevelChunk` is built from `pc_worldgen::ChunkBlocks`, with `recalcHeightmap`;
-  - `Level` implements `pc_world::dimension::SpawnLevel`;
-  - decide whether a chunk keeps the `BiomeBlock` that terrain already computed.
-- **WP01 + WP02:** `ItemStack` and block entity NBT on pc-nbt, replacing WP02's placeholders.
 - **WP02 + WP15:** the sky's level inputs (WP15's report names them) implemented for the level.
+
+Closed at WP02's merge:
+- **WP02 + WP03:**
+  - `Level` holds the `Dimension` and so its `BiomeSource`. `Level::new` takes a `DimensionKind` and makes the
+    dimension for the level's seed, as Java's `dimension.init(level)` did. `get_biome_source()` returns it.
+  - `Level` implements `pc_world::dimension::SpawnLevel`. `setInitialSpawn` uses it (WP11).
+  - A level source's chunk is `LevelChunk::from_blocks(x, z, &blocks)` on its `ChunkBlocks`, then
+    `level.recalc_heightmap_detached(&mut chunk)`, then inserting it: Java's order.
+  - Chunks don't keep the `BiomeBlock`, as b1.7.3's didn't. Biomes are asked of the biome source, which gives the
+    same answer every time; a package may cache them where it measures a need (WP14 per meshing job).
+  - Still open: grass and foliage colours (WP14).
+- **WP01 + WP02:**
+  - Block entities and item stacks read and write pc-nbt's `CompoundTag`. The stand-in `pc_world::tag` is gone.
+  - `LevelData` stays in pc-storage. The level keeps its running part as `pc_world::level::LevelInfo`, and WP10
+    converts between them on load and save.
 
 **Crates the port map moved** (at WP04's merge, so that no crate reaches up the graph):
 - `LightColor` is in pc-world (`pc_world::light::light_color`), because `Level`, `Entity` and `LiquidTile` pack light
@@ -67,19 +76,19 @@ each one when the second package merges:
 |---|---|---|
 | WP00 | shell | done |
 | WP01 | NBT, region files, level.dat | done |
-| WP02 | world core | in progress (wave 1) |
+| WP02 | world core | done |
 | WP03 | noise, biomes, dimensions, terrain | done |
 | WP04 | GPU layer, textures, core shaders | done |
 | WP05 | block behaviour, block entities | wave 3 |
 | WP06 | items, crafting, inventories | wave 3 |
-| WP07 | entities, pathfinding | wave 2 |
-| WP08 | light engine | wave 2 |
+| WP07 | entities, pathfinding | in progress (wave 2) |
+| WP08 | light engine | in progress (wave 2) |
 | WP09 | population, features, Konsent | wave 3 |
-| WP10 | storage | wave 2 |
+| WP10 | storage | in progress (wave 2) |
 | WP11 | server | wave 4 |
 | WP12 | protocol | wave 3 |
 | WP13 | client play | wave 4 |
-| WP14 | terrain rendering | wave 2 |
+| WP14 | terrain rendering | in progress (wave 2) |
 | WP15 | sky and atmosphere | in progress (wave 2, started at WP04's merge) |
 | WP16 | world light and shadows | wave 3 |
 | WP17 | entity, item and hand rendering | wave 3 |
@@ -262,6 +271,12 @@ Also every block entity: chest, furnace, dispenser, sign, mob spawner, note bloc
 server installs on the level, naming the tree by WP03's `TreeKind` after the same random draws. WP09 implements the
 hook.
 
+From WP02 (docs/reports/WP02.md):
+- The `Block` trait's defaults are `Tile`'s bodies, so a block whose override is not ported yet runs Tile's. Each
+  block module's `//!` line and its port-map notes say what WP05 adds.
+- Also WP05's: the drops (`getResource`, `getResourceCount`, `getSpawnResourcesAuxValue`), leaf decay's scratch
+  state, and the block entity subclasses. Until then `entity_tile_on_place` makes a placeholder, marked `// WP05:`.
+
 **Acceptance**
 - **Scripted scenes compared tick by tick against the JVM:**
   - water and lava flow on a test layout;
@@ -316,6 +331,9 @@ faithful, and every random call stays in order.
 `SynchedEntityData` keeps its values and dirty flags in pc-world. Writing them into packets (`pack`, `unpack`,
 `packAll`) is the protocol's (WP12), because pc-world cannot depend on pc-protocol.
 
+From WP02 (docs/reports/WP02.md): replace `PlaceholderEntity` with the real tree, and add `spawn_item_entity`, riding,
+sleeping and `getEntitiesOfClass` to the level.
+
 **Acceptance**
 - **Movement:** a scripted entity on test terrain matches the JVM's position, motion and flags tick by tick for each
   kind, with a fixed random:
@@ -337,6 +355,13 @@ faithful, and every random call stays in order.
   - correct across chunk borders;
 - `LightLayer`;
 - the public API the level and the renderer read.
+
+From WP02 (docs/reports/WP02.md):
+- `update_light`, `update_lights` and the pending count are yours. The chunk code already makes Java's light
+  requests, in Java's order.
+- Keep Java's drop of a request whose middle column is in a chunk that is not loaded, or is empty. Without it, new
+  chunks get different light.
+- `light_request_hook` is a test seam on `update_light`. Keep it, or replace it with one of your own.
 
 **Acceptance**
 - **Converged light matches b1.7.3.** On generated chunks (WP03 terrain where merged, otherwise built scenes), the
@@ -379,6 +404,10 @@ From WP01 (docs/reports/WP01.md):
   better here and changes nothing on disk.
 - **Region IO errors.** Log them and carry on, as b1.7.3 did. A damaged region file must never stop the server.
 
+From WP02 (docs/reports/WP02.md):
+- `fixTiles` (`ChunkTileFixer`) is yours.
+- Convert `LevelData` into the level's `LevelInfo` on load, and back on save.
+
 **Acceptance**
 - **Compatibility both ways:**
   - a world saved by the Java game loads, and saving it again gives byte-identical uncompressed chunk NBT;
@@ -398,6 +427,12 @@ From WP01 (docs/reports/WP01.md):
 - `ServerPlayer`, `ServerPlayers`, commands, `server.properties`, the op, ban and white lists, saving;
 - `Explosion`, `MobSpawner`, `PortalForcer`;
 - the singleplayer behaviours of ARCHITECTURE.md.
+
+From WP02 (docs/reports/WP02.md):
+- The whole-level tick is yours: weather, sky darkness, random ticks, spawning, saving. So is the chunk cache.
+- The tick wheel replaces the stand-in `ScheduledTicks`, with the same order.
+- `setInitialSpawn` goes through `SpawnLevel`.
+- A level source's chunk is `LevelChunk::from_blocks`, then `level.recalc_heightmap_detached`, then inserting it.
 
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
@@ -478,6 +513,16 @@ From WP04 (docs/reports/WP04.md):
   client's frame is WP15's: leave terrain out of it, behind the `// WP14:` mark WP15 leaves.
 - An animation tick with mipmaps costs 0.65 ms on the main thread. If meshing needs that time, the levels can be made
   on a worker without changing a texel.
+
+From WP02 (docs/reports/WP02.md):
+- **Grass and foliage colours,** the last part of the WP02+WP03 join. `LevelSource::get_grass_color` and
+  `get_foliage_color` answer white until now. They are a colormap lookup on the biome source's temperature and
+  downfall. The client's level answers them too (the bits of a broken grass block take its tint), so put the lookup
+  where both `Region` and the client's level reach it: for instance the colormaps' pixels as plain data in pc-world,
+  which pc-render loads.
+- `touchedSky` is yours.
+- Shapes are returned, not kept in the block (deviation 1 in the report). For torches, ladders and the piston arm,
+  Java's answer depended on what was asked last; the port answers the placed block's own shape.
 
 **Acceptance**
 - **Exact quads.** For every block id and data value in a test layout, the mesher's quads (positions, UVs, colours,
@@ -650,6 +695,8 @@ pc-render cannot build pc-client's particles, so both move to the client's parti
 - every stat and achievement, with its id and requirements;
 - `PlayerStats` with the stats file format kept;
 - the statistics and achievement screens, and the achievement popup.
+
+`ItemStack`'s stat awards (`crafted`, `mine_block`, `hurt_enemy`) are stubs marked `// WP22:` (docs/reports/WP02.md).
 
 **Acceptance**
 - ids and requirements match a JVM dump;

@@ -21,4 +21,3 @@ pub mod level;
 pub mod light;
 pub mod material;
 pub mod synth;
-pub mod tag;

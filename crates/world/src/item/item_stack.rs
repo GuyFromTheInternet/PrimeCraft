@@ -9,7 +9,7 @@ use super::{Item, items};
 use crate::block::{Block, Icon};
 use crate::entity::Entity;
 use crate::level::Level;
-use crate::tag::CompoundTagAccess;
+use pc_nbt::CompoundTag;
 use std::fmt;
 
 /// A stack of items. See the module docs.
@@ -39,7 +39,7 @@ impl ItemStack {
     }
 
     /// `new ItemInstance(CompoundTag)`.
-    pub fn from_tag(tag: &dyn CompoundTagAccess) -> Self {
+    pub fn from_tag(tag: &CompoundTag) -> Self {
         let mut stack = Self::new(0, 0, 0);
         stack.load(tag);
         stack
@@ -83,14 +83,14 @@ impl ItemStack {
     }
 
     /// Writes `id`, `Count` and `Damage`, narrowed to short, byte and short as Java cast them.
-    pub fn save<'t>(&self, tag: &'t mut dyn CompoundTagAccess) -> &'t mut dyn CompoundTagAccess {
+    pub fn save<'t>(&self, tag: &'t mut CompoundTag) -> &'t mut CompoundTag {
         tag.put_short("id", self.id as i16);
         tag.put_byte("Count", self.count as i8);
         tag.put_short("Damage", self.aux_value as i16);
         tag
     }
 
-    pub fn load(&mut self, tag: &dyn CompoundTagAccess) {
+    pub fn load(&mut self, tag: &CompoundTag) {
         self.id = tag.get_short("id") as i32;
         self.count = tag.get_byte("Count") as i32;
         self.aux_value = tag.get_short("Damage") as i32;
@@ -238,12 +238,12 @@ impl fmt::Display for ItemStack {
 mod tests {
     use super::*;
     use crate::ids::item as ids;
-    use crate::tag::MemoryTag;
+    use pc_nbt::CompoundTag;
 
     #[test]
     fn nbt_round_trip_narrows_like_java() {
         let stack = ItemStack::new(ids::SHOVEL_IRON, 300, 70000);
-        let mut tag = MemoryTag::new();
+        let mut tag = CompoundTag::new();
         stack.save(&mut tag);
         let back = ItemStack::from_tag(&tag);
         assert_eq!(back.id, ids::SHOVEL_IRON);

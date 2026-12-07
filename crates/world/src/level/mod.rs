@@ -55,7 +55,7 @@ pub mod scheduled_ticks;
 pub use block_runtime::BlockRuntime;
 pub use entity_arena::EntityArena;
 pub use level::{Level, LightRequestHook};
-pub use level_info::{DimensionInfo, LevelInfo};
+pub use level_info::LevelInfo;
 pub use level_listener::LevelListener;
 pub use level_source::LevelSource;
 pub use scheduled_ticks::{ScheduledTicks, TickNextTickData};

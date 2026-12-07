@@ -11,7 +11,8 @@
 
 use pc_core::JavaRandom;
 use pc_world::chunk::LevelChunk;
-use pc_world::level::{DimensionInfo, Level, LevelInfo};
+use pc_world::dimension::DimensionKind;
+use pc_world::level::{Level, LevelInfo};
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::hint::black_box;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -42,7 +43,7 @@ static GLOBAL: Counting = Counting;
 const SIDE: i32 = 16;
 
 fn build() -> Level {
-    let mut level = Level::new(LevelInfo::new(1, "bench"), DimensionInfo::overworld());
+    let mut level = Level::new(LevelInfo::new(1, "bench"), DimensionKind::Normal);
     let mut blocks = vec![0u8; 32768];
     for xz in 0..256 {
         for y in 0..64 {
