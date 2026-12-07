@@ -41,6 +41,9 @@ bytemuck = { version = "1", features = ["derive"] } # plain-old-data vertex and 
 png = "0.17"
 flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 mimalloc = { version = "0.1", default-features = false }
+cpal = "0.18"                                  # the sound device: opens the output and runs its callback thread (pc-audio mixes)
+lewton = "0.10"                                # Ogg Vorbis decoding in pure Rust: the user's .ogg and .mus sounds
+hound = "3.5"                                  # WAV decoding, and writing test tones
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
