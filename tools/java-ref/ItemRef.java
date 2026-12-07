@@ -413,6 +413,8 @@ public class ItemRef {
 
     static void clicks() throws Exception {
         EntityRef.RefLevel level = EntityRef.newLevel(42L);
+        // An empty chunk under the player: a level takes no item entity where it has no chunk.
+        level.put(new LevelChunk(level, new byte[32768], 0, 0));
         EntityRef.resetRandoms();
         itemRandom();
         EntityRef.RefPlayer p = new EntityRef.RefPlayer(level);

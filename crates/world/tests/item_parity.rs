@@ -212,6 +212,8 @@ fn new_menu(name: &str, p: &mut RefPlayer, level: &Level) -> Box<AbstractContain
 fn run_clicks(m: &mut Mismatches) {
     randoms::set_exact(true);
     let mut level = Level::new(LevelInfo::new(42, "ref"), DimensionKind::Normal);
+    // An empty chunk under the player: a level takes no item entity where it has no chunk.
+    level.insert_chunk(Box::new(LevelChunk::from_blocks(0, 0, &[0; 32768])));
     randoms::set_exact(true);
     let mut p = ref_player(&level);
     p.base_mut().move_to(0.5, 64.0, 0.5, 0.0, 0.0);
