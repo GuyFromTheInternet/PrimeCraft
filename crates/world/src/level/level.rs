@@ -30,6 +30,9 @@ const fn in_world(x: i32, z: i32) -> bool {
     x >= -32000000 && z >= -32000000 && x < 32000000 && z <= 32000000
 }
 
+/// What hears light update requests: the layer and the box `[x0, y0, z0, x1, y1, z1]`.
+pub type LightRequestHook = Box<dyn FnMut(LightLayer, [i32; 6]) + Send>;
+
 /// See the module docs.
 pub struct Level {
     /// `Level.random`: what blocks and entities draw from while ticking.
@@ -88,6 +91,9 @@ pub struct Level {
     pub scheduled_ticks: ScheduledTicks,
     listeners: Vec<Box<dyn LevelListener>>,
     chunks: ChunkMap<Box<LevelChunk>>,
+    /// Hears every light update request before the light engine does, with its layer and box: for tests and tools
+    /// that check the requests against Java's.
+    pub light_request_hook: Option<LightRequestHook>,
 }
 
 impl Level {
@@ -139,6 +145,7 @@ impl Level {
             scheduled_ticks: ScheduledTicks::new(),
             listeners: Vec::new(),
             chunks: ChunkMap::new(),
+            light_request_hook: None,
         };
         level.init_weather();
         level
@@ -789,10 +796,13 @@ impl Level {
         self.sky_darken < 4
     }
 
-    /// `updateLight(layer, box)`. WP08: the light engine takes the update here. Until then nothing is queued.
+    /// `updateLight(layer, box)`: asks for the light in the box to be worked out again. WP08: the light engine takes
+    /// the request here. Until then only [`Level::light_request_hook`] hears it.
     #[allow(clippy::too_many_arguments)]
     pub fn update_light(&mut self, layer: LightLayer, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
-        let _ = (layer, x0, y0, z0, x1, y1, z1);
+        if let Some(hook) = &mut self.light_request_hook {
+            hook(layer, [x0, y0, z0, x1, y1, z1]);
+        }
     }
 
     /// `updateLights()`: works through queued light updates; whether some are left. WP08.

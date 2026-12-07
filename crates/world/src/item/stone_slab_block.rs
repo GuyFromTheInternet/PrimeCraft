@@ -20,7 +20,7 @@ impl StoneSlabBlockItem {
 
 impl Item for StoneSlabBlockItem {
     item_props!();
-    block_item_methods!();
+    block_item_methods!(own_description_for);
 
     fn get_icon(&self, aux_value: i32) -> Icon {
         block(crate::ids::block::STONE_SLAB_HALF).get_texture_data(2, aux_value)

@@ -49,9 +49,18 @@ impl Item for BlockItem {
 }
 
 /// Implements the `TileItem` methods a subclass inherits unchanged: `hasBlockIcon` and both `getDescriptionId`s.
-/// The struct needs a `tile_id` field.
+/// With `own_description_for`, it leaves out `getDescriptionId(ItemInstance)` for a class that overrides it. The struct
+/// needs a `tile_id` field.
 macro_rules! block_item_methods {
     () => {
+        $crate::item::block::block_item_methods!(own_description_for);
+
+        fn get_description_id_for(&self, stack: &$crate::item::ItemStack) -> Option<String> {
+            let _ = stack;
+            $crate::item::block::block_item_get_description_id(self.tile_id)
+        }
+    };
+    (own_description_for) => {
         fn has_block_icon(&self) -> bool {
             true
         }

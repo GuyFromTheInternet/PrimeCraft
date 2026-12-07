@@ -22,7 +22,7 @@ impl ClothBlockItem {
 
 impl Item for ClothBlockItem {
     item_props!();
-    block_item_methods!();
+    block_item_methods!(own_description_for);
 
     fn get_icon(&self, aux_value: i32) -> Icon {
         block(crate::ids::block::CLOTH).get_texture_data(2, ClothBlock::get_tile_data_for_item_aux_value(aux_value))
