@@ -561,6 +561,29 @@ impl RenderSystem {
         self.list.record_terrain(header, vertices, sections, commands, offset, count);
         self.profiler.draws(1, vertex_count);
     }
+
+    /// Draws one section of the terrain (`vertex_count` vertices from `first_vertex`, quads) with the
+    /// [`vertex_layout::SectionOffset`] at byte `section_offset` of `sections`: what [`RenderSystem::draw_terrain`]
+    /// does a command at a time, on a device without `INDIRECT_FIRST_INSTANCE`.
+    pub fn draw_terrain_section(
+        &mut self,
+        vertices: &wgpu::Buffer,
+        sections: &wgpu::Buffer,
+        section_offset: u64,
+        first_vertex: u32,
+        vertex_count: u32,
+    ) {
+        if vertex_count < 4 {
+            return;
+        }
+        let Some(header) = self.header(DrawKind::Triangles, Some(Program::Terrain), vertex_layout::OPTIONAL) else {
+            return;
+        };
+        self.quads.ensure(&self.device, vertex_count / 4);
+        let index_count = vertex_count / 4 * 6;
+        self.list.record_terrain_section(header, vertices, sections, section_offset, first_vertex as i32, index_count);
+        self.profiler.draws(1, vertex_count as u64);
+    }
 }
 
 /// The frame's encoder, made if there is none yet.

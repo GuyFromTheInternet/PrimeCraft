@@ -5,8 +5,13 @@
 pub mod biome_cache;
 pub mod block_icons;
 pub mod block_renderer;
+pub mod buffer_arena;
 pub mod quad_slicer;
 pub mod section_mesh;
 pub mod section_mesher;
 pub mod section_snapshot;
 pub mod section_visibility;
+pub mod terrain_buffer;
+pub mod terrain_builder;
+pub mod terrain_renderer;
+pub mod terrain_section;
