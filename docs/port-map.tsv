@@ -53,7 +53,7 @@ minecraft/src/net/minecraft/Direction.java	7	pc-core	pc_core::direction	Directio
 minecraft/src/net/minecraft/Facing.java	8	pc-core	pc_core::direction	Facing	faithful	WP00	done	
 minecraft/src/net/minecraft/Pos.java	50	pc-core	pc_core::pos	Pos	faithful	WP00	done	
 minecraft/src/net/minecraft/SharedConstants.java	34	pc-world	pc_world::shared_constants	SharedConstants	faithful	WP19	todo	the font's characters come with the font (WP19)
-minecraft/src/net/minecraft/client/BackgroundDownloader.java	129	-	-	BackgroundDownloader	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
+minecraft/src/net/minecraft/client/BackgroundDownloader.java	129	-	-	BackgroundDownloader	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart; loadAll (adding the local files) is pc_audio::sound_folder::list with SoundEngine::load_folder (WP20)
 minecraft/src/net/minecraft/client/CrashInfoPanel.java	134	-	-	CrashInfoPanel	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
 minecraft/src/net/minecraft/client/CrashReport.java	11	pc-client	pc_client::crash_report	CrashReport	redesign	WP19	todo	
 minecraft/src/net/minecraft/client/GuiMessage.java	11	pc-client	pc_client::gui::gui_message	GuiMessage	faithful	WP19	todo	
@@ -308,11 +308,11 @@ minecraft/src/net/minecraft/client/skins/FileTexturePack.java	129	pc-assets	pc_a
 minecraft/src/net/minecraft/client/skins/TexturePack.java	36	pc-assets	pc_assets::texture_pack::texture_pack	TexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/TexturePackRepository.java	95	pc-assets	pc_assets::texture_pack::texture_pack_repository	TexturePackRepository	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/TexturePackSelectScreen.java	137	pc-client	pc_client::gui::texture_pack_select_screen	TexturePackSelectScreen	faithful	WP19	todo	
-minecraft/src/net/minecraft/client/sound/AudioFiles.java	129	pc-audio	pc_audio::audio_files	AudioFiles	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/AudioStream.java	159	pc-audio	pc_audio::audio_stream	AudioStream	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/Sound.java	13	pc-audio	pc_audio::sound	Sound	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/SoundEngine.java	343	pc-audio	pc_audio::sound_engine	SoundEngine	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
-minecraft/src/net/minecraft/client/sound/SoundRepository.java	52	pc-audio	pc_audio::sound_repository	SoundRepository	redesign	WP20	todo	same sound events, volumes, pitches and distances; the user's sound files or silence
+minecraft/src/net/minecraft/client/sound/AudioFiles.java	129	pc-audio	pc_audio::audio_files	AudioFiles	redesign	WP20	done	reading, .mus unscrambling (key hashed from the URL-encoded name, as File.toURI gives it), Vorbis by lewton, WAVE by hound; JVM parity on .mus bytes and URL names
+minecraft/src/net/minecraft/client/sound/AudioStream.java	159	pc-audio	pc_audio::audio_stream	AudioStream	redesign	WP20	done	StreamDecoder on the sound thread, 4 chunks of 8192 frames queued to the mixer; StreamHandle is the game's side; a file that fails to open finishes its stream at once
+minecraft/src/net/minecraft/client/sound/Sound.java	13	pc-audio	pc_audio::sound	Sound	redesign	WP20	done	the URL is an Arc<Path>
+minecraft/src/net/minecraft/client/sound/SoundEngine.java	343	pc-audio	pc_audio::sound_engine	SoundEngine	redesign	WP20	done	game-thread logic statement by statement, checked against a JVM trace of every OpenAL call (tools/java-ref/SoundRef.java); OpenAL's work is pc_audio::mixer and the sound thread (cpal), which start at the first sound, never without files
+minecraft/src/net/minecraft/client/sound/SoundRepository.java	52	pc-audio	pc_audio::sound_repository	SoundRepository	redesign	WP20	done	JVM parity on names (Character.isDigit trimming, first-dot cut) and on variant picks for fixed seeds
 minecraft/src/net/minecraft/client/title/TitleScreen.java	124	pc-client	pc_client::gui::title_screen	TitleScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/isom/IsomPreview.java	401	-	-	IsomPreview	drop	-	dropped	the isometric preview applet, not part of the game
 minecraft/src/net/minecraft/isom/IsomPreviewApplet.java	21	-	-	IsomPreviewApplet	drop	-	dropped	the isometric preview applet, not part of the game

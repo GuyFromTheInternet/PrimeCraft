@@ -6,7 +6,8 @@
 # Never commit Mojang's files. Textures and sounds are generated placeholders or your own (assets/pack/README.md).
 /assets/pack/**
 !/assets/pack/README.md
-/assets/sounds/
+/assets/sounds/**
+!/assets/sounds/README.md
 
 # Local cargo settings, such as a target folder of your own.
 /.cargo/

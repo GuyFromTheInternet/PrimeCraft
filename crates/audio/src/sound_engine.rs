@@ -258,7 +258,11 @@ impl SoundEngine {
                 Err(e) => tracing::debug!("failed to add {name}: {e}"),
             }
         }
-        tracing::info!("found {added} sound files in {}", dir.display());
+        if added == 0 {
+            tracing::info!("no sound files in {}: the game is silent", dir.display());
+        } else {
+            tracing::info!("{added} sound files in {}", dir.display());
+        }
         added
     }
 
