@@ -1504,6 +1504,7 @@ dependencies = [
 name = "pc-worldgen"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pc-core",
  "pc-world",
  "rayon",
