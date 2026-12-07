@@ -220,8 +220,8 @@ minecraft/src/net/minecraft/client/renderer/SnowFall.java	271	pc-render	pc_rende
 minecraft/src/net/minecraft/client/renderer/StarCatalogue.java	313	pc-render	pc_render::sky::star_catalogue	StarCatalogue	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
 minecraft/src/net/minecraft/client/renderer/StarField.java	391	pc-render	pc_render::sky::star_field	StarField	faithful	WP15	todo	shaders ported to WGSL; the sky data files are PrimeCraft's own (CREDITS)
 minecraft/src/net/minecraft/client/renderer/SunShadow.java	373	pc-render	pc_render::light::sun_shadow	SunShadow	faithful	WP16	todo	
-minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	todo	
+minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	done	no global instance: each user owns one; end() records into the RenderSystem draw list, end_mesh() fills a Mesh, end_built() hands vertices to other threads; packing byte-for-byte as the Java (unit test)
+minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	done	atlases uploaded with mipmaps and R8 emission maps, single textures as Materials (TextureId for GL ids), animations played into the atlases; HttpTexture, MIPMAP and copyTo left out; reads through pc-assets (placeholders)
 minecraft/src/net/minecraft/client/renderer/TileRenderer.java	2823	pc-render	pc_render::terrain::block_renderer	BlockRenderer	faithful	WP14	todo	every block's geometry exactly as b1.7.3 + PrimeCraft draw it
 minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-client	pc_client::weather::wind	Wind	faithful	WP18	todo	
 minecraft/src/net/minecraft/client/renderer/WorldLight.java	240	pc-render	pc_render::light::world_light	WorldLight	faithful	WP16	todo	
@@ -257,27 +257,27 @@ minecraft/src/net/minecraft/client/renderer/entity/SpiderRenderer.java	39	pc-ren
 minecraft/src/net/minecraft/client/renderer/entity/SquidRenderer.java	32	pc-render	pc_render::entity::squid	SquidRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/entity/TntRenderer.java	58	pc-render	pc_render::entity::tnt	TntRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/entity/WolfRenderer.java	21	pc-render	pc_render::entity::wolf	WolfRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/FullscreenPass.java	31	pc-render	pc_render::gpu::fullscreen_pass	FullscreenPass	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Matrix4f.java	213	pc-render	pc_render::gpu::matrix	Matrix4f	replace	WP04	todo	glam; the stack is a Vec<Mat4>
-minecraft/src/net/minecraft/client/renderer/gpu/MatrixStack.java	49	pc-render	pc_render::gpu::matrix	MatrixStack	replace	WP04	todo	glam; the stack is a Vec<Mat4>
-minecraft/src/net/minecraft/client/renderer/gpu/Mesh.java	62	pc-render	pc_render::gpu::mesh	Mesh	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/QuadIndexBuffer.java	52	pc-render	pc_render::gpu::quad_index_buffer	QuadIndexBuffer	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/RenderSystem.java	955	pc-render	pc_render::gpu::pipelines	RenderSystem	replace	WP04	todo	GL state machine -> a cache of wgpu pipelines keyed by the state each draw needs
-minecraft/src/net/minecraft/client/renderer/gpu/SceneTarget.java	168	pc-render	pc_render::gpu::scene_target	SceneTarget	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/Shader.java	262	pc-render	pc_render::gpu::shader	Shader	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/gpu/VertexLayout.java	110	pc-render	pc_render::gpu::vertex_layout	VertexLayout	redesign	WP04	todo	
-minecraft/src/net/minecraft/client/renderer/ptexture/ClockTexture.java	98	pc-render	pc_render::ptexture::clock	ClockTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/CompassTexture.java	132	pc-render	pc_render::ptexture::compass	CompassTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/DynamicTexture.java	80	pc-render	pc_render::ptexture::dynamic	DynamicTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/FireTexture.java	89	pc-render	pc_render::ptexture::fire	FireTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/LavaSideTexture.java	100	pc-render	pc_render::ptexture::lava_side	LavaSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/LavaTexture.java	95	pc-render	pc_render::ptexture::lava	LavaTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/PortalTexture.java	96	pc-render	pc_render::ptexture::portal	PortalTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/WaterSideTexture.java	93	pc-render	pc_render::ptexture::water_side	WaterSideTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
-minecraft/src/net/minecraft/client/renderer/ptexture/WaterTexture.java	92	pc-render	pc_render::ptexture::water	WaterTexture	faithful	WP04	todo	the animated textures b1.7.3 computes (water, lava, fire, portal): same pixels
+minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	done	post/bloom_*.wgsl; per-step bind groups and params at aligned offsets, made when the size changes
+minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	done	timestamp queries inside encoders where the device has them, read back a few frames later; ChunkCounter atomics for builder threads
+minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	done	same float offsets; shader test checks frame.wgsl against them; uploaded through a staging ring so it is ordered with the draws
+minecraft/src/net/minecraft/client/renderer/gpu/FullscreenPass.java	31	pc-render	pc_render::gpu::fullscreen_pass	FullscreenPass	redesign	WP04	done	one generated triangle, no vertex buffer
+minecraft/src/net/minecraft/client/renderer/gpu/Matrix4f.java	213	pc-render	pc_render::gpu::matrix	Matrix4f	replace	WP04	done	glam Mat4; GL-style ortho/perspective/rotate kept (clip space converted in the shader)
+minecraft/src/net/minecraft/client/renderer/gpu/MatrixStack.java	49	pc-render	pc_render::gpu::matrix	MatrixStack	replace	WP04	done	MatrixStack over Vec<Mat4> with a version for cached normal matrices
+minecraft/src/net/minecraft/client/renderer/gpu/Mesh.java	62	pc-render	pc_render::gpu::mesh	Mesh	redesign	WP04	done	one vertex buffer per mesh; fans and strips expanded on upload; quads through the shared QuadIndexBuffer
+minecraft/src/net/minecraft/client/renderer/gpu/QuadIndexBuffer.java	52	pc-render	pc_render::gpu::quad_index_buffer	QuadIndexBuffer	redesign	WP04	done	u32 indices, grown by doubling
+minecraft/src/net/minecraft/client/renderer/gpu/RenderSystem.java	955	pc-render	pc_render::gpu::pipelines	RenderSystem	replace	WP04	done	state in DrawState (gpu::state, Java names); draws recorded into a DrawList (gpu::draw_list) and flushed once per pass with dynamic uniform offsets; pipelines cached by PipelineKey; shadow pass left to WP16
+minecraft/src/net/minecraft/client/renderer/gpu/SceneTarget.java	168	pc-render	pc_render::gpu::scene_target	SceneTarget	redesign	WP04	done	Rgba16Float colour, Rg11b10 glow where renderable, Depth24PlusStencil8; sky and behind copies bound in group 0
+minecraft/src/net/minecraft/client/renderer/gpu/Shader.java	262	pc-render	pc_render::gpu::shader	Shader	redesign	WP04	done	WGSL through pc-assets preprocessor (#include/#ifdef); every program and variant validated by naga in tests/shaders.rs
+minecraft/src/net/minecraft/client/renderer/gpu/VertexLayout.java	110	pc-render	pc_render::gpu::vertex_layout	VertexLayout	redesign	WP04	done	32-byte packed vertex; lines drawn as instanced quads from two views of the stream (core_lines.gsh moved to the vertex shader)
+minecraft/src/net/minecraft/client/renderer/ptexture/ClockTexture.java	98	pc-render	pc_render::ptexture::clock	ClockTexture	faithful	WP04	done	faithful; level and player read from an AnimationContext; frames match the JVM (texture_parity.rs, synthetic faces)
+minecraft/src/net/minecraft/client/renderer/ptexture/CompassTexture.java	132	pc-render	pc_render::ptexture::compass	CompassTexture	faithful	WP04	done	faithful; spawn and player read from an AnimationContext; frames match the JVM (texture_parity.rs, synthetic face)
+minecraft/src/net/minecraft/client/renderer/ptexture/DynamicTexture.java	80	pc-render	pc_render::ptexture::dynamic	DynamicTexture	faithful	WP04	done	DynamicBase state + DynamicTexture trait; target sprite named, looked up in the atlas
+minecraft/src/net/minecraft/client/renderer/ptexture/FireTexture.java	89	pc-render	pc_render::ptexture::fire	FireTexture	faithful	WP04	done	faithful; 2 layers x 300 ticks match the JVM byte for byte (texture_parity.rs)
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaSideTexture.java	100	pc-render	pc_render::ptexture::lava_side	LavaSideTexture	faithful	WP04	done	faithful; shares the heat step with lava.rs; matches the JVM over 300 ticks
+minecraft/src/net/minecraft/client/renderer/ptexture/LavaTexture.java	95	pc-render	pc_render::ptexture::lava	LavaTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks for two seeds
+minecraft/src/net/minecraft/client/renderer/ptexture/PortalTexture.java	96	pc-render	pc_render::ptexture::portal	PortalTexture	faithful	WP04	done	faithful (Math.atan2 as f64::atan2, checked); 32 frames from Random(100) match the JVM, anaglyph too
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterSideTexture.java	93	pc-render	pc_render::ptexture::water_side	WaterSideTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks
+minecraft/src/net/minecraft/client/renderer/ptexture/WaterTexture.java	92	pc-render	pc_render::ptexture::water	WaterTexture	faithful	WP04	done	faithful; matches the JVM over 300 ticks for three seeds, anaglyph too
 minecraft/src/net/minecraft/client/renderer/terrain/BiomeCache.java	157	pc-render	pc_render::terrain::biome_cache	BiomeCache	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/BufferArena.java	190	pc-render	pc_render::terrain::buffer_arena	BufferArena	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/QuadSlicer.java	289	pc-render	pc_render::terrain::quad_slicer	QuadSlicer	redesign	WP14	todo	
@@ -290,14 +290,14 @@ minecraft/src/net/minecraft/client/renderer/terrain/TerrainBuilder.java	175	pc-r
 minecraft/src/net/minecraft/client/renderer/terrain/TerrainRenderer.java	1494	pc-render	pc_render::terrain::terrain_renderer	TerrainRenderer	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/TerrainSection.java	133	pc-render	pc_render::terrain::terrain_section	TerrainSection	redesign	WP14	todo	
 minecraft/src/net/minecraft/client/renderer/terrain/TileCopies.java	41	-	-	BlockCopies	drop	WP14	dropped	per-thread block copies: Rust blocks keep no drawing state, so threads share them
-minecraft/src/net/minecraft/client/renderer/texture/AtlasSprite.java	115	pc-render	pc_render::texture::atlas_sprite	AtlasSprite	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/FlippedIcon.java	62	pc-render	pc_render::texture::flipped_icon	FlippedIcon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/Icon.java	33	pc-render	pc_render::texture::icon	Icon	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/IconRegister.java	15	pc-render	pc_render::texture::icon_register	IconRegister	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-render	pc_render::texture::icon_registrar	IconRegistrar	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
-minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	todo	same atlas layout rules; textures are the user's or placeholders
+minecraft/src/net/minecraft/client/renderer/texture/AtlasSprite.java	115	pc-render	pc_render::texture::atlas_sprite	AtlasSprite	redesign	WP04	done	place and UVs in atomics so mesh builders read while the atlas restitches; UVs match the JVM
+minecraft/src/net/minecraft/client/renderer/texture/FlippedIcon.java	62	pc-render	pc_render::texture::flipped_icon	FlippedIcon	redesign	WP04	done	wraps an IconRef
+minecraft/src/net/minecraft/client/renderer/texture/Icon.java	33	pc-render	pc_render::texture::icon	Icon	redesign	WP04	done	trait Icon; IconRef = Arc<dyn Icon>
+minecraft/src/net/minecraft/client/renderer/texture/IconRegister.java	15	pc-render	pc_render::texture::icon_register	IconRegister	redesign	WP04	done	trait; TextureAtlas implements it
+minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-render	pc_render::texture::icon_registrar	IconRegistrar	redesign	WP04	done	trait, with a blanket impl for closures
+minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	done	value for value: every level of 5 JVM-built atlases hashes equal; sRGB tables equal entry for entry
+minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	done	same placement as the JVM for 5 layouts (260 sprites) and 5 atlases
+minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	done	ResourceSource trait (texture/optional/replaces); AssetSource gives pc-assets placeholders; layout, levels, emission maps and lookups match the JVM
 minecraft/src/net/minecraft/client/renderer/tileentity/MobSpawnerRenderer.java	40	pc-render	pc_render::block_entity::mob_spawner	MobSpawnerRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/tileentity/PistonPieceRenderer.java	56	pc-render	pc_render::block_entity::piston_piece	PistonPieceRenderer	faithful	WP17	todo	
 minecraft/src/net/minecraft/client/renderer/tileentity/SignRenderer.java	69	pc-render	pc_render::block_entity::sign	SignRenderer	faithful	WP17	todo	

@@ -43,7 +43,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out = OffscreenTarget::new(&gpu, width, height);
     let outer = RenderTarget::new((out.view.clone(), OffscreenTarget::FORMAT), None, None, width, height);
 
-    // Timed frames: the camera turning, the animations ticking every frame, the profiler on.
+    // Timed frames: the camera turning, the animations ticking every frame, the profiler on unless asked otherwise.
     rs.profiler.set_enabled(profile, profile);
     let mut cpu = Vec::new();
     let first = rs.profiler.current_frame();
@@ -120,7 +120,9 @@ fn report(profiler: &FrameProfiler, first: u64, frames: u32, cpu: &mut [f64], wa
             ms(gpu[1]),
             ms(gpu[2])
         );
-    } else {
+    } else if !profiler.gpu_available() {
         println!("no GPU timings (the device has no timestamp queries inside encoders)");
+    } else {
+        println!("no GPU timings (the profiler was off)");
     }
 }
