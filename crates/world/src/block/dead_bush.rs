@@ -2,6 +2,7 @@
 
 use super::bush::{BUSH_RENDER_SHAPE, bush_props, bush_shape_methods};
 use super::{Block, BlockProps, Icon};
+use pc_core::JavaRandom;
 
 pub struct DeadBushBlock {
     props: BlockProps,
@@ -17,6 +18,11 @@ impl DeadBushBlock {
 impl Block for DeadBushBlock {
     block_props!();
     bush_shape_methods!();
+
+    /// Nothing: an id of -1 drops nothing.
+    fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {
+        -1
+    }
 
     fn get_render_shape(&self) -> i32 {
         BUSH_RENDER_SHAPE

@@ -1,9 +1,11 @@
-//! `world.level.tile.HellSandTile`: soul sand, an eighth lower to stand in. Slowing entities is WP05's.
+//! `world.level.tile.HellSandTile`: soul sand, an eighth lower to stand in, which slows what walks in it.
 
 use super::{Block, BlockProps};
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
+use crate::entity::Entity;
+use crate::level::Level;
 
 pub struct HellSandBlock {
     props: BlockProps,
@@ -17,6 +19,12 @@ impl HellSandBlock {
 
 impl Block for HellSandBlock {
     block_props!();
+
+    fn entity_inside(&self, _level: &mut Level, _x: i32, _y: i32, _z: i32, entity: &mut dyn Entity) {
+        let b = entity.base_mut();
+        b.xd *= 0.4;
+        b.zd *= 0.4;
+    }
 
     fn get_aabb(&self, _level: &dyn LevelSource, x: i32, y: i32, z: i32) -> Option<Aabb> {
         let r = 0.125f32;

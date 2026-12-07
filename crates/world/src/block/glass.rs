@@ -5,6 +5,7 @@ use super::{Block, BlockProps};
 use crate::level::LevelSource;
 use crate::material::Material;
 use pc_core::Aabb;
+use pc_core::JavaRandom;
 
 pub struct GlassBlock {
     props: BlockProps,
@@ -19,6 +20,10 @@ impl GlassBlock {
 
 impl Block for GlassBlock {
     block_props!();
+
+    fn get_resource_count(&self, _random: &mut JavaRandom) -> i32 {
+        0
+    }
 
     fn is_solid_render(&self) -> bool {
         false
