@@ -1,0 +1,25 @@
+# WP17: the blocks, hand and arm scenes of crates/render/examples/entity_scene.rs, for the Java harness. The hand
+# shows only with the HUD on, so those two pictures carry the hotbar and crosshair; compare the hand's corner.
+freeze on
+time set noon
+hud off
+tp 0.5 64 -12
+setblock -2 64 4 sign:8
+tileentity -2 64 4 {Text1:"Hello",Text2:"from the",Text3:"port",Text4:""}
+setblock 2 64 4 mobSpawner
+tileentity 2 64 4 {EntityId:"Pig",Delay:20s}
+camera set 0.5 65.62 -2 0 10
+settle
+screenshot blocks nohud
+setblock -2 64 4 air
+setblock 2 64 4 air
+tp 0.5 64 -2
+camera player
+look 0 10
+hud on
+hold swordIron
+settle
+screenshot hand
+hold none
+settle
+screenshot arm
