@@ -81,7 +81,7 @@ minecraft/src/net/minecraft/client/gui/CreateWorldScreen.java	140	pc-client	pc_c
 minecraft/src/net/minecraft/client/gui/DeathScreen.java	48	pc-client	pc_client::gui::death_screen	DeathScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/EffectsScreen.java	570	pc-client	pc_client::gui::effects_screen	EffectsScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/ErrorScreen.java	19	pc-client	pc_client::gui::error_screen	ErrorScreen	faithful	WP19	todo	
-minecraft/src/net/minecraft/client/gui/Font.java	329	pc-client	pc_client::gui::font	Font	split	WP19	todo	same metrics and layout; glyphs from the user's font texture or a built-in placeholder
+minecraft/src/net/minecraft/client/gui/Font.java	329	pc-render	pc_render::font	Font	faithful	WP17	todo	in pc-render, as name tags, signs, maps and item counts draw text; same metrics and layout; glyphs from the user's font texture or a built-in placeholder
 minecraft/src/net/minecraft/client/gui/Gui.java	422	pc-client	pc_client::gui::gui	Gui	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/GuiComponent.java	155	pc-client	pc_client::gui::gui_component	GuiComponent	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/InBedScreen.java	54	pc-client	pc_client::gui::in_bed_screen	InBedScreen	faithful	WP19	todo	
@@ -184,7 +184,7 @@ minecraft/src/net/minecraft/client/particle/LocalWind.java	497	pc-client	pc_clie
 minecraft/src/net/minecraft/client/particle/NoteParticle.java	68	pc-client	pc_client::particle::note	NoteParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/Particle.java	571	pc-client	pc_client::particle	Particle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/ParticleEngine.java	647	pc-client	pc_client::particle::particle_engine	ParticleEngine	faithful	WP18	todo	simulation here; drawing in pc_render::particle
-minecraft/src/net/minecraft/client/particle/ParticleSprites.java	58	pc-client	pc_client::particle::particle_sprites	ParticleSprites	faithful	WP18	todo	simulation here; drawing in pc_render::particle
+minecraft/src/net/minecraft/client/particle/ParticleSprites.java	58	pc-render	pc_render::particle::particle_sprites	ParticleSprites	faithful	WP18	todo	in pc-render, as Textures and the fishing line's renderer use it
 minecraft/src/net/minecraft/client/particle/PortalParticle.java	68	pc-client	pc_client::particle::portal	PortalParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/RedDustParticle.java	78	pc-client	pc_client::particle::red_dust	RedDustParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
 minecraft/src/net/minecraft/client/particle/SmokeParticle.java	75	pc-client	pc_client::particle::smoke	SmokeParticle	faithful	WP18	todo	simulation here; drawing in pc_render::particle
@@ -223,7 +223,7 @@ minecraft/src/net/minecraft/client/renderer/SunShadow.java	373	pc-render	pc_rend
 minecraft/src/net/minecraft/client/renderer/Tesselator.java	323	pc-render	pc_render::tesselator	Tesselator	redesign	WP04	done	no global instance: each user owns one; end() records into the RenderSystem draw list, end_mesh() fills a Mesh, end_built() hands vertices to other threads; packing byte-for-byte as the Java (unit test)
 minecraft/src/net/minecraft/client/renderer/Textures.java	791	pc-render	pc_render::textures	Textures	redesign	WP04	done	atlases uploaded with mipmaps and R8 emission maps, single textures as Materials (TextureId for GL ids), animations played into the atlases; HttpTexture, MIPMAP and copyTo left out; reads through pc-assets (placeholders)
 minecraft/src/net/minecraft/client/renderer/TileRenderer.java	2823	pc-render	pc_render::terrain::block_renderer	BlockRenderer	faithful	WP14	todo	every block's geometry exactly as b1.7.3 + PrimeCraft draw it
-minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-client	pc_client::weather::wind	Wind	faithful	WP18	todo	
+minecraft/src/net/minecraft/client/renderer/Wind.java	105	pc-render	pc_render::weather::wind	Wind	faithful	WP18	todo	in pc-render, as Atmosphere, GameRenderer and SnowFall use it
 minecraft/src/net/minecraft/client/renderer/WorldLight.java	240	pc-render	pc_render::light::world_light	WorldLight	faithful	WP16	todo	
 minecraft/src/net/minecraft/client/renderer/culling/Culler.java	9	pc-render	pc_render::culling	Culler	redesign	WP14	todo	glam frustum
 minecraft/src/net/minecraft/client/renderer/culling/Frustum.java	73	pc-render	pc_render::culling	Frustum	redesign	WP14	todo	glam frustum
@@ -503,7 +503,7 @@ minecraft/src/net/minecraft/world/level/Level.java	2479	pc-world	pc_world::level
 minecraft/src/net/minecraft/world/level/LevelConflictException.java	7	pc-storage	pc_storage	LevelConflictException	replace	WP10	todo	an error variant (session.lock taken by another game)
 minecraft/src/net/minecraft/world/level/LevelListener.java	27	pc-world	pc_world::level::level_listener	LevelListener	redesign	WP11	todo	events out of the level: packets on the server, mesh rebuilds on the client
 minecraft/src/net/minecraft/world/level/LevelSource.java	49	pc-world	pc_world::level::level_source	LevelSource	split	WP02	todo	shared core here (WP02); ticking a whole level is pc-server's (WP11), the client's copy pc-client's (WP13)
-minecraft/src/net/minecraft/world/level/LightColor.java	134	pc-render	pc_render::terrain::light_color	LightColor	faithful	WP14	todo	
+minecraft/src/net/minecraft/world/level/LightColor.java	134	pc-world	pc_world::light::light_color	LightColor	faithful	WP02+WP14	todo	in pc-world, as Level, Entity and LiquidTile use it: WP02 has pack, FULL_BRIGHT and takesNeighbourLight; WP14 adds the rest to the same file
 minecraft/src/net/minecraft/world/level/LightLayer.java	12	pc-world	pc_world::light::light_layer	LightLayer	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct
 minecraft/src/net/minecraft/world/level/LightUpdate.java	226	pc-world	pc_world::light::light_update	LightUpdate	redesign	WP08	todo	BFS light engine (RESEARCH.md 5.3); same light wherever b1.7.3's was correct
 minecraft/src/net/minecraft/world/level/MobSpawner.java	230	pc-world	pc_world::level::mob_spawner	MobSpawner	faithful	WP11	todo	

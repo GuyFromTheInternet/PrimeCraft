@@ -175,8 +175,9 @@ RULES = [
      "a read-only snapshot of a few chunks, for meshing off the game thread"),
     (r"net/minecraft/world/level/(FoliageColor|GrassColor|WaterColor)", "pc-render", "pc_render::colormap", None,
      "faithful", "WP14", "colormaps are textures: placeholders unless the user's pack has them"),
-    (r"net/minecraft/world/level/LightColor", "pc-render", "!pc_render::terrain::light_color", None, "faithful",
-     "WP14", ""),
+    (r"net/minecraft/world/level/LightColor", "pc-world", "!pc_world::light::light_color", None, "faithful",
+     "WP02+WP14", "in pc-world, as Level, Entity and LiquidTile use it: WP02 has pack, FULL_BRIGHT and "
+     "takesNeighbourLight; WP14 adds the rest to the same file"),
     (r"net/minecraft/world/(CompoundContainer|Container|ContainerListener|SimpleContainer)", "pc-world",
      "pc_world::inventory", None, "faithful", "WP06", ""),
     (r"net/minecraft/world/inventory/\w+", "pc-world", "pc_world::inventory", None, "faithful", "WP06", ""),
@@ -265,8 +266,9 @@ RULES = [
      None, "faithful", "WP22", ""),
     (r"net/minecraft/client/gui/inventory/\w+", "pc-client", "pc_client::gui::inventory", None, "faithful", "WP19",
      ""),
-    (r"net/minecraft/client/gui/Font", "pc-client", "!pc_client::gui::font", None, "split", "WP19",
-     "same metrics and layout; glyphs from the user's font texture or a built-in placeholder"),
+    (r"net/minecraft/client/gui/Font", "pc-render", "!pc_render::font", None, "faithful", "WP17",
+     "in pc-render, as name tags, signs, maps and item counts draw text; same metrics and layout; glyphs from the "
+     "user's font texture or a built-in placeholder"),
     (r"net/minecraft/client/gui/\w+", "pc-client", "pc_client::gui", None, "faithful", "WP19", ""),
     (r"net/minecraft/client/title/\w+", "pc-client", "pc_client::gui", None, "faithful", "WP19", ""),
     (r"net/minecraft/client/(GuiMessage|ProgressRenderer)", "pc-client", "pc_client::gui", None, "faithful", "WP19",
@@ -280,9 +282,12 @@ RULES = [
      "the default pack is generated placeholders, never Mojang's textures"),
 
     # --- particles and weather (WP18) ---
+    (r"net/minecraft/client/particle/ParticleSprites", "pc-render", "!pc_render::particle::particle_sprites", None,
+     "faithful", "WP18", "in pc-render, as Textures and the fishing line's renderer use it"),
     (r"net/minecraft/client/particle/\w+", "pc-client", "pc_client::particle", "Particle", "faithful", "WP18",
      "simulation here; drawing in pc_render::particle"),
-    (r"net/minecraft/client/renderer/(Wind)", "pc-client", "!pc_client::weather::wind", None, "faithful", "WP18", ""),
+    (r"net/minecraft/client/renderer/(Wind)", "pc-render", "!pc_render::weather::wind", None, "faithful", "WP18",
+     "in pc-render, as Atmosphere, GameRenderer and SnowFall use it"),
     (r"net/minecraft/client/renderer/(SnowFall)", "pc-render", "!pc_render::weather::snow_fall", None, "faithful",
      "WP18", ""),
 
