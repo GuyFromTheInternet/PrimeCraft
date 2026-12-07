@@ -336,7 +336,7 @@ fn atlases_match_the_jvm() {
 #[test]
 fn stitcher_layout_matches_the_jvm() {
     let reference = reference();
-    let mut layouts: HashMap<String, (i32, i32, HashMap<String, Arc<AtlasSprite>>)> = HashMap::new();
+    let mut layouts: HashMap<String, HashMap<String, Arc<AtlasSprite>>> = HashMap::new();
     let mut placed = 0;
     for line in &reference {
         match line[0].as_str() {
@@ -372,10 +372,10 @@ fn stitcher_layout_matches_the_jvm() {
                 stitcher.stitch().expect("fits");
                 let size = [stitcher.get_width(), stitcher.get_height()].map(|v| v.to_string());
                 assert_eq!(size.as_slice(), &line[2..4], "{case}: atlas size");
-                layouts.insert(case.to_owned(), (stitcher.get_width(), stitcher.get_height(), sprites));
+                layouts.insert(case.to_owned(), sprites);
             }
             "placed" => {
-                let sprite = &layouts[&line[1]].2[&line[2]];
+                let sprite = &layouts[&line[1]][&line[2]];
                 let got =
                     [sprite.get_x(), sprite.get_y(), sprite.get_width(), sprite.get_height()].map(|v| v.to_string());
                 assert_eq!(got.as_slice(), &line[3..7], "{}: {}", line[1], line[2]);
