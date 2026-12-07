@@ -11,8 +11,9 @@ engine:
 It ships no Mojang textures, sounds or fonts. Missing textures are drawn from generated placeholders, and you can use
 your own (`assets/pack/README.md`).
 
-**Status:** the shell runs: a window, the integrated server, joining it, the server's clock and a placeholder sky. The
-game itself is being ported in work packages (`docs/WORK_PACKAGES.md`).
+**Status:** the game starts its integrated server, joins it, and draws PrimeCraft's sky at the server's time: the sun,
+the moon, the stars, the clouds. Terrain, entities and play are being ported in work packages
+(`docs/WORK_PACKAGES.md`), and `docs/reports/` says what each finished package delivered.
 
 ## Running
 

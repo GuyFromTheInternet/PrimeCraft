@@ -9,7 +9,7 @@ pub mod colormap;
 pub mod culling;
 pub mod gpu;
 pub mod ptexture;
-pub mod shell;
+pub mod sky;
 pub mod terrain;
 pub mod tesselator;
 pub mod texture;

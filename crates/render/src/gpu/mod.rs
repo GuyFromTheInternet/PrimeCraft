@@ -43,6 +43,9 @@ pub use mesh::Mesh;
 pub use pipelines::{PipelineCache, PipelineKey, Program, RenderSystem, TargetFormats, Topology};
 pub use quad_index_buffer::QuadIndexBuffer;
 pub use scene_target::SceneTarget;
+/// Compiles assembled WGSL, naming the file and line of an error: for renderers outside this module that build
+/// their own programs (the sky).
+pub(crate) use shader::compile as compile_shader;
 pub use shader::{PROGRAMS, create_shader_module};
 pub use state::{BlendFunc, DrawState, DrawUniforms, MatrixMode, PipelineState};
 pub use surface::WindowSurface;
