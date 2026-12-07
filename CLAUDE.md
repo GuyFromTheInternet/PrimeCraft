@@ -31,7 +31,7 @@ Read these before changing anything:
 ## Commands
 
 ```sh
-cargo build                                   # the game and the dedicated server (debug, opt-level 1)
+cargo build                                   # the game (debug, opt-level 1); --workspace builds everything
 cargo run -- --help                           # the game's flags
 cargo run -- --offscreen frame.png --seconds 1   # start, join the integrated server, draw one frame to a PNG
 cargo run -p primecraft-server                # the dedicated server; type `stop` to stop it

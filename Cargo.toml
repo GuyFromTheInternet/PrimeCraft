@@ -1,7 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "apps/*"]
-default-members = ["apps/primecraft", "apps/primecraft-server"]
+# `cargo run` starts the game; the dedicated server is `cargo run -p primecraft-server`.
+default-members = ["apps/primecraft"]
 
 [workspace.package]
 version = "0.1.0"

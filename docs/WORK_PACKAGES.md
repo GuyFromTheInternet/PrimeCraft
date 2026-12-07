@@ -6,6 +6,8 @@ it may touch, what it needs first, and how to tell it is done.
 
 ## Rules for every package
 
+- **Read the reports first.** `docs/reports/WPnn.md` exists for every merged package. It lists the interfaces, the
+  callers still to be wired up, and the caveats. Read the reports of the packages you build on before starting.
 - **Owned modules.** Touch only the modules your package owns. Where you need something from a package that is not
   merged yet, ask for it in your final report rather than building it in its place.
 - **Changes outside your modules.** If you must change shared code (a trait in pc-world, a `Cargo.toml`), keep the
@@ -64,7 +66,7 @@ A package can start as soon as everything it depends on is merged.
 | WP17 | entity, item and hand rendering | wave 3 |
 | WP18 | weather and particles | wave 3 |
 | WP19 | interface | wave 4 |
-| WP20 | audio | in progress (wave 1) |
+| WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | wave 4 |
 
@@ -395,7 +397,12 @@ faithful, and every random call stays in order.
 - `RemotePlayer`, and interpolation of the entities the server sends;
 - `MultiPlayerGameMode` (digging progress, placing);
 - `MouseHandler`, camera turning;
-- what every packet does on arrival (b1.7.3's `ClientConnection` handlers).
+- what every packet does on arrival (b1.7.3's `ClientConnection` handlers);
+- the sound calls that belong to play (docs/reports/WP20.md, "Interfaces"):
+  - `SoundEngine::update` each frame, with the local player's pose;
+  - `play_music_tick` moved from `Client::tick` into the game mode's tick, skipped while paused;
+  - level sounds through `in_hearing_range`;
+  - records.
 
 **Acceptance**
 - the local player's movement matches the JVM tick by tick on test terrain, for the same inputs;
@@ -502,7 +509,8 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 - `Font`: the same metrics and wrapping; the user's font texture or a built-in placeholder;
 - the HUD;
 - every screen, with the same layout and text;
-- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`;
+- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`. Changing the sound or music volume calls
+  `SoundEngine::update_options`;
 - languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
 - texture packs;
 - screenshots and crash reports.
