@@ -78,7 +78,7 @@
 //! - from 90112 to `f64::MAX`: a Payne-Hanek reduction against the bits of 2/π, then the same polynomials;
 //! - infinities and NaN: `x * -0.0`, which is NaN.
 //!
-//! sin and cos do the same arithmetic on every finite path. cos only enters the table 16 entries (π/2) further on.
+//! Above 2^-252, sin and cos do the same arithmetic. cos only enters the table 16 entries (π/2) further on.
 
 /// 32/π (`PI32INV`).
 const PI32INV: f64 = f64::from_bits(0x4024_5F30_6DC9_C883);

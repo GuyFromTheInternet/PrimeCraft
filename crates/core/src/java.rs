@@ -9,7 +9,7 @@
 //! (fmod), `f64::sqrt` (correctly rounded), and wrapping arithmetic in release builds. See docs/PORTING.md.
 
 /// `Math.sin` and `Math.cos`, bit for bit as HotSpot computes them on x86-64 (JDK 25.0.1), which is not fdlibm's
-/// `StrictMath`. A port of HotSpot's stubs, GPL-2.0-only like them: see `java_math.rs`.
+/// `StrictMath`: a port of HotSpot's stubs, GPL-2.0-only like them (`java_math.rs`; tested by `java_math_parity.rs`).
 pub use crate::java_math::{cos, sin};
 
 /// `java.util.Random`, exactly: the same 48-bit linear congruential generator and the same algorithm in every method,
