@@ -127,6 +127,9 @@ pub struct RenderTarget {
     pub formats: TargetFormats,
     pub width: u32,
     pub height: u32,
+    /// WP16: a target of depth alone, the sun's shadow map ([`RenderTarget::depth_only`]): its passes have no colour
+    /// attachment, and `color` is its depth view, never drawn into as colour.
+    pub depth_only: bool,
 }
 
 impl PartialEq for RenderTarget {
@@ -153,6 +156,23 @@ impl RenderTarget {
             formats,
             width,
             height,
+            depth_only: false,
+        }
+    }
+
+    /// WP16: a target of depth alone, as the sun's shadow map is (a framebuffer with no draw buffer): draws into it go
+    /// through the shadow programs, which write no colour (see `RenderSystem`'s shadow pass).
+    pub fn depth_only(depth: (wgpu::TextureView, wgpu::TextureFormat), width: u32, height: u32) -> Self {
+        let formats = TargetFormats { color: depth.1, glow: None, depth: Some(depth.1) };
+        Self {
+            id: NEXT_TARGET.fetch_add(1, Ordering::Relaxed),
+            color: depth.0.clone(),
+            glow: None,
+            depth: Some(depth.0),
+            formats,
+            width,
+            height,
+            depth_only: true,
         }
     }
 }
@@ -516,7 +536,13 @@ fn encode_pass(
         resolve_target: None,
         ops: wgpu::Operations { load: load(pass.loads.glow), store },
     });
-    let colors = if target.glow.is_some() { 2 } else { 1 };
+    let colors = if target.depth_only {
+        0
+    } else if target.glow.is_some() {
+        2
+    } else {
+        1
+    };
     let attachments = [color, glow];
     let colors = &attachments[..colors];
     let depth = target.depth.as_ref().map(|view| {

@@ -14,6 +14,7 @@ use super::sky_renderer::{SkyRenderer, anaglyph_color};
 use super::{SkyCamera, SkyLevel, SkyOptions, WorldLightColor};
 use crate::gpu::frame_profiler::{CLOUDS, POST, SKY};
 use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget};
+use crate::light::WorldLight;
 use crate::textures::Textures;
 use pc_assets::Assets;
 use pc_core::mth;
@@ -62,6 +63,9 @@ pub struct SkyFrame {
     pub atmosphere: Atmosphere,
     pub sky: SkyRenderer,
     pub clouds: CloudRenderer,
+    /// WP16: the world's light (`GameRenderer.worldLight`). While it is set, [`Self::begin`] brings it up to date with
+    /// the atmosphere and the frame is lit and fogged by it, in place of the light passed in.
+    pub world_light: Option<WorldLight>,
     /// The fog's colour this frame, as `setupClearColor` left it.
     fog: [f32; 3],
 }
@@ -72,6 +76,7 @@ impl SkyFrame {
             atmosphere: Atmosphere::new(),
             sky: SkyRenderer::new(rs, assets)?,
             clouds: CloudRenderer::new(),
+            world_light: None,
             fog: [0.0; 3],
         })
     }
@@ -101,7 +106,15 @@ impl SkyFrame {
         rs.enable_cull();
         rs.enable_depth_test();
         self.atmosphere.prepare(a, level, camera);
-        // WP16: the world's light follows the atmosphere here (worldLight.update).
+        // WP16: the world's light follows the atmosphere here (worldLight.update), and lights the frame.
+        let mut world_light = self.world_light.take();
+        if let Some(world_light) = &mut world_light {
+            world_light.update(&self.atmosphere, level.dimension().has_ceiling, &mut rs.frame);
+        }
+        let light: &dyn WorldLightColor = match &world_light {
+            Some(world_light) => world_light,
+            None => light,
+        };
         self.atmosphere.write_frame(&mut rs.frame, light);
         rs.begin_section(SKY);
         scene.begin(rs, width, height);
@@ -118,6 +131,7 @@ impl SkyFrame {
         rs.enable_fog();
         self.setup_fog(rs, 1, level, options);
         rs.end_section(SKY);
+        self.world_light = world_light;
     }
 
     /// Draws the clouds and lays the finished picture, with its bloom if wanted, onto the target that was bound when
