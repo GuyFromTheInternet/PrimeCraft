@@ -63,7 +63,7 @@ pub mod scheduled_ticks;
 pub use block_runtime::BlockRuntime;
 pub use entities::with_entity_query;
 pub use entity_arena::EntityArena;
-pub use level::{Level, LightRequestHook};
+pub use level::{Level, LightRequestHook, NoUpdateChange};
 pub use level_info::LevelInfo;
 pub use level_listener::LevelListener;
 pub use level_source::LevelSource;

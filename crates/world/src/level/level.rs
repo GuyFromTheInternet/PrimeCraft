@@ -100,6 +100,27 @@ pub struct Level {
     /// The light engine (WP08): the queued boxes and what it needs to settle them. In exact runs it holds only the queue,
     /// for b1.7.3's drain (WP24, [`LightMode::B173`]).
     light: LightEngine,
+    /// While set, [`Level::set_tile_no_update`], [`Level::set_data_no_update`] and
+    /// [`Level::set_tile_and_data_no_update`] note what each place held before a change they made. The client's level
+    /// (WP13) takes these notes to put a block back if the server does not confirm it: b1.7.3's `MultiPlayerLevel`
+    /// overrode the three methods to keep its `updatesToReset`.
+    pub no_update_log: Option<Vec<NoUpdateChange>>,
+    /// Entities are added, ticked and placed as though every chunk were loaded. b1.7.3's client asked its
+    /// `MultiPlayerChunkCache`, whose `hasChunk` answered true for every chunk: an entity the server sent beyond the
+    /// client's chunks still joined the level and moved, filed under an empty chunk that kept nothing. Only the
+    /// entity bookkeeping sees this; blocks, light and drawing still see the chunks there are. Set by the client's
+    /// level (WP13).
+    pub entities_everywhere: bool,
+}
+
+/// A place [`Level::no_update_log`] noted: what it held before a change.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NoUpdateChange {
+    pub x: i32,
+    pub y: i32,
+    pub z: i32,
+    pub tile: i32,
+    pub data: i32,
 }
 
 impl Level {
@@ -156,6 +177,8 @@ impl Level {
             chunks: ChunkMap::new(),
             light_request_hook: None,
             light: LightEngine::with_mode(LightMode::for_this_run()),
+            no_update_log: None,
+            entities_everywhere: false,
         };
         level.init_weather();
         level
@@ -333,7 +356,28 @@ impl Level {
         if !in_world(x, z) || !(0..128).contains(&y) {
             return false;
         }
-        self.chunk_set_tile_and_data(x >> 4, z >> 4, x & 15, y, z & 15, tile, data, true)
+        let old = self.before_no_update(x, y, z);
+        let changed = self.chunk_set_tile_and_data(x >> 4, z >> 4, x & 15, y, z & 15, tile, data, true);
+        self.after_no_update(old, changed)
+    }
+
+    /// What [`Level::no_update_log`] needs before a change: the place and what it holds.
+    fn before_no_update(&self, x: i32, y: i32, z: i32) -> Option<NoUpdateChange> {
+        self.no_update_log.is_some().then(|| NoUpdateChange {
+            x,
+            y,
+            z,
+            tile: self.get_tile(x, y, z),
+            data: self.get_data(x, y, z),
+        })
+    }
+
+    /// Notes `old` in [`Level::no_update_log`] if the change was made, and passes `changed` on.
+    fn after_no_update(&mut self, old: Option<NoUpdateChange>, changed: bool) -> bool {
+        if changed && let (Some(log), Some(old)) = (&mut self.no_update_log, old) {
+            log.push(old);
+        }
+        changed
     }
 
     /// `setTileNoUpdate`: as [`Level::set_tile_and_data_no_update`] with data 0, by `LevelChunk.setTile`'s rules.
@@ -341,7 +385,9 @@ impl Level {
         if !in_world(x, z) || !(0..128).contains(&y) {
             return false;
         }
-        self.chunk_set_tile(x >> 4, z >> 4, x & 15, y, z & 15, tile)
+        let old = self.before_no_update(x, y, z);
+        let changed = self.chunk_set_tile(x >> 4, z >> 4, x & 15, y, z & 15, tile);
+        self.after_no_update(old, changed)
     }
 
     /// `setData`: sets the data, then tells the listeners (blocks that send their data) or the neighbours.
@@ -361,8 +407,9 @@ impl Level {
         if !in_world(x, z) || !(0..128).contains(&y) {
             return false;
         }
+        let old = self.before_no_update(x, y, z);
         self.chunk_set_data(x >> 4, z >> 4, x & 15, y, z & 15, data);
-        true
+        self.after_no_update(old, true)
     }
 
     /// `setTile`: sets the block, then tells the listeners and the neighbours.
@@ -1249,7 +1296,7 @@ impl Level {
         let xc = mth::floor_f64(entity.base().x / 16.0);
         let zc = mth::floor_f64(entity.base().z / 16.0);
         let forced = entity.is_player();
-        if !forced && !self.has_chunk(xc, zc) {
+        if !forced && !self.entities_everywhere && !self.has_chunk(xc, zc) {
             return false;
         }
         let id = entity.id();
@@ -1393,7 +1440,7 @@ impl Level {
         let xc = mth::floor_f64(e.base().x);
         let zc = mth::floor_f64(e.base().z);
         let r = 32;
-        if !actual || self.has_chunks_at(xc - r, 0, zc - r, xc + r, 128, zc + r) {
+        if !actual || self.entities_everywhere || self.has_chunks_at(xc - r, 0, zc - r, xc + r, 128, zc + r) {
             {
                 let b = e.base_mut();
                 b.x_old = b.x;
@@ -1440,7 +1487,7 @@ impl Level {
                     e.base_mut().in_chunk = true;
                     chunk.add_entity(e.base_mut());
                 } else {
-                    e.base_mut().in_chunk = false;
+                    e.base_mut().in_chunk = self.entities_everywhere;
                 }
             }
         }
