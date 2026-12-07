@@ -1494,6 +1494,7 @@ dependencies = [
 name = "pc-world"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "pc-core",
  "pc-nbt",
  "thiserror 2.0.21",
