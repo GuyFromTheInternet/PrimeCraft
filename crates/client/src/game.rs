@@ -2,11 +2,11 @@
 //! ([`crate::app`]). Each frame runs the body of b1.7.3's `Minecraft.run()` loop: advance the timer, run the ticks that
 //! are due, draw at the partial tick.
 //!
-//! Shell state: it joins its integrated server, follows the server's clock, and draws the placeholder sky. The rest of
-//! `Minecraft` (screens, the level, the player, the renderers) arrives with the work packages.
+//! It joins its integrated server, follows the server's clock, and draws the sky over the spawn point through the
+//! render system ([`pc_render::sky::frame::SkyFrame`]). The rest of `Minecraft` (screens, the level, the player, the
+//! level's renderer) arrives with the work packages.
 
 use crate::config::ClientConfig;
-use crate::shell_sky;
 use crate::timer::Timer;
 use pc_assets::{AssetError, Assets, RgbaImage};
 use pc_audio::{SoundEngine, SoundOptions};
@@ -16,8 +16,12 @@ use pc_platform::keys;
 use pc_protocol::{
     ClientLink, ClientboundPacket, LinkError, LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket,
 };
-use pc_render::shell::{ShellScene, ShellSky};
+use pc_render::gpu::{RenderSystem, RenderTarget, SceneTarget};
+use pc_render::sky::frame::{SkyFrame, SkyView};
+use pc_render::sky::{NeutralLight, SkyCamera, SkyLevelState, SkyOptions};
+use pc_render::textures::Textures;
 use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface};
+use pc_world::dimension::Dimension;
 use std::time::Instant;
 use winit::event::{DeviceEvent, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -44,16 +48,29 @@ pub enum ClientError {
 #[allow(clippy::large_enum_variant, reason = "one per client, made once")]
 enum Output {
     Window { window: Window, surface: WindowSurface },
-    Offscreen { target: OffscreenTarget },
+    Offscreen { target: OffscreenTarget, frame: RenderTarget },
+}
+
+/// What draws the frame: the render system, the scene's picture, the textures and the sky. (b1.7.3: the parts of
+/// `Minecraft` that `GameRenderer` and `LevelRenderer` drew with.)
+struct Drawing {
+    rs: RenderSystem,
+    scene: SceneTarget,
+    textures: Textures,
+    sky: SkyFrame,
+    /// What the sky reads of the level. WP13: the client's level fills it (time, weather, dimension, light).
+    level: SkyLevelState,
+    /// Where the sky is seen from. WP13: the camera entity, once the player is ported.
+    camera: SkyCamera,
+    view: SkyView,
+    options: SkyOptions,
 }
 
 pub struct Client {
     pub timer: Timer,
     output: Output,
     gpu: Gpu,
-    #[allow(dead_code)]
-    assets: Assets,
-    scene: ShellScene,
+    drawing: Drawing,
     server: Option<Box<dyn LocalServer>>,
     connection: Option<ClientLink>,
     player: Option<EntityId>,
@@ -79,28 +96,45 @@ impl Client {
         let title = format!("PrimeCraft {}", env!("CARGO_PKG_VERSION"));
         let window = Window::create(event_loop, &title, config.width, config.height, true)?;
         let (gpu, surface) = Gpu::for_window(window.handle())?;
-        let format = surface.format();
-        Self::start(Output::Window { window, surface }, gpu, format, config, launcher, title)
+        Self::start(Output::Window { window, surface }, gpu, config, launcher, title)
     }
 
     /// Starts without a window, drawing into an offscreen frame of the configured size.
     pub fn start_offscreen(config: &ClientConfig, launcher: ServerLauncher) -> Result<Self, ClientError> {
         let gpu = Gpu::headless()?;
         let target = OffscreenTarget::new(&gpu, config.width, config.height);
+        let frame =
+            RenderTarget::new((target.view.clone(), OffscreenTarget::FORMAT), None, None, target.width, target.height);
         let title = String::new();
-        Self::start(Output::Offscreen { target }, gpu, OffscreenTarget::FORMAT, config, launcher, title)
+        Self::start(Output::Offscreen { target, frame }, gpu, config, launcher, title)
     }
 
     fn start(
         output: Output,
         gpu: Gpu,
-        format: wgpu::TextureFormat,
         config: &ClientConfig,
         mut launcher: ServerLauncher,
         title: String,
     ) -> Result<Self, ClientError> {
         let assets = Assets::locate()?;
-        let scene = ShellScene::new(&gpu, &assets, format)?;
+        let mut rs = RenderSystem::new(&gpu, &assets)?;
+        let scene = SceneTarget::new(&gpu, &assets)?;
+        let textures = Textures::new(&rs, assets.clone());
+        let sky = SkyFrame::new(&mut rs, &assets)?;
+        let dimension =
+            Dimension::get_new(0, config.world.seed).ok_or_else(|| ClientError::Other("no overworld".into()))?;
+        let mut level = SkyLevelState::new(dimension, config.world.seed);
+        level.time = config.world.start_time;
+        let drawing = Drawing {
+            rs,
+            scene,
+            textures,
+            sky,
+            level,
+            camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
+            view: SkyView::default(),
+            options: SkyOptions::default(),
+        };
         let mut sound = SoundEngine::new();
         if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
             sound.load_folder(&dir);
@@ -116,8 +150,7 @@ impl Client {
             timer: Timer::new(20.0),
             output,
             gpu,
-            assets,
-            scene,
+            drawing,
             server: Some(server),
             connection: Some(connection),
             player: None,
@@ -166,6 +199,7 @@ impl Client {
         self.handle_input();
         self.handle_packets();
         if self.player.is_some() {
+            self.tick_sky();
             // b1.7.3's MultiPlayerLevel counts its clock on between the server's time packets.
             self.level_time += 1;
             // b1.7.3's game mode ticks the music while a level is open.
@@ -200,6 +234,20 @@ impl Client {
         let _ = (window.mouse.get_dx(), window.mouse.get_dy());
     }
 
+    /// The sky's tick (`GameRenderer.tick`'s `atmosphere.tick()`), and the thunder it makes played where it is heard
+    /// (`LevelRenderer.playSound`).
+    fn tick_sky(&mut self) {
+        let d = &mut self.drawing;
+        d.level.time = self.level_time;
+        d.sky.atmosphere.tick(&d.level, &d.camera, &d.options);
+        for s in d.sky.atmosphere.take_sounds() {
+            let (dx, dy, dz) = (s.x - d.camera.x, s.y - d.camera.y, s.z - d.camera.z);
+            if pc_audio::in_hearing_range(dx * dx + dy * dy + dz * dz, s.volume) {
+                self.sound.play(s.name, s.x as f32, s.y as f32, s.z as f32, s.volume, s.pitch);
+            }
+        }
+    }
+
     fn handle_packets(&mut self) {
         let Some(connection) = &self.connection else { return };
         loop {
@@ -218,6 +266,9 @@ impl Client {
                     tracing::info!("joined as entity {} at {:?}", entity.0, spawn);
                     self.player = Some(entity);
                     self.level_time = level_time;
+                    // The sky is seen from the spawn point, at a player's eyes, until the player is ported (WP13).
+                    let (x, y, z) = (spawn.x as f64 + 0.5, spawn.y as f64 + 1.62, spawn.z as f64 + 0.5);
+                    self.drawing.camera = SkyCamera::at(x, y, z, 1.62);
                 }
                 ClientboundPacket::KeepAlive { id } => {
                     let _ = connection.send(ServerboundPacket::KeepAlive { id });
@@ -235,10 +286,7 @@ impl Client {
 
     /// Draws a frame at partial tick `a`.
     pub fn render(&mut self, a: f32) {
-        let td = shell_sky::time_of_day(self.level_time, a);
-        let sky = ShellSky { zenith: shell_sky::sky_colour(td), horizon: shell_sky::fog_colour(td), time_of_day: td };
-        let mut encoder =
-            self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("frame") });
+        self.drawing.level.time = self.level_time;
         match &mut self.output {
             Output::Window { window, surface } => {
                 if window.is_iconified() {
@@ -251,22 +299,19 @@ impl Client {
                 let Some(frame) = surface.acquire(&self.gpu) else { return };
                 let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let (width, height) = surface.size();
-                self.scene.draw(&self.gpu, &mut encoder, &view, width, height, &sky);
-                self.gpu.queue.submit([encoder.finish()]);
+                let target = RenderTarget::new((view, surface.format()), None, None, width, height);
+                self.drawing.draw(&target, a);
                 window.handle().pre_present_notify();
                 self.gpu.queue.present(frame);
             }
-            Output::Offscreen { target } => {
-                self.scene.draw(&self.gpu, &mut encoder, &target.view, target.width, target.height, &sky);
-                self.gpu.queue.submit([encoder.finish()]);
-            }
+            Output::Offscreen { frame, .. } => self.drawing.draw(frame, a),
         }
     }
 
     /// The last frame drawn offscreen; `None` when drawing to a window.
     pub fn read_frame(&self) -> Option<RgbaImage> {
         match &self.output {
-            Output::Offscreen { target } => Some(target.read(&self.gpu)),
+            Output::Offscreen { target, .. } => Some(target.read(&self.gpu)),
             Output::Window { .. } => None,
         }
     }
@@ -315,6 +360,25 @@ impl Client {
         }
         self.sound.destroy();
         self.running = false;
+    }
+}
+
+impl Drawing {
+    /// Draws the level's frame onto `target` (`GameRenderer.renderLevel`): the sky, the world, the clouds, and the
+    /// scene laid onto the target.
+    fn draw(&mut self, target: &RenderTarget, a: f32) {
+        let rs = &mut self.rs;
+        rs.begin_frame();
+        rs.bind_target(target);
+        rs.viewport(0, 0, target.width, target.height);
+        let size = (target.width, target.height);
+        let (scene, textures, level, camera) = (&mut self.scene, &mut self.textures, &self.level, &self.camera);
+        self.sky.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
+        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers), and WP16's light
+        // takes NeutralLight's place above.
+        // WP13: the client's level and player give the sky its level, camera and view, and the options their values.
+        self.sky.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
+        rs.end_frame();
     }
 }
 

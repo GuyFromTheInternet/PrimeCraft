@@ -7,7 +7,6 @@
 pub mod app;
 pub mod config;
 pub mod game;
-mod shell_sky;
 pub mod timer;
 
 pub use app::{run_offscreen, run_windowed};

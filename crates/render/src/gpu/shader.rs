@@ -18,7 +18,6 @@ pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("post/bloom_down.wgsl", &[]),
     ("post/bloom_up.wgsl", &[]),
     ("post/composite.wgsl", &[]),
-    ("shell/sky.wgsl", &[]),
     ("sky/dome.wgsl", &[]),
     ("sky/sun.wgsl", &[]),
     ("sky/milky_way.wgsl", &[]),
