@@ -173,8 +173,9 @@ RULES = [
      "faithful", "WP11", ""),
     (r"net/minecraft/world/level/Region", "pc-world", "!pc_world::level::region", None, "redesign", "WP14",
      "a read-only snapshot of a few chunks, for meshing off the game thread"),
-    (r"net/minecraft/world/level/(FoliageColor|GrassColor|WaterColor)", "pc-render", "pc_render::colormap", None,
-     "faithful", "WP14", "colormaps are textures: placeholders unless the user's pack has them"),
+    (r"net/minecraft/world/level/(FoliageColor|GrassColor|WaterColor)", "pc-world", "!pc_world::level::colormap", None,
+     "faithful", "WP14", "in pc-world, where the level and the section copies read the colours; pc_render::colormap "
+     "loads the pictures (placeholders unless the user's pack has them)"),
     (r"net/minecraft/world/level/LightColor", "pc-world", "!pc_world::light::light_color", None, "faithful",
      "WP02+WP14", "in pc-world, as Level, Entity and LiquidTile use it: WP02 has pack, FULL_BRIGHT and "
      "takesNeighbourLight; WP14 adds the rest to the same file"),

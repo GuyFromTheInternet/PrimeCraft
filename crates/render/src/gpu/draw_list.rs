@@ -174,6 +174,8 @@ enum Source {
     Buffer { buffer: u32, count: u32 },
     /// The terrain's multi-draw: vertices and section offsets, and the indirect commands.
     Terrain { vertices: u32, sections: u32, commands: u32, offset: u64, count: u32 },
+    /// One terrain section, where indirect draws cannot start at another instance: its offset is bound at its place.
+    TerrainSection { vertices: u32, sections: u32, section_offset: u64, base_vertex: i32, index_count: u32 },
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -360,6 +362,27 @@ impl DrawList {
             commands: self.buffer(commands),
             offset,
             count,
+        };
+        self.push(header, DrawKind::Triangles, source);
+    }
+
+    /// Records one terrain section's draw without an indirect command: `index_count` quad indices from vertex
+    /// `base_vertex` of `vertices`, with the [`vertex_layout::SectionOffset`] at byte `section_offset` of `sections`.
+    pub fn record_terrain_section(
+        &mut self,
+        header: DrawHeader,
+        vertices: &wgpu::Buffer,
+        sections: &wgpu::Buffer,
+        section_offset: u64,
+        base_vertex: i32,
+        index_count: u32,
+    ) {
+        let source = Source::TerrainSection {
+            vertices: self.buffer(vertices),
+            sections: self.buffer(sections),
+            section_offset,
+            base_vertex,
+            index_count,
         };
         self.push(header, DrawKind::Triangles, source);
     }
@@ -551,6 +574,13 @@ fn encode_pass(
                 rp.set_vertex_buffer(1, buffers[sections as usize].slice(..));
                 vertices = None;
                 rp.multi_draw_indexed_indirect(&buffers[commands as usize], offset, count);
+                continue;
+            }
+            Source::TerrainSection { vertices: v, sections, section_offset, base_vertex, index_count } => {
+                rp.set_vertex_buffer(0, buffers[v as usize].slice(..));
+                rp.set_vertex_buffer(1, buffers[sections as usize].slice(section_offset..));
+                vertices = None;
+                rp.draw_indexed(0..index_count, base_vertex, 0..1);
                 continue;
             }
         };

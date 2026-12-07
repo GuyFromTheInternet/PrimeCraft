@@ -1802,6 +1802,18 @@ impl LevelSource for Level {
     fn get_data(&self, x: i32, y: i32, z: i32) -> i32 {
         Level::get_data(self, x, y, z)
     }
+
+    /// `LevelSource.getGrassColor`: the grass colour map at the column's climate.
+    fn get_grass_color(&self, x: i32, z: i32) -> i32 {
+        let s = self.get_biome_source().sample(x, z);
+        crate::level::colormap::GRASS.get(s.temperature, s.downfall)
+    }
+
+    /// `LevelSource.getFoliageColor`: the foliage colour map at the column's climate.
+    fn get_foliage_color(&self, x: i32, z: i32) -> i32 {
+        let s = self.get_biome_source().sample(x, z);
+        crate::level::colormap::FOLIAGE.get(s.temperature, s.downfall)
+    }
 }
 
 #[cfg(test)]

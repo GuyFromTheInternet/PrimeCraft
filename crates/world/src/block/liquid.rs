@@ -201,10 +201,7 @@ macro_rules! liquid_methods {
         }
 
         fn get_light_color(&self, level: &dyn LevelSource, x: i32, y: i32, z: i32) -> i32 {
-            $crate::block::liquid::light_color_max(
-                level.get_light_color(x, y, z, 0),
-                level.get_light_color(x, y + 1, z, 0),
-            )
+            $crate::light::light_color::max(level.get_light_color(x, y, z, 0), level.get_light_color(x, y + 1, z, 0))
         }
 
         fn get_render_layer(&self) -> i32 {
@@ -232,11 +229,4 @@ pub fn liquid_should_render_face<B: Block + ?Sized>(
     } else {
         tile_should_render_face(b, level, x, y, z, face, shape)
     }
-}
-
-/// `LightColor.max` (WP14's `LightColor`, needed here): the brighter sky and block light of two packed lights.
-pub fn light_color_max(a: i32, b: i32) -> i32 {
-    let sky = (a & 0xFF0000).max(b & 0xFF0000);
-    let block = (a & 0xFF).max(b & 0xFF);
-    sky | block
 }

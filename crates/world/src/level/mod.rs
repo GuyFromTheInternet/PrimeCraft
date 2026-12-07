@@ -49,11 +49,13 @@
 //!   chunk meshing reads, and `get_light_color` packs light as [`crate::light::light_color`] does.
 
 pub mod block_runtime;
+pub mod colormap;
 pub mod entity_arena;
 pub mod level;
 pub mod level_info;
 pub mod level_listener;
 pub mod level_source;
+pub mod region;
 pub mod scheduled_ticks;
 
 pub use block_runtime::BlockRuntime;

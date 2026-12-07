@@ -293,10 +293,16 @@ impl Textures {
 
     /// The pixels of the image `name` (see the module documentation for names), read once and kept.
     pub fn load_pixels(&mut self, name: &str) -> Arc<Pixels> {
+        self.load_pixels_sized(name, PLACEHOLDER_SIZE)
+    }
+
+    /// The same, with a placeholder of `size` x `size` where the image has no file: for images that must be a size
+    /// of their own, such as the 256 x 256 colour maps. The first size asked for an image is the one kept.
+    pub fn load_pixels_sized(&mut self, name: &str, size: u32) -> Arc<Pixels> {
         if let Some(pixels) = self.pixels_map.get(name) {
             return pixels.clone();
         }
-        let (image, _, _) = self.read(name);
+        let (image, _, _) = self.read_sized(name, size);
         let pixels = Arc::new(Pixels {
             width: image.width as i32,
             height: image.height as i32,
@@ -361,6 +367,10 @@ impl Textures {
 
     /// The image a name stands for, and whether it is read smoothly and clamped.
     fn read(&self, name: &str) -> (RgbaImage, bool, bool) {
+        self.read_sized(name, PLACEHOLDER_SIZE)
+    }
+
+    fn read_sized(&self, name: &str, size: u32) -> (RgbaImage, bool, bool) {
         let (path, strip, blur, clamp) = if let Some(rest) = name.strip_prefix("##") {
             (rest, true, false, false)
         } else if let Some(rest) = name.strip_prefix("%clamp%") {
@@ -370,7 +380,7 @@ impl Textures {
         } else {
             (name, false, false, false)
         };
-        let image = self.assets.texture(normalise(path), PLACEHOLDER_SIZE);
+        let image = self.assets.texture(normalise(path), size);
         (if strip { make_strip(&image) } else { image }, blur, clamp)
     }
 
