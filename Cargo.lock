@@ -1619,8 +1619,11 @@ name = "pc-protocol"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "flate2",
  "pc-core",
+ "pc-nbt",
  "pc-world",
+ "rayon",
  "thiserror 2.0.21",
  "tracing",
 ]

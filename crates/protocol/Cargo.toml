@@ -8,8 +8,11 @@ publish.workspace = true
 
 [dependencies]
 pc-core.workspace = true
+pc-nbt.workspace = true
 pc-world.workspace = true
 crossbeam-channel.workspace = true
+flate2.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

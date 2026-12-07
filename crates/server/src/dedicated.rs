@@ -1,20 +1,22 @@
-//! The dedicated server: the loop on the main thread, a console on another.
-//!
-//! The network listener (TCP links into the same `incoming` channel the integrated server uses) is its own work
-//! package; until it lands the dedicated server runs the world with nobody able to join.
+//! The dedicated server: the loop on the main thread, a console on another, and a listener whose TCP links join the
+//! loop through the same `incoming` channel the integrated server's in-memory link does.
 
+use crate::net::{AcceptorConfig, ConnectionAcceptor};
 use crate::server::MinecraftServer;
 use crate::stats::Stats;
 use pc_protocol::WorldSettings;
 use std::io::BufRead;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-/// Runs a dedicated server for `settings` until `stop` is typed on the console (or stdin closes).
-pub fn run_dedicated(settings: WorldSettings) {
+/// Runs a dedicated server for `settings`, listening on `address`, until `stop` is typed on the console (or stdin
+/// closes). Fails only if it cannot listen.
+pub fn run_dedicated(settings: WorldSettings, address: SocketAddr) -> std::io::Result<()> {
     let stop = Arc::new(AtomicBool::new(false));
     let stats = Arc::new(Stats::default());
-    let (_incoming_tx, incoming) = crossbeam_channel::unbounded();
+    let (incoming_tx, incoming) = crossbeam_channel::unbounded();
+    let mut acceptor = ConnectionAcceptor::bind(address, AcceptorConfig::default(), incoming_tx)?;
 
     let console_stop = stop.clone();
     let console_stats = stats.clone();
@@ -35,4 +37,6 @@ pub fn run_dedicated(settings: WorldSettings) {
     });
 
     MinecraftServer::new(settings, incoming, stats).run(&stop);
+    acceptor.stop();
+    Ok(())
 }
