@@ -56,7 +56,7 @@ each one when the second package merges:
 | WP | name | status |
 |---|---|---|
 | WP00 | shell | done |
-| WP01 | NBT, region files, level.dat | in progress (wave 1) |
+| WP01 | NBT, region files, level.dat | done |
 | WP02 | world core | in progress (wave 1) |
 | WP03 | noise, biomes, dimensions, terrain | done |
 | WP04 | GPU layer, textures, core shaders | in progress (wave 1) |
@@ -357,6 +357,11 @@ From WP03 (docs/reports/WP03.md):
 - player files (`PlayerIO`), saved data (`SavedDataStorage`), `session.lock`;
 - an IO thread that loads and saves without blocking the tick thread (E7).
 
+From WP01 (docs/reports/WP01.md):
+- **The region file cache.** `RegionFiles` closes every file when 256 are open, as Java's cache did. An LRU cache is
+  better here and changes nothing on disk.
+- **Region IO errors.** Log them and carry on, as b1.7.3 did. A damaged region file must never stop the server.
+
 **Acceptance**
 - **Compatibility both ways:**
   - a world saved by the Java game loads, and saving it again gives byte-identical uncompressed chunk NBT;
@@ -524,7 +529,9 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 - `Font`: the same metrics and wrapping; the user's font texture or a built-in placeholder;
 - the HUD;
 - every screen, with the same layout and text;
-- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`. Changing the sound or music volume calls
+- `Options` reading and writing `options.txt` compatibly, and `KeyMapping`. Java writes floats there with
+  `Float.toString`. WP01 ported that exactly as `pc_nbt::snbt::java_num`: move it to `pc_core::java` rather than
+  write it again. Changing the sound or music volume calls
   `SoundEngine::update_options`;
 - languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
 - texture packs;
