@@ -43,8 +43,10 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges:
-- **WP02 + WP15:** the sky's level inputs (WP15's report names them) implemented for the level.
+each one when the second package merges. None is open now.
+
+Moved at WP15's merge:
+- **WP02 + WP15** became WP13's: the client's level implements the sky's `SkyLevel` (WP13's section).
 
 Closed at WP02's merge:
 - **WP02 + WP03:**
@@ -89,7 +91,7 @@ Closed at WP02's merge:
 | WP12 | protocol | wave 3 |
 | WP13 | client play | wave 4 |
 | WP14 | terrain rendering | in progress (wave 2) |
-| WP15 | sky and atmosphere | in progress (wave 2, started at WP04's merge) |
+| WP15 | sky and atmosphere | done |
 | WP16 | world light and shadows | wave 3 |
 | WP17 | entity, item and hand rendering | wave 3 |
 | WP18 | weather and particles | wave 3 |
@@ -476,7 +478,12 @@ From WP02 (docs/reports/WP02.md):
   - level sounds through `in_hearing_range`;
   - records;
 - the animated textures' world (docs/reports/WP04.md): fill `pc_render::ptexture::AnimationContext` each tick (time
-  of day, fog, spawn, the player's x, z and yaw) and call `Textures::tick`, as `Minecraft.tick` did.
+  of day, fog, spawn, the player's x, z and yaw) and call `Textures::tick`, as `Minecraft.tick` did;
+- the sky's inputs (docs/reports/WP15.md, "Interfaces"), replacing the `SkyLevelState` the client fills today with
+  the server's time, clear weather and full sky light:
+  - `pc_render::sky::SkyLevel` implemented for the client's level, with the Java's method names;
+  - `SkyCamera` and `SkyView` from the player, where the client now stands a camera at the spawn point;
+  - the fog under water and in lava, through `Atmosphere::liquid_color`, once there is a player.
 
 **Acceptance**
 - the local player's movement matches the JVM tick by tick on test terrain, for the same inputs;
@@ -578,6 +585,11 @@ WP17's `GameRenderer` takes the frame over later.
 From WP04 (docs/reports/WP04.md): the shadow moments bind through `FrameInputs::set_shadow_moments`, and the light
 volumes through `FrameInputs::set_light_volume`. `pipelines.rs` notes a bind group conflict for the shadow map.
 
+From WP15 (docs/reports/WP15.md): implement `pc_render::sky::WorldLightColor` (`color_at(sky, block)`) for
+`WorldLight`, in place of the `NeutralLight` the client passes today; `worldLight.update` goes at the `// WP16:` mark
+in `crates/render/src/sky/frame.rs`. The sun's direction for `SunShadow` is the atmosphere's `sun_x`, `sun_y`, `sun_z`
+and `sun_height`.
+
 **Acceptance**
 - the numbers each computes on the CPU match the JVM for test scenes;
 - shadow frames look right in offscreen screenshots.
@@ -600,6 +612,14 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 - the map's drawing;
 - item icons registered on the item atlas (docs/reports/WP04.md). The clock and compass animate from the
   `AnimationContext` the client fills (WP13).
+
+From WP15 (docs/reports/WP15.md):
+- `pc_render::sky::frame` does `GameRenderer`'s part of the frame for now: `setupClearColor`, `setupCamera`,
+  `writeCamera`, `setupFog`, and the start and end of `renderLevel`. Move them into `GameRenderer`, adding bobbing,
+  the hurt shake and the fog in liquids.
+- Anaglyph's two eyes: the sky's parts already take the eye.
+- The rainbow tesselates about 20,000 vertices each frame, as the Java does: 0.56 ms of CPU while it shows. Building
+  it once would change no pixel. Measure and decide once the frame is yours.
 
 **Acceptance**
 - model geometry and animation poses match the JVM for sampled times;
@@ -624,6 +644,9 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 Java renderer methods make particles: `LevelRenderer.addParticle` (by name) and `GameRenderer.tickRain` (splashes).
 pc-render cannot build pc-client's particles, so both move to the client's particle engine.
 
+From WP15 (docs/reports/WP15.md): the atmosphere stores what Java passed to `air.tick(wind, angle)` in `air_wind` and
+`air_angle`, at a `// WP18:` mark; give it its `Wind` there. Rain streaks are yours.
+
 **Acceptance**
 - particle motion matches the JVM tick by tick for the same random and wind;
 - wind fields match at sampled points.
@@ -643,6 +666,8 @@ pc-render cannot build pc-client's particles, so both move to the client's parti
   write it again. Changing the sound or music volume calls
   `SoundEngine::update_options`;
 - languages: copy `lang/*.lang` and `languages.txt` in, Russian included;
+- `EffectsScreen` holds the mist, aurora and wetness still, and sends shooting stars, through the atmosphere's forced
+  values and `add_shooting_star` (docs/reports/WP15.md);
 - texture packs. Java's `BufferedImage.getRGB` reads grayscale PNGs through a linear gray colour space, and pc-assets
   decodes them as sRGB gray. No PrimeCraft texture is gray, but a user's pack could be: match Java here
   (docs/reports/WP04.md);
@@ -679,7 +704,9 @@ pc-render cannot build pc-client's particles, so both move to the client's parti
 **Delivers**
 - every command of the Java harness, with the same arguments and replies;
 - scripts, the socket protocol, screenshots, `report.txt`;
-- the Java suites (`tools/harness/suites/*.txt`) run unchanged.
+- the Java suites (`tools/harness/suites/*.txt`) run unchanged. The `atmosphere` command has the atmosphere's
+  forced values, `settle` and `add_shooting_star` (docs/reports/WP15.md); `crates/render/examples/sky_scene.rs`
+  shows the sky's inputs from flags.
 
 **Acceptance**
 - the Java suites pass;
