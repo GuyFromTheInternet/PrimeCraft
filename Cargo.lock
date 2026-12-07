@@ -1601,6 +1601,7 @@ name = "pc-nbt"
 version = "0.1.0"
 dependencies = [
  "flate2",
+ "pc-core",
  "thiserror 2.0.21",
 ]
 
