@@ -99,6 +99,9 @@ pub struct Level {
     /// Hears every light update request before the light engine does, with its layer and box: for tests and tools
     /// that check the requests against Java's.
     pub light_request_hook: Option<LightRequestHook>,
+    /// Grows saplings into trees with pc-worldgen's features: the server installs it (WP09). Without it no sapling
+    /// grows.
+    pub tree_grower: Option<crate::block::sapling::TreeGrower>,
     /// The light engine (WP08): the queued boxes and what it needs to settle them. In exact runs it holds only the queue,
     /// for b1.7.3's drain (WP24, [`LightMode::B173`]).
     light: LightEngine,
@@ -158,6 +161,7 @@ impl Level {
             listeners: Vec::new(),
             chunks: ChunkMap::new(),
             light_request_hook: None,
+            tree_grower: None,
             light: LightEngine::with_mode(LightMode::for_this_run()),
         };
         level.init_weather();

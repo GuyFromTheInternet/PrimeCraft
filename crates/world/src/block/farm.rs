@@ -1,9 +1,14 @@
-//! `world.level.tile.FarmTile`: farmland, a sixteenth low, dry or wet (data above 0). Drying and trampling are WP05's.
+//! `world.level.tile.FarmTile`: farmland, a sixteenth low, dry or wet (data above 0). It dries out away from water,
+//! turns back to dirt when trampled, covered or dry without crops.
 
 use super::{Block, BlockProps, Icon, blocks};
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
+use crate::entity::Entity;
+use crate::ids::block as tile;
+use crate::level::Level;
+use pc_core::JavaRandom;
 
 pub struct FarmBlock {
     props: BlockProps,
@@ -18,10 +23,72 @@ impl FarmBlock {
                 .set_light_block(255),
         }
     }
+
+    /// `isUnderCrops`: wheat on it.
+    fn is_under_crops(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        let r = 0;
+        for xx in x - r..=x + r {
+            for zz in z - r..=z + r {
+                if level.get_tile(xx, y + 1, zz) == tile::CROPS {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    /// `isNearWater`: water within 4 blocks across, at its height or one up.
+    fn is_near_water(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        for xx in x - 4..=x + 4 {
+            for yy in y..=y + 1 {
+                for zz in z - 4..=z + 4 {
+                    if *level.get_material(xx, yy, zz) == material::WATER {
+                        return true;
+                    }
+                }
+            }
+        }
+        false
+    }
 }
 
 impl Block for FarmBlock {
     block_props!();
+
+    /// One time in five: wet again near water or in rain; otherwise a step drier, and dirt once dry without crops.
+    fn tick(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        if level.random.next_int_bounded(5) == 0 {
+            if !self.is_near_water(level, x, y, z) && !level.is_raining_on(x, y + 1, z) {
+                let moisture = level.get_data(x, y, z);
+                if moisture > 0 {
+                    level.set_data(x, y, z, moisture - 1);
+                } else if !self.is_under_crops(level, x, y, z) {
+                    level.set_tile(x, y, z, tile::DIRT);
+                }
+            } else {
+                level.set_data(x, y, z, 7);
+            }
+        }
+    }
+
+    /// Trampled back to dirt one time in four, by any entity.
+    fn step_on(&self, level: &mut Level, x: i32, y: i32, z: i32, _entity: &mut dyn Entity) {
+        if level.random.next_int_bounded(4) == 0 {
+            level.set_tile(x, y, z, tile::DIRT);
+        }
+    }
+
+    /// Dirt again under anything solid.
+    fn neighbor_changed(&self, level: &mut Level, x: i32, y: i32, z: i32, _type: i32) {
+        if level.get_material(x, y + 1, z).is_solid() {
+            level.set_tile(x, y, z, tile::DIRT);
+        }
+    }
+
+    /// Dirt's drop.
+    fn get_resource(&self, _data: i32, random: &mut JavaRandom) -> i32 {
+        blocks().block(tile::DIRT).get_resource(0, random)
+    }
 
     /// Entities stand on a full block, though it is drawn lower.
     fn get_aabb(&self, _level: &dyn LevelSource, x: i32, y: i32, z: i32) -> Option<Aabb> {
