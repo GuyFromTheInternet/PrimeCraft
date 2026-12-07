@@ -342,9 +342,20 @@ public class ParticleRef {
             return this.chunks.containsKey(key(x, z));
         }
 
+        /** One empty chunk for every place it holds none, as the game's chunk caches keep one. */
+        LevelChunk empty;
+
         public LevelChunk getChunk(int x, int z) {
             LevelChunk c = this.chunks.get(key(x, z));
-            return c != null ? c : new EmptyLevelChunk(this.level, new byte[32768], x, z);
+            if (c != null) {
+                return c;
+            }
+
+            if (this.empty == null) {
+                this.empty = new EmptyLevelChunk(this.level, new byte[32768], 0, 0);
+            }
+
+            return this.empty;
         }
 
         public LevelChunk create(int x, int z) {
@@ -1158,6 +1169,9 @@ public class ParticleRef {
                     0.0, 0.0);
             }
 
+            // The game's loop empties the pools of temporary boxes and vectors every frame (Minecraft.run).
+            net.minecraft.world.phys.AABB.resetPool();
+            Vec3.resetPool();
             long start = System.nanoTime();
             engine.tick();
             if (t >= warm) {
@@ -1171,8 +1185,14 @@ public class ParticleRef {
             sum += v;
         }
 
-        line("bench", count, ticks, "mean_ms", String.format("%.3f", sum / 1e6 / ticks), "median_ms",
-            String.format("%.3f", timed[ticks / 2] / 1e6), "ns_per_particle_tick", String.format("%.1f", (double)sum / ticks / count));
+        int alive = 0;
+        for (List<Particle> l : layers(engine)) {
+            alive += l.size();
+        }
+
+        line("bench", count, ticks, "mean_ms", String.format(java.util.Locale.ROOT, "%.3f", sum / 1e6 / ticks), "median_ms",
+            String.format(java.util.Locale.ROOT, "%.3f", timed[ticks / 2] / 1e6), "ns_per_particle_tick",
+            String.format(java.util.Locale.ROOT, "%.1f", (double)sum / ticks / alive), "(of " + alive + " particles at the end)");
     }
 
     public static void main(String[] args) throws Exception {

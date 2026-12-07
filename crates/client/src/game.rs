@@ -376,6 +376,8 @@ impl Drawing {
         self.sky.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
         // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers), and WP16's light
         // takes NeutralLight's place above.
+        // WP18: with the particles, through `render_level_with(.., &mut particles.frame(camera, a))`; then the rain and
+        // the snow (`WeatherRenderer::render_weather`), before `finish`. docs/reports/WP18.md has the ticks' calls.
         // WP13: the client's level and player give the sky its level, camera and view, and the options their values.
         self.sky.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
         rs.end_frame();
