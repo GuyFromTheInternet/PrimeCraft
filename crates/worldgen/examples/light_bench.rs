@@ -2,7 +2,7 @@
 //! Run it in release:
 //!
 //! ```sh
-//! cargo run --release -p pc-worldgen --example light_bench [chunks-per-side]
+//! cargo run --release -p pc-worldgen --example light_bench [chunks-per-side] [b173]
 //! ```
 //!
 //! - **New chunks**: a square of chunks lit on their own ([`light_chunk`]), on this thread and on rayon's pool.
@@ -14,6 +14,9 @@
 //!   Java bench prints them.
 //!
 //! Both chunk timings are repeated too: the square is lit [`RUNS`] times and the median printed.
+//!
+//! With `b173`, the dig runs with b1.7.3's light ([`LightMode::B173`], WP24, for exact runs) and each drain loops
+//! until `update_lights` answers false, as LightRef's does; the new chunks are not timed, since that light lights none.
 
 use pc_core::pos::ChunkPos;
 use pc_world::chunk::LevelChunk;
@@ -21,7 +24,7 @@ use pc_world::dimension::{Dimension, DimensionKind};
 use pc_world::ids::block as ids;
 use pc_world::level::{Level, LevelInfo};
 use pc_world::light::rules::{LightView, rule_value};
-use pc_world::light::{ChunkLightScratch, LightLayer, light_chunk};
+use pc_world::light::{ChunkLightScratch, LightLayer, LightMode, light_chunk};
 use pc_worldgen::{ChunkGenerator, TerrainScratch, level_source_for, new_chunk_blocks};
 use rayon::prelude::*;
 use std::time::Instant;
@@ -125,9 +128,19 @@ fn new_chunks(generator: &ChunkGenerator, side: i32) {
     );
 }
 
+/// Drains the light until `update_lights` answers false (once for the engine), answering how many calls it took.
+fn drain(level: &mut Level) -> u32 {
+    let mut calls = 1;
+    while level.update_lights() {
+        calls += 1;
+    }
+    calls
+}
+
 /// One dig on a new level; answers the ms per chunk of lighting and joining new chunks, then each phase's ms.
-fn dig(generator: &ChunkGenerator, ox: i32, oz: i32, print: bool) -> [f64; 4] {
+fn dig(generator: &ChunkGenerator, ox: i32, oz: i32, mode: LightMode, print: bool) -> [f64; 4] {
     let mut level = Level::new(LevelInfo::new(SEED, "bench"), DimensionKind::Normal);
+    level.set_light_mode(mode);
     let (cx0, cz0) = ((ox - DIG_R - 32) >> 4, (oz - DIG_R - 32) >> 4);
     let (cx1, cz1) = ((ox + DIG_R + 32) >> 4, (oz + DIG_R + 32) >> 4);
     let mut scratch = TerrainScratch::new();
@@ -140,7 +153,7 @@ fn dig(generator: &ChunkGenerator, ox: i32, oz: i32, print: bool) -> [f64; 4] {
             level.recalc_heightmap_detached(&mut chunk);
             level.insert_chunk(Box::new(chunk));
             let t = Instant::now();
-            level.update_lights();
+            drain(&mut level);
             light += ms(t);
             made += 1;
         }
@@ -185,13 +198,13 @@ fn dig(generator: &ChunkGenerator, ox: i32, oz: i32, print: bool) -> [f64; 4] {
         let edits = ms(t);
         let pending = level.get_pending_light_updates();
         let t = Instant::now();
-        level.update_lights();
+        let calls = drain(&mut level);
         let run = ms(t);
         times[k + 1] = run;
         let stats = level.light_engine().stats;
         if print {
             println!(
-                "  {name:<9} edits {edits:8.2} ms, {pending:7} boxes queued, update_lights {run:7.2} ms ({} checked, {} \
+                "  {name:<9} edits {edits:8.2} ms, {pending:7} boxes queued, update_lights {run:7.2} ms in {calls} calls ({} checked, {} \
                  removed, {} raised); then off the rule: sky {}, block {}",
                 stats.checked,
                 stats.removed,
@@ -205,12 +218,16 @@ fn dig(generator: &ChunkGenerator, ox: i32, oz: i32, print: bool) -> [f64; 4] {
 }
 
 fn main() {
-    let side: i32 = std::env::args().nth(1).map_or(32, |s| s.parse().expect("chunks per side"));
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let mode = if args.iter().any(|a| a == "b173") { LightMode::B173 } else { LightMode::Engine };
+    let side: i32 = args.iter().find(|a| *a != "b173").map_or(32, |s| s.parse().expect("chunks per side"));
     let generator = level_source_for(&Dimension::new(DimensionKind::Normal, SEED), SEED);
-    println!("rust, seed {SEED}, unpopulated terrain");
-    new_chunks(&generator, side);
-    dig(&generator, 2000, 2000, false);
-    let runs: Vec<[f64; 4]> = (0..RUNS).map(|i| dig(&generator, 3000, 3000, i == 0)).collect();
+    println!("rust, seed {SEED}, unpopulated terrain, light {mode:?}");
+    if mode == LightMode::Engine {
+        new_chunks(&generator, side);
+    }
+    dig(&generator, 2000, 2000, mode, false);
+    let runs: Vec<[f64; 4]> = (0..RUNS).map(|i| dig(&generator, 3000, 3000, mode, i == 0)).collect();
     let m = |k: usize| median(runs.iter().map(|r| r[k]).collect());
     println!(
         "medians of {RUNS} digs: new chunks {:.3} ms each; update_lights cavern {:.2} ms, glowstone {:.2} ms, opened \

@@ -24,7 +24,8 @@
 //!   still ticks, as the Java object did.
 //! - **Light** lives in the chunk sections, and the level reads and writes it with plain accessors. The level holds
 //!   the light engine ([`crate::light::engine`]): [`Level::update_light`] queues b1.7.3's boxes, and
-//!   [`Level::update_lights`] settles the light where b1.7.3 drained its queue.
+//!   [`Level::update_lights`] settles the light where b1.7.3 drained its queue. In exact runs it drains the queue as
+//!   b1.7.3 did instead ([`crate::light::LightMode::B173`], WP24).
 //!
 //! # For the work packages that build on it
 //!

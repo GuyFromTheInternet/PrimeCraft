@@ -21,17 +21,20 @@ import net.minecraft.world.level.storage.MemoryLevelStorage;
 import net.minecraft.world.level.tile.Tile;
 
 /**
- * Light reference data for WP08 (the light engine) from the Java game's classes, for
- * crates/world/tests/light_parity.rs, and the Java side of the big-dig measurement.
+ * Light reference data for WP08 (the light engine) and WP24 (b1.7.3's light in exact runs) from the Java game's
+ * classes, for crates/world/tests/light_parity.rs, crates/world/tests/light_b173.rs and
+ * crates/worldgen/tests/light_dig_b173.rs, and the Java side of the big-dig measurement.
  *
  *   JAVA="C:/Program Files/Java/jdk-25/bin/java.exe"
  *   CP=D:/Downoloads/MinecraftMod/minecraft/bin
  *   "$JAVA" -cp $CP tools/java-ref/LightRef.java data crates/world/tests/data
+ *   "$JAVA" -cp $CP tools/java-ref/LightRef.java dig crates/worldgen/tests/data
  *   "$JAVA" -cp $CP tools/java-ref/LightRef.java bench
  *   "$JAVA" -cp $CP tools/java-ref/LightRef.java gendiff
  *
- * "data" writes light_<scene>.bin.gz for each scene, each through a .new file renamed at the end. "bench" times
- * b1.7.3's relighting of the big dig (RESEARCH.md section 2). "gendiff" counts the blocks population places
+ * "data" writes light_<scene>.bin.gz and light_<scene>_natural.bin.gz for each scene, each through a .new file
+ * renamed at the end. "dig" writes light_dig_b173.txt.gz: b1.7.3's light through the big dig (see digData). "bench"
+ * times b1.7.3's relighting of the big dig (RESEARCH.md section 2). "gendiff" counts the blocks population places
  * differently when it reads converged light instead of the light b1.7.3 has at that moment.
  *
  * Each scene is a Level on a chunk source of our own (GenSource) that wraps the dimension's real level source and
@@ -59,6 +62,17 @@ import net.minecraft.world.level.tile.Tile;
  *     (byte).
  * Op kinds: 0 setTileAndDataRaw, 1 setTile, 2 setTileAndData, 3 setTileNoUpdate, 4 setDataNoUpdate.
  * Edits use the raw write (no block reactions, which are WP05's) except where the block cannot react.
+ *
+ * The natural file holds b1.7.3's own light for every loaded chunk, so that a port of b1.7.3's drain can start from
+ * it and follow the same stages (WP24). The stages are those of the scene's file, in the same order:
+ *   "PCNATUR1", UTF scene,
+ *   for each loaded chunk, x-major: heightmap[256], skyLight[16384], blockLight[16384], as generation left them with
+ *     the queue drained,
+ *   int stages, then for each: UTF name, int boxes queued before the drain, int updateLights() calls the drain took,
+ *     then for each loaded chunk, x-major: the heightmap as a byte diff from the last stage's (int count, then int
+ *     index and byte value for each byte that differs), then sky and block light as nibble diffs from the last
+ *     stage's natural light.
+ * Settling between stages does not touch it: the natural light is put back and the queue is empty afterwards.
  *
  * Keep this file ASCII.
  */
@@ -184,6 +198,15 @@ public class LightRef {
     static void drain(Level level) {
         while (level.updateLights()) {
         }
+    }
+
+    /** drain, answering how many updateLights() calls it took. */
+    static int drainCounting(Level level) {
+        int calls = 0;
+        do {
+            calls++;
+        } while (level.updateLights());
+        return calls;
     }
 
     /** Makes the chunks cx0..cx1 by cz0..cz1, x-major, draining the light queue after each. */
@@ -555,6 +578,7 @@ public class LightRef {
         int lx0 = scene.ccx - 2, lz0 = scene.ccz - 2, lx1 = scene.ccx + 2, lz1 = scene.ccz + 2;
         int kx0 = scene.ccx - 1, kz0 = scene.ccz - 1, kx1 = scene.ccx + 1, kz1 = scene.ccz + 1;
         generate(level, lx0, lz0, lx1, lz1);
+        naturalLog = new NaturalLog(level, scene.name, lx0, lz0, lx1, lz1);
 
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         DataOutputStream out = new DataOutputStream(bytes);
@@ -588,8 +612,14 @@ public class LightRef {
         data[stageCountPos + 2] = (byte) (stageCount >>> 8);
         data[stageCountPos + 3] = (byte) stageCount;
 
-        File file = new File(dir, "light_" + scene.name + ".bin.gz");
-        File tmp = new File(dir, "light_" + scene.name + ".bin.gz.new");
+        writeGzip(new File(dir, "light_" + scene.name + ".bin.gz"), data);
+        writeGzip(new File(dir, "light_" + scene.name + "_natural.bin.gz"), naturalLog.finish());
+        naturalLog = null;
+    }
+
+    /** Writes data gzipped through a .new file renamed at the end, so a failed run leaves no truncated file. */
+    static void writeGzip(File file, byte[] data) throws IOException {
+        File tmp = new File(file.getPath() + ".new");
         try (GZIPOutputStream gz = new GZIPOutputStream(new FileOutputStream(tmp))) {
             gz.write(data);
         }
@@ -600,6 +630,89 @@ public class LightRef {
             throw new IOException("cannot rename " + tmp);
         }
         System.err.printf("%s: %d bytes, %d gzipped%n", file.getName(), data.length, file.length());
+    }
+
+    /** The scene being written's natural log, which writeStage adds each stage to. */
+    static NaturalLog naturalLog;
+
+    /** b1.7.3's own light for every loaded chunk, stage by stage: the natural file (see the class comment). */
+    static class NaturalLog {
+        final ByteArrayOutputStream head = new ByteArrayOutputStream();
+        final ByteArrayOutputStream body = new ByteArrayOutputStream();
+        final DataOutputStream out = new DataOutputStream(this.body);
+        final RefLevel level;
+        final int lx0, lz0, lx1, lz1;
+        /** Each loaded chunk's heightmap, sky light and block light as last written, x-major. */
+        final List<byte[][]> last = new ArrayList<>();
+        int stages;
+
+        NaturalLog(RefLevel level, String scene, int lx0, int lz0, int lx1, int lz1) throws IOException {
+            this.level = level;
+            this.lx0 = lx0;
+            this.lz0 = lz0;
+            this.lx1 = lx1;
+            this.lz1 = lz1;
+            DataOutputStream h = new DataOutputStream(this.head);
+            h.writeBytes("PCNATUR1");
+            h.writeUTF(scene);
+            for (LevelChunk c : this.chunks()) {
+                byte[][] now = state(c);
+                for (byte[] a : now) {
+                    h.write(a);
+                }
+                this.last.add(now);
+            }
+            h.flush();
+        }
+
+        List<LevelChunk> chunks() {
+            List<LevelChunk> list = new ArrayList<>();
+            for (int cx = this.lx0; cx <= this.lx1; cx++) {
+                for (int cz = this.lz0; cz <= this.lz1; cz++) {
+                    list.add(this.level.source.chunks.get(key(cx, cz)));
+                }
+            }
+            return list;
+        }
+
+        static byte[][] state(LevelChunk c) {
+            return new byte[][]{c.heightmap.clone(), c.skyLight.data.clone(), c.blockLight.data.clone()};
+        }
+
+        void stage(String name, int pending, int calls) throws IOException {
+            this.out.writeUTF(name);
+            this.out.writeInt(pending);
+            this.out.writeInt(calls);
+            List<LevelChunk> list = this.chunks();
+            for (int i = 0; i < list.size(); i++) {
+                byte[][] now = state(list.get(i));
+                byte[][] was = this.last.get(i);
+                int n = 0;
+                for (int j = 0; j < 256; j++) {
+                    n += was[0][j] != now[0][j] ? 1 : 0;
+                }
+                this.out.writeInt(n);
+                for (int j = 0; j < 256; j++) {
+                    if (was[0][j] != now[0][j]) {
+                        this.out.writeInt(j);
+                        this.out.writeByte(now[0][j]);
+                    }
+                }
+                writeDiff(this.out, was[1], now[1]);
+                writeDiff(this.out, was[2], now[2]);
+                this.last.set(i, now);
+            }
+            this.stages++;
+        }
+
+        byte[] finish() throws IOException {
+            this.out.flush();
+            DataOutputStream h = new DataOutputStream(this.head);
+            h.writeInt(this.stages);
+            h.write(this.body.toByteArray());
+            h.flush();
+            return this.head.toByteArray();
+        }
     }
 
     /** An editor that writes each stage out when the script begins the next one. */
@@ -667,7 +780,11 @@ public class LightRef {
 
     /** Drains the queue, records the stage's ops and both states of the light, and puts the natural light back. */
     static int writeStage(RefLevel level, Stage stage, DataOutputStream out, int kx0, int kz0, int kx1, int kz1, int lx0, int lz0, int lx1, int lz1, String scene) throws IOException {
-        drain(level);
+        int pending = level.getPendingLightUpdates();
+        int calls = drainCounting(level);
+        if (naturalLog != null) {
+            naturalLog.stage(stage.name, pending, calls);
+        }
         out.writeUTF(stage.name);
         out.writeInt(stage.ops.size());
         for (Op op : stage.ops) {
@@ -791,9 +908,10 @@ public class LightRef {
                     writeScene(scene, dir);
                 }
             }
+            case "dig" -> digData(args);
             case "bench" -> bench();
             case "gendiff" -> gendiff(args);
-            default -> throw new IllegalArgumentException("mode: data, bench or gendiff");
+            default -> throw new IllegalArgumentException("mode: data, dig, bench or gendiff");
         }
     }
 
@@ -914,6 +1032,84 @@ public class LightRef {
         times[3] = phase(level, "opened", print, rx0, rz0, rx1, rz1, () -> fillNoUpdate(level, ox - DIG_R, oy - 19, oz - DIG_R, ox + DIG_R, oy - 2, oz + DIG_R, 0)) / 1e6;
         times[4] = times[1] + times[2] + times[3];
         return times;
+    }
+
+    /**
+     * b1.7.3's light through the big dig at (3000, 3000), untimed, for crates/worldgen/tests/light_dig_b173.rs (WP24).
+     * The same chunks are made and the same edits made as in benchDig, each followed by draining the queue. Written as
+     * text, gzipped, to light_dig_b173.txt.gz, a line each:
+     *   chunks cx0 cz0 cx1 cz1      the chunks made, inclusive
+     *   ring rx0 rz0 rx1 rz1        the dug chunks and the ring round them, where places off the rule are listed
+     *   ground y                    the ground at the dig's middle
+     *   new cx cz pending calls     as each chunk is made, x-major: the boxes queued, and updateLights() calls to drain
+     *   phase name pending calls    "made" once all are made (0 0), then cavern, glowstone and opened
+     *   chunk cx cz height sky block   after each phase, each chunk's FNV-1a 64 hashes of its heightmap, sky light and
+     *                               block light as b1.7.3 stores them, signed decimal, x-major
+     *   off sky|block x y z light rule  after each phase, each place in the ring off LightUpdate's rule, x, z, then y
+     */
+    static void digData(String[] args) throws IOException {
+        File dir = new File(args.length > 1 ? args[1] : "crates/worldgen/tests/data");
+        int ox = 3000, oz = 3000;
+        RefLevel level = newLevel(0, 4242L, false);
+        StringBuilder s = new StringBuilder();
+        int cx0 = (ox - DIG_R - 32) >> 4, cz0 = (oz - DIG_R - 32) >> 4;
+        int cx1 = (ox + DIG_R + 32) >> 4, cz1 = (oz + DIG_R + 32) >> 4;
+        int rx0 = ((ox - DIG_R) >> 4) - 1, rz0 = ((oz - DIG_R) >> 4) - 1, rx1 = ((ox + DIG_R) >> 4) + 1, rz1 = ((oz + DIG_R) >> 4) + 1;
+        s.append(String.format("chunks %d %d %d %d\n", cx0, cz0, cx1, cz1));
+        s.append(String.format("ring %d %d %d %d\n", rx0, rz0, rx1, rz1));
+        for (int cx = cx0; cx <= cx1; cx++) {
+            for (int cz = cz0; cz <= cz1; cz++) {
+                level.source.create(cx, cz);
+                int pending = level.getPendingLightUpdates();
+                int calls = drainCounting(level);
+                s.append(String.format("new %d %d %d %d\n", cx, cz, pending, calls));
+            }
+        }
+        int oy = level.getTopSolidBlock(ox, oz);
+        s.append(String.format("ground %d\n", oy));
+        digPhase(level, s, "made", 0, 0, cx0, cz0, cx1, cz1, rx0, rz0, rx1, rz1);
+        fillNoUpdate(level, ox - DIG_R, oy - 40, oz - DIG_R, ox + DIG_R, oy - 20, oz + DIG_R, 0);
+        int pending = level.getPendingLightUpdates();
+        digPhase(level, s, "cavern", pending, drainCounting(level), cx0, cz0, cx1, cz1, rx0, rz0, rx1, rz1);
+        for (int i = 0; i < 100; i++) {
+            level.setTileNoUpdate(ox + (i * 7) % 49 - DIG_R, oy - 19, oz + (i * 31) % 49 - DIG_R, Tile.lightGem.id);
+        }
+        pending = level.getPendingLightUpdates();
+        digPhase(level, s, "glowstone", pending, drainCounting(level), cx0, cz0, cx1, cz1, rx0, rz0, rx1, rz1);
+        fillNoUpdate(level, ox - DIG_R, oy - 19, oz - DIG_R, ox + DIG_R, oy - 2, oz + DIG_R, 0);
+        pending = level.getPendingLightUpdates();
+        digPhase(level, s, "opened", pending, drainCounting(level), cx0, cz0, cx1, cz1, rx0, rz0, rx1, rz1);
+        writeGzip(new File(dir, "light_dig_b173.txt.gz"), s.toString().getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    static void digPhase(RefLevel level, StringBuilder s, String name, int pending, int calls, int cx0, int cz0, int cx1, int cz1, int rx0, int rz0, int rx1, int rz1) {
+        s.append(String.format("phase %s %d %d\n", name, pending, calls));
+        for (int cx = cx0; cx <= cx1; cx++) {
+            for (int cz = cz0; cz <= cz1; cz++) {
+                LevelChunk c = level.source.chunks.get(key(cx, cz));
+                s.append(String.format("chunk %d %d %d %d %d\n", cx, cz, fnv(c.heightmap), fnv(c.skyLight.data), fnv(c.blockLight.data)));
+            }
+        }
+        int sky = 0, block = 0;
+        for (int x = rx0 * 16; x < rx1 * 16 + 16; x++) {
+            for (int z = rz0 * 16; z < rz1 * 16 + 16; z++) {
+                for (int y = 0; y < 128; y++) {
+                    for (LightLayer layer : new LightLayer[]{LightLayer.Sky, LightLayer.Block}) {
+                        int light = level.getBrightness(layer, x, y, z);
+                        int rule = rule(level, layer, x, y, z);
+                        if (light != rule) {
+                            s.append(String.format("off %s %d %d %d %d %d\n", layer == LightLayer.Sky ? "sky" : "block", x, y, z, light, rule));
+                            if (layer == LightLayer.Sky) {
+                                sky++;
+                            } else {
+                                block++;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        System.err.printf("%-9s %7d boxes queued, %4d calls; off the rule in the ring: sky %d, block %d%n", name, pending, calls, sky, block);
     }
 
     static void fillNoUpdate(Level level, int x0, int y0, int z0, int x1, int y1, int z1, int tile) {

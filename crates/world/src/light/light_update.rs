@@ -88,6 +88,11 @@ impl LightQueue {
         self.boxes.push(update);
     }
 
+    /// Takes the last box off: `lightUpdates.remove(size - 1)`, as b1.7.3's drain took them.
+    pub fn pop(&mut self) -> Option<LightUpdate> {
+        self.boxes.pop()
+    }
+
     pub fn len(&self) -> usize {
         self.boxes.len()
     }
