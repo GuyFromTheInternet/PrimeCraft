@@ -301,9 +301,10 @@ impl PartialEq for Material {
 }
 
 impl Material {
+    /// A material of `layout` ([`BindLayouts::material`]).
     pub fn new(
         device: &wgpu::Device,
-        layouts: &BindLayouts,
+        layout: &wgpu::BindGroupLayout,
         label: &str,
         texture: &wgpu::TextureView,
         emission: &wgpu::TextureView,
@@ -312,7 +313,7 @@ impl Material {
     ) -> Self {
         let bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some(label),
-            layout: &layouts.material,
+            layout,
             entries: &[
                 wgpu::BindGroupEntry { binding: 0, resource: wgpu::BindingResource::TextureView(texture) },
                 wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(emission) },
@@ -330,19 +331,25 @@ impl Material {
 
 /// The samplers textures are read with: texel for texel or smoothly, repeating or clamped at the edges, as the Java's
 /// `Textures` set GL_NEAREST or GL_LINEAR and GL_REPEAT or GL_CLAMP for each (`%blur%` and `%clamp%` in its names).
-pub fn texture_sampler(device: &wgpu::Device, blur: bool, clamp: bool, mipmaps: bool) -> wgpu::Sampler {
+/// A texture with mipmaps is read smoothly between texels and levels and along a slant as far as `anisotropy` (1 to
+/// 16) goes; core.wgsl keeps it sharp up close.
+pub fn texture_sampler(device: &wgpu::Device, blur: bool, clamp: bool, anisotropy: Option<u16>) -> wgpu::Sampler {
     let address = if clamp { wgpu::AddressMode::ClampToEdge } else { wgpu::AddressMode::Repeat };
-    let filter = if blur { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
+    let filter = if blur || anisotropy.is_some() { wgpu::FilterMode::Linear } else { wgpu::FilterMode::Nearest };
     device.create_sampler(&wgpu::SamplerDescriptor {
         label: Some("texture"),
         address_mode_u: address,
         address_mode_v: address,
         address_mode_w: address,
-        // Anisotropic filtering wants every filter linear; core.wgsl keeps such a texture sharp up close.
-        mag_filter: if mipmaps { wgpu::FilterMode::Linear } else { filter },
-        min_filter: if mipmaps { wgpu::FilterMode::Linear } else { filter },
-        mipmap_filter: if mipmaps { wgpu::MipmapFilterMode::Linear } else { wgpu::MipmapFilterMode::Nearest },
-        anisotropy_clamp: if mipmaps { 16 } else { 1 },
+        mag_filter: filter,
+        min_filter: filter,
+        mipmap_filter: if anisotropy.is_some() {
+            wgpu::MipmapFilterMode::Linear
+        } else {
+            wgpu::MipmapFilterMode::Nearest
+        },
+        // Anisotropic filtering wants every filter linear, which a texture with mipmaps has.
+        anisotropy_clamp: anisotropy.unwrap_or(1).clamp(1, 16),
         ..Default::default()
     })
 }

@@ -239,8 +239,8 @@ impl RenderSystem {
             wgpu::TextureFormat::Rgba8Unorm,
             &[255; 4],
         );
-        let sampler = super::bindings::texture_sampler(device, false, false, false);
-        let white = Material::new(device, &layouts, "white", &white_texture, &full_emission, &sampler, 1);
+        let sampler = super::bindings::texture_sampler(device, false, false, None);
+        let white = Material::new(device, &layouts.material, "white", &white_texture, &full_emission, &sampler, 1);
         let frame_size = std::mem::size_of::<FrameUniforms>() as u64;
         let frame_staging = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("frame uniforms staging"),

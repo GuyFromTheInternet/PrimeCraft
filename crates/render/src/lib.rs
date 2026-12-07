@@ -6,7 +6,10 @@
 //! Java sources is the reference for each WGSL shader.
 
 pub mod gpu;
+pub mod ptexture;
 pub mod shell;
 pub mod tesselator;
+pub mod texture;
+pub mod textures;
 
 pub use gpu::{Gpu, GpuError, OffscreenTarget, WindowSurface};
