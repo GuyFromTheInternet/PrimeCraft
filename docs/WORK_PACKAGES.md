@@ -38,7 +38,8 @@ wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01) 
                               WP24 b1.7.3's light for exact runs (needs WP08: started at its merge)
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
-wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
+wave 4:                       WP11 server   WP13 client play (needs WP07, WP12: started at WP12's merge)
+                              WP19 interface   WP22 stats
 wave 5:                       WP21 harness, then parity sweeps over the whole game
 ```
 
@@ -128,8 +129,8 @@ Closed at WP02's merge:
 | WP09 | population, features, Konsent | wave 3, after WP05 |
 | WP10 | storage | done |
 | WP11 | server | wave 4 |
-| WP12 | protocol | in progress (wave 3) |
-| WP13 | client play | wave 4 |
+| WP12 | protocol | done |
+| WP13 | client play | in progress (started at WP12's merge) |
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
 | WP16 | world light and shadows | done |
@@ -537,6 +538,19 @@ From WP07 (docs/reports/WP07.md):
 - Entity ids come from a counter per level. `EntityArena::with_id_counter` shares one counter between the levels
   that Java's one static counter served.
 
+From WP12 (docs/reports/WP12.md, "Interfaces for WP11 and WP13"):
+- **Logging in:** b1.7.3's ban, IP ban and white lists and "The server is full!" go in a `LoginCheck`
+  (`MinecraftServer::set_login_check`), which runs on the tick thread. "You logged in from another location" needs
+  the player list: move the call there if that is simpler.
+- **Packets:** `crates/server/src/session.rs` stands in for `PlayerPacketListener`: it takes up to 101 packets a tick
+  and answers keep-alives. Its `match` on packets becomes yours.
+- **The tracker** sends b1.7.3's values, to keep its numbers: positions as `floor(x*32)/32`, motion as
+  `(int)(xd*8000)/8000` clamped to ±3.9, angles as their byte value turned back into degrees. The encoding sends values
+  on those grids in as few bytes as b1.7.3 did, and anything else exactly.
+- **Chunk pacing:** `Link::delayed_count` counts the chunk, block and sign packets not yet taken. b1.7.3's
+  `ServerPlayer` sent a chunk only while fewer than 4 waited. Over the in-memory link that paces chunks to the client's
+  frames: decide whether singleplayer keeps the rule.
+
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
@@ -598,6 +612,20 @@ in `Drawing::draw`. `crates/render/examples/light_scene.rs` does it all:
 
 From WP07 (docs/reports/WP07.md): the client defines its own players (`LocalPlayer`, `RemotePlayer`) on the `Player`
 trait, with the macros `crates/world/tests/entity_parity.rs` uses for its player.
+
+From WP12 (docs/reports/WP12.md, "Interfaces for WP11 and WP13"):
+- The client's `game.rs` handles `Welcome`, `KeepAlive`, `SetTime` and `Disconnect`, and logs the other packets at
+  trace level. The others are yours: `ClientConnection`'s handlers.
+- A link is the same over memory and TCP: `send`, `try_recv`, `drain`, `flush`, `close`, `close_after_flush`,
+  `delayed_count`, `close_reason`, `is_open`, `is_closed`, `remote_address`. `primecraft --connect HOST[:PORT]` joins a
+  dedicated server.
+- A chunk arrives as `ChunkData(Arc<ChunkSnapshot>)`. `ChunkSnapshot::to_level_chunk` builds it with its heightmap
+  (b1.7.3's client ran `recalcHeightmapOnly`) and its light `Joined`. Other boxes arrive as a `BlockRegion`
+  (`BlockRegion::apply`). Entities' synched data come through `EntityData::from_packed`, items through
+  `NetItem::to_stack`.
+- Left open: the in-memory link has no cap on its backlog; `estimated_size` is high for small packets, so a link
+  overflows at about 0.6 MiB of entity packets where b1.7.3 let about 2 MiB build up; the keep-alive's id could
+  measure latency.
 
 **Delivers**
 - the client's level and chunk cache, filled from packets;
@@ -830,6 +858,9 @@ make them by name through `Level::add_particle`, which the level's listener pass
 
 From WP16 (docs/reports/WP16.md): the debug screen's light lines come from `gather_stats` on the light volume and
 on the sun shadow.
+
+From WP12 (docs/reports/WP12.md): the pause menu and the effects screen reach the integrated server through the
+`Pause`, `Effect` and `GiveItem` packets.
 
 **Acceptance**
 - widget positions match the JVM's for each screen at several window sizes;
