@@ -1,0 +1,37 @@
+# Each block entity saved, loaded and saved again: a chest, a furnace mid-burn, a dispenser, signs, a mob spawner, a
+# note block, a jukebox and piston pieces.
+scene nbt
+set 0 64 0 54 0
+item 0 64 0 0 1 64 0
+item 0 64 0 13 276 1 17
+item 0 64 0 26 351 5 4
+nbt 0 64 0
+set 2 64 0 61 3
+item 2 64 0 0 15 2 0
+item 2 64 0 2 265 7 0
+furnace 2 64 0 1234 1600 77
+nbt 2 64 0
+set 4 64 0 23 0
+item 4 64 0 8 262 16 0
+nbt 4 64 0
+set 6 64 0 63 4
+sign 6 64 0 Hello _ ~a~b~ 0123456789abcdefgh
+nbt 6 64 0
+set 7 64 0 63 0
+sign 7 64 0 Привет мир! _ _
+nbt 7 64 0
+set 8 64 0 52 0
+spawner 8 64 0 Skeleton 123
+nbt 8 64 0
+set 10 64 0 25 0
+note 10 64 0 17
+nbt 10 64 0
+set 12 64 0 84 1
+record 12 64 0 2257
+nbt 12 64 0
+set 14 64 0 36 0
+piece 14 64 0 4 0 5 1 3f000000
+nbt 14 64 0
+set 16 64 0 36 0
+piece 16 64 0 29 2 2 0 3f800000
+nbt 16 64 0

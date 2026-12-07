@@ -7,7 +7,7 @@ use crate::ids::block as tile;
 use crate::level::{Level, LevelSource};
 use crate::material::{self, Material};
 use pc_core::mth;
-use pc_core::{Aabb, JavaRandom, randoms};
+use pc_core::{Aabb, JavaRandom};
 
 /// The `LiquidTile` constructor: full shape (with Java's zero offsets), ticking.
 pub fn liquid_props(id: i32, material: &'static Material) -> BlockProps {
@@ -295,15 +295,24 @@ pub fn liquid_update_liquid<B: Block + ?Sized>(b: &B, level: &mut Level, x: i32,
     }
 }
 
-/// `fizz`: a hiss and smoke. The smoke's places come from `Math.random()`.
+/// `fizz`: a hiss and smoke. The smoke's places come from `Math.random()`, which PrimeCraft left unseeded even in
+/// exact runs: here a generator of its own, so the shared one ([`pc_core::randoms::random`]) draws what Java's would.
 pub fn liquid_fizz(level: &mut Level, x: i32, y: i32, z: i32) {
     let pitch = 2.6f32 + (level.random.next_float() - level.random.next_float()) * 0.8;
     level.play_sound((x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, "random.fizz", 0.5, pitch);
     for _ in 0..8 {
-        let px = x as f64 + randoms::random();
-        let pz = z as f64 + randoms::random();
+        let px = x as f64 + math_random();
+        let pz = z as f64 + math_random();
         level.add_particle("largesmoke", px, y as f64 + 1.2, pz, 0.0, 0.0, 0.0);
     }
+}
+
+/// `Math.random()` where PrimeCraft kept it: a generator seeded from the clock.
+fn math_random() -> f64 {
+    thread_local! {
+        static MATH_RANDOM: std::cell::RefCell<JavaRandom> = std::cell::RefCell::new(JavaRandom::from_entropy());
+    }
+    MATH_RANDOM.with(|r| r.borrow_mut().next_double())
 }
 
 /// `LiquidTile.animateTick`: now and then flowing water gurgles, and lava under open air spits.

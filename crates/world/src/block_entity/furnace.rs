@@ -30,10 +30,24 @@ impl Default for FurnaceBlockEntity {
     }
 }
 
-/// `FurnaceRecipes.getInstance().getResult(id)`. WP06: FurnaceRecipes; until it lands nothing smelts.
+/// `FurnaceRecipes.getInstance().getResult(id)`: b1.7.3's ten recipes, as a stand-in.
+// WP06: call `pc_world::item::crafting::furnace_recipes` here once it is ported, and drop this table.
 fn furnace_result(id: i32) -> Option<ItemStack> {
-    let _ = id;
-    None
+    use crate::ids::{block as tile, item};
+    let (result, aux) = match id {
+        tile::IRON_ORE => (item::IRON_INGOT, 0),
+        tile::GOLD_ORE => (item::GOLD_INGOT, 0),
+        tile::EMERALD_ORE => (item::EMERALD, 0),
+        tile::SAND => (tile::GLASS, 0),
+        item::PORK_CHOP_RAW => (item::PORK_CHOP_COOKED, 0),
+        item::FISH_RAW => (item::FISH_COOKED, 0),
+        tile::STONE_BRICK => (tile::ROCK, 0),
+        item::CLAY => (item::BRICK, 0),
+        tile::CACTUS => (item::DYE_POWDER, 2),
+        tile::TREE_TRUNK => (item::COAL, 1),
+        _ => return None,
+    };
+    Some(ItemStack::new(result, 1, aux))
 }
 
 impl FurnaceBlockEntity {

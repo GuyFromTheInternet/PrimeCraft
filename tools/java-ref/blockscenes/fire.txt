@@ -1,0 +1,16 @@
+# Fire: a wooden hut with wool, leaves, a bookshelf and TNT set alight on its roof, and fire on netherrack, which
+# never goes out.
+scene fire
+box -10 60 -10 10 74 10
+fill -4 64 -4 4 67 4 5 0
+fill -3 64 -3 3 66 3 0 0
+fill -4 68 -4 4 68 4 17 0
+fill 2 64 -3 3 65 -2 35 4
+fill -3 64 2 -2 66 3 47 0
+fill -4 69 -4 -2 69 -2 18 0
+set 0 64 -4 46 0
+set 6 63 6 87 0
+lights
+set 0 69 0 51 0
+set 6 64 6 51 0
+ticks 300

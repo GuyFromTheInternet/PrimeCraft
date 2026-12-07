@@ -14,8 +14,9 @@ use std::any::Any;
 pub struct DispenserBlockEntity {
     pub base: BlockEntityBase,
     items: Vec<Option<ItemStack>>,
-    /// `random`: `util.Randoms.next(0x44)`, made with the object (a loaded dispenser gets a new one).
-    random: JavaRandom,
+    /// `random`: `util.Randoms.next(0x44)`, made with the object (a loaded dispenser gets a new one). Public so a
+    /// test can seed it, as Java's reference program does by reflection.
+    pub random: JavaRandom,
 }
 
 impl Default for DispenserBlockEntity {
