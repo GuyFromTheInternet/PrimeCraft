@@ -180,8 +180,14 @@ RULES = [
     (r"net/minecraft/world/inventory/\w+", "pc-world", "pc_world::inventory", None, "faithful", "WP06", ""),
 
     # --- terrain generation (WP03) and population (WP09) ---
+    (r"net/minecraft/world/level/levelgen/synth/Synth", "-", "-", None, "drop", "WP03",
+     "an empty abstract base class; the noise types share no code"),
     (r"net/minecraft/world/level/levelgen/synth/\w+", "pc-world", "pc_world::synth", None, "faithful", "WP03",
      "bit-exact"),
+    (r"net/minecraft/world/level/biome/(Flat|Forest|Hell|Rainforest|Sky|Swamp|Taiga)Biome", "pc-world",
+     "!pc_world::biome", None, "faithful", "WP03", "folded into Biome: one struct, one static per biome"),
+    (r"net/minecraft/world/level/dimension/(Normal|Hell|Sky)Dimension", "pc-world", "!pc_world::dimension", None,
+     "faithful", "WP03", "folded into Dimension: a DimensionKind variant picks the overrides"),
     (r"net/minecraft/world/level/biome/\w+", "pc-world", "pc_world::biome", "Biome", "faithful", "WP03",
      "bit-exact biome source; mob lists name entities by their save id until WP07"),
     (r"net/minecraft/world/level/dimension/\w+", "pc-world", "pc_world::dimension", "Dimension", "faithful", "WP03",

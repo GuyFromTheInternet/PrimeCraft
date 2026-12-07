@@ -512,16 +512,16 @@ minecraft/src/net/minecraft/world/level/Region.java	195	pc-world	pc_world::level
 minecraft/src/net/minecraft/world/level/TickNextTickData.java	48	pc-world	pc_world::level::tick_wheel	TickNextTickData	redesign	WP11	todo	scheduled ticks in a wheel (RESEARCH.md 5.4); same order as b1.7.3's TreeSet
 minecraft/src/net/minecraft/world/level/TilePos.java	26	pc-core	pc_core::pos	BlockPos	faithful	WP00	done	
 minecraft/src/net/minecraft/world/level/WaterColor.java	9	pc-render	pc_render::colormap::water_color	WaterColor	faithful	WP14	todo	colormaps are textures: placeholders unless the user's pack has them
-minecraft/src/net/minecraft/world/level/biome/Biome.java	177	pc-world	pc_world::biome	Biome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/BiomeSource.java	133	pc-world	pc_world::biome::biome_source	BiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/FixedBiomeSource.java	62	pc-world	pc_world::biome::fixed_biome_source	FixedBiomeSource	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/FlatBiome.java	4	pc-world	pc_world::biome::flat	FlatBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/ForestBiome.java	22	pc-world	pc_world::biome::forest	ForestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/HellBiome.java	14	pc-world	pc_world::biome::hell	HellBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/RainforestBiome.java	12	pc-world	pc_world::biome::rainforest	RainforestBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/SkyBiome.java	16	pc-world	pc_world::biome::sky	SkyBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/SwampBiome.java	4	pc-world	pc_world::biome::swamp	SwampBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
-minecraft/src/net/minecraft/world/level/biome/TaigaBiome.java	17	pc-world	pc_world::biome::taiga	TaigaBiome	faithful	WP03	todo	bit-exact biome source; mob lists name entities by their save id until WP07
+minecraft/src/net/minecraft/world/level/biome/Biome.java	177	pc-world	pc_world::biome	Biome	faithful	WP03	done	bit-exact (lookup map, colours, tree draws); one struct, the subclasses are BiomeId variants and statics. Mobs are save ids with weights until WP07, which builds getMobs(MobCategory) from enemies()/friendlies()/water_friendlies(). getTreeFeature returns a TreeKind for WP09 to build
+minecraft/src/net/minecraft/world/level/biome/BiomeSource.java	133	pc-world	pc_world::biome::biome_source	BiomeSource	faithful	WP03	done	bit-exact (biome, temperature and downfall blocks); thread-safe: results go into a caller-owned BiomeBlock, so Java's copy() is not needed
+minecraft/src/net/minecraft/world/level/biome/FixedBiomeSource.java	62	pc-world	pc_world::biome::fixed_biome_source	FixedBiomeSource	faithful	WP03	done	bit-exact; made with BiomeSource::fixed
+minecraft/src/net/minecraft/world/level/biome/FlatBiome.java	4	pc-world	pc_world::biome	FlatBiome	faithful	WP03	done	folded into Biome: SAVANNA, DESERT, PLAINS and ICE_DESERT, which override nothing
+minecraft/src/net/minecraft/world/level/biome/ForestBiome.java	22	pc-world	pc_world::biome	ForestBiome	faithful	WP03	done	folded into Biome: FOREST's wolves and tree draw
+minecraft/src/net/minecraft/world/level/biome/HellBiome.java	14	pc-world	pc_world::biome	HellBiome	faithful	WP03	done	folded into Biome: HELL's ghasts and pig zombies
+minecraft/src/net/minecraft/world/level/biome/RainforestBiome.java	12	pc-world	pc_world::biome	RainforestBiome	faithful	WP03	done	folded into Biome: RAIN_FOREST's tree draw
+minecraft/src/net/minecraft/world/level/biome/SkyBiome.java	16	pc-world	pc_world::biome	SkyBiome	faithful	WP03	done	folded into Biome: SKY's chickens and fixed sky colour
+minecraft/src/net/minecraft/world/level/biome/SwampBiome.java	4	pc-world	pc_world::biome	SwampBiome	faithful	WP03	done	folded into Biome: SWAMPLAND, which overrides nothing
+minecraft/src/net/minecraft/world/level/biome/TaigaBiome.java	17	pc-world	pc_world::biome	TaigaBiome	faithful	WP03	done	folded into Biome: TAIGA's wolves and tree draw
 minecraft/src/net/minecraft/world/level/chunk/ChunkCache.java	231	pc-server	pc_server::chunk_cache	ChunkCache	redesign	WP11	todo	one chunk cache for singleplayer and the dedicated server, with the async pipeline
 minecraft/src/net/minecraft/world/level/chunk/ChunkMap.java	273	pc-world	pc_world::chunk::chunk_map	ChunkMap	redesign	WP02	todo	16x16x16 sections; same contents and same rules
 minecraft/src/net/minecraft/world/level/chunk/ChunkSource.java	34	pc-world	pc_world::chunk::chunk_source	ChunkSource	redesign	WP02	todo	16x16x16 sections; same contents and same rules
@@ -533,18 +533,18 @@ minecraft/src/net/minecraft/world/level/chunk/ServerChunkCache.java	238	pc-serve
 minecraft/src/net/minecraft/world/level/chunk/storage/ChunkStorage.java	17	pc-storage	pc_storage::chunk::chunk_storage	ChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
 minecraft/src/net/minecraft/world/level/chunk/storage/McRegionChunkStorage.java	91	pc-storage	pc_storage::chunk::mc_region_chunk_storage	McRegionChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
 minecraft/src/net/minecraft/world/level/chunk/storage/OldChunkStorage.java	225	pc-storage	pc_storage::chunk::old_chunk_storage	OldChunkStorage	redesign	WP10	todo	same chunk NBT; IO off the tick thread
-minecraft/src/net/minecraft/world/level/dimension/Dimension.java	123	pc-world	pc_world::dimension	Dimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/FlatDimension.java	35	pc-world	pc_world::dimension::flat	FlatDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/HellDimension.java	52	pc-world	pc_world::dimension::hell	HellDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/NormalDimension.java	4	pc-world	pc_world::dimension::normal	NormalDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/dimension/SkyDimension.java	61	pc-world	pc_world::dimension::sky	SkyDimension	faithful	WP03	todo	
-minecraft/src/net/minecraft/world/level/levelgen/FlatLevelSource.java	94	pc-worldgen	pc_worldgen::flat_level_source	FlatLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/HellRandomLevelSource.java	378	pc-worldgen	pc_worldgen::hell_random_level_source	HellRandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/LargeCaveFeature.java	208	pc-worldgen	pc_worldgen::cave::large_cave_feature	LargeCaveFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/LargeFeature.java	27	pc-worldgen	pc_worldgen::cave::large_feature	LargeFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/LargeHellCaveFeature.java	195	pc-worldgen	pc_worldgen::cave::large_hell_cave_feature	LargeHellCaveFeature	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/RandomLevelSource.java	682	pc-worldgen	pc_worldgen::random_level_source	RandomLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
-minecraft/src/net/minecraft/world/level/levelgen/SkyLevelSource.java	529	pc-worldgen	pc_worldgen::sky_level_source	SkyLevelSource	split	WP03+WP09	todo	WP03: terrain (prepareHeights, buildSurfaces, caves), bit-exact; WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/dimension/Dimension.java	123	pc-world	pc_world::dimension	Dimension	faithful	WP03	done	bit-exact time of day, sunrise and fog; data plus functions: what needed the level is passed in (SpawnLevel); the level source comes from pc_worldgen::level_source_for
+minecraft/src/net/minecraft/world/level/dimension/FlatDimension.java	35	pc-world	pc_world::dimension::flat	FlatDimension	faithful	WP03	done	FlatLayers parses the layers when the dimension is made (Dimension::flat), not in FlatLevelSource; only ASCII digits
+minecraft/src/net/minecraft/world/level/dimension/HellDimension.java	52	pc-world	pc_world::dimension	HellDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Hell
+minecraft/src/net/minecraft/world/level/dimension/NormalDimension.java	4	pc-world	pc_world::dimension	NormalDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Normal
+minecraft/src/net/minecraft/world/level/dimension/SkyDimension.java	61	pc-world	pc_world::dimension	SkyDimension	faithful	WP03	done	folded into Dimension: DimensionKind::Sky
+minecraft/src/net/minecraft/world/level/levelgen/FlatLevelSource.java	94	pc-worldgen	pc_worldgen::flat_level_source	FlatLevelSource	split	WP03+WP09	started	WP03 done: getChunk's terrain, bit-exact, from FlatLayers. WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/HellRandomLevelSource.java	378	pc-worldgen	pc_worldgen::hell_random_level_source	HellRandomLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, bit-exact; Math.cos of the y offsets is a table of the JVM's values. WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/LargeCaveFeature.java	208	pc-worldgen	pc_worldgen::cave::large_cave_feature	LargeCaveFeature	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/LargeFeature.java	27	pc-worldgen	pc_worldgen::cave::large_feature	LargeFeature	faithful	WP03	done	bit-exact; apply takes the level seed
+minecraft/src/net/minecraft/world/level/levelgen/LargeHellCaveFeature.java	195	pc-worldgen	pc_worldgen::cave::large_hell_cave_feature	LargeHellCaveFeature	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/RandomLevelSource.java	682	pc-worldgen	pc_worldgen::random_level_source	RandomLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, terrainHeight, bit-exact; every noise is kept (forestNoise for WP09's trees). WP09: postProcess (population)
+minecraft/src/net/minecraft/world/level/levelgen/SkyLevelSource.java	529	pc-worldgen	pc_worldgen::sky_level_source	SkyLevelSource	split	WP03+WP09	started	WP03 done: prepareHeights, buildSurfaces, caves, bit-exact. WP09: postProcess (population)
 minecraft/src/net/minecraft/world/level/levelgen/feature/BasicTree.java	350	pc-worldgen	pc_worldgen::feature::basic_tree	BasicTree	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/feature/BirchFeature.java	76	pc-worldgen	pc_worldgen::feature::birch	BirchFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/feature/CactusFeature.java	26	pc-worldgen	pc_worldgen::feature::cactus	CactusFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
@@ -568,11 +568,11 @@ minecraft/src/net/minecraft/world/level/levelgen/feature/TallgrassFeature.java	3
 minecraft/src/net/minecraft/world/level/levelgen/feature/TreeFeature.java	76	pc-worldgen	pc_worldgen::feature::tree	TreeFeature	faithful	WP09	todo	bit-exact, in b1.7.3's order
 minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentBuilding.java	1261	pc-worldgen	pc_worldgen::structure::konsent_building	KonsentBuilding	faithful	WP09	todo	PrimeCraft's Konsent
 minecraft/src/net/minecraft/world/level/levelgen/structure/KonsentSites.java	136	pc-worldgen	pc_worldgen::structure::konsent_sites	KonsentSites	faithful	WP09	todo	PrimeCraft's Konsent
-minecraft/src/net/minecraft/world/level/levelgen/synth/ImprovedNoise.java	217	pc-world	pc_world::synth::improved_noise	ImprovedNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinNoise.java	52	pc-world	pc_world::synth::perlin_noise	PerlinNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java	44	pc-world	pc_world::synth::perlin_simplex_noise	PerlinSimplexNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/SimplexNoise.java	113	pc-world	pc_world::synth::simplex_noise	SimplexNoise	faithful	WP03	todo	bit-exact
-minecraft/src/net/minecraft/world/level/levelgen/synth/Synth.java	4	pc-world	pc_world::synth::synth	Synth	faithful	WP03	todo	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/ImprovedNoise.java	217	pc-world	pc_world::synth::improved_noise	ImprovedNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinNoise.java	52	pc-world	pc_world::synth::perlin_noise	PerlinNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/PerlinSimplexNoise.java	44	pc-world	pc_world::synth::perlin_simplex_noise	PerlinSimplexNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/SimplexNoise.java	113	pc-world	pc_world::synth::simplex_noise	SimplexNoise	faithful	WP03	done	bit-exact
+minecraft/src/net/minecraft/world/level/levelgen/synth/Synth.java	4	-	-	Synth	drop	WP03	dropped	an empty abstract base class; the noise types share no code
 minecraft/src/net/minecraft/world/level/material/DecorationMaterial.java	19	pc-world	pc_world::material::decoration	DecorationMaterial	faithful	WP02	todo	
 minecraft/src/net/minecraft/world/level/material/GasMaterial.java	20	pc-world	pc_world::material::gas	GasMaterial	faithful	WP02	todo	
 minecraft/src/net/minecraft/world/level/material/LiquidMaterial.java	21	pc-world	pc_world::material::liquid	LiquidMaterial	faithful	WP02	todo	
