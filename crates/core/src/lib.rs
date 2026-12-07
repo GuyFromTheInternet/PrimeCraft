@@ -1,7 +1,8 @@
 //! `pc-core`: what every other crate stands on.
 //!
 //! - [`java`]: Java's exact numeric behaviour where Rust differs ([`java::JavaRandom`], `>>>`, `Math.round`,
-//!   `String.hashCode`, `StrictMath.log`). Gameplay that must match b1.7.3 bit for bit goes through here.
+//!   `String.hashCode`, `StrictMath.log`, HotSpot's `Math.sin` and `Math.cos`). Gameplay that must match b1.7.3 bit
+//!   for bit goes through here.
 //! - [`randoms`]: PrimeCraft's exact-run switch: clock-seeded randomness, or seeded from what it is for reproducible
 //!   test runs.
 //! - [`mth`]: `util.Mth`, the game's table sine and its float helpers.
@@ -12,6 +13,7 @@
 pub mod direction;
 pub mod ids;
 pub mod java;
+mod java_math;
 pub mod mth;
 pub mod phys;
 pub mod pos;
