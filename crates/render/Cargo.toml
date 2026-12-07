@@ -21,6 +21,8 @@ tracing.workspace = true
 [dev-dependencies]
 naga.workspace = true
 flate2.workspace = true
+pc-worldgen.workspace = true                   # the terrain_scene and mesh_bench examples draw generated terrain
+pc-storage.workspace = true                    # terrain_scene reads b1.7.3 saves the Java harness wrote
 
 [lints]
 workspace = true

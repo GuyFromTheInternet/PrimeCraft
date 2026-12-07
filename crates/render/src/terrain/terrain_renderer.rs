@@ -39,6 +39,7 @@ use super::terrain_buffer::TerrainBuffer;
 use super::terrain_builder::{self, Task, TerrainBuilder};
 use super::terrain_section::TerrainSection;
 use crate::culling::Culler;
+use crate::gpu::frame_profiler::ChunkCounter;
 use crate::gpu::matrix;
 use crate::gpu::pipelines::RenderSystem;
 use crate::gpu::state::DrawState;
@@ -113,6 +114,8 @@ pub struct TerrainRenderer {
     biomes: Option<Arc<BiomeCache>>,
     buffer: Option<TerrainBuffer>,
     builder: TerrainBuilder,
+    /// The frame profiler's count of sections built, which the builders and this thread add to.
+    counter: Option<Arc<ChunkCounter>>,
     mesher: SectionMesher,
     slicer: QuadSlicer,
     icons: Arc<BlockIcons>,
@@ -216,6 +219,7 @@ impl TerrainRenderer {
             biomes: None,
             buffer: None,
             builder: TerrainBuilder::new(threads),
+            counter: None,
             mesher: SectionMesher::new(),
             slicer: QuadSlicer::new(),
             icons,
@@ -251,6 +255,12 @@ impl TerrainRenderer {
     /// The builder threads, for the profiler's chunk counter.
     pub fn builder(&self) -> &TerrainBuilder {
         &self.builder
+    }
+
+    /// Counts each section built, here and on the builder threads, in the frame profiler's chunk counter.
+    pub fn set_counter(&mut self, counter: Arc<ChunkCounter>) {
+        self.builder.set_counter(counter.clone());
+        self.counter = Some(counter);
     }
 
     pub fn settings(&self) -> MeshSettings {
@@ -623,9 +633,14 @@ impl TerrainRenderer {
         self.sections[i].dirty = false;
         self.sections[i].urgent = false;
         let mut mesh = self.builder.mesh();
+        let start = Instant::now();
         self.mesher.build(&snapshot, &self.icons, self.settings, self.generation, &mut mesh);
         self.builder.recycle(snapshot);
         self.slicer.slice(&mut mesh);
+        mesh.build_nanos = start.elapsed().as_nanos() as u64;
+        if let Some(counter) = &self.counter {
+            counter.built(mesh.build_nanos);
+        }
         self.apply(i, &mesh, block_entities, version);
         self.builder.recycle_mesh(mesh);
     }
