@@ -2,11 +2,11 @@
 //! the kind they sense is on them, checked again every 20 ticks.
 
 use super::{Block, BlockProps, shape};
+use crate::entity::{Entity, EntityClass};
 use crate::level::LevelSource;
+use crate::level::{Level, with_entity_query};
 use crate::material::Material;
 use pc_core::Aabb;
-use crate::entity::{Entity, EntityClass};
-use crate::level::{Level, with_entity_query};
 
 /// `PressurePlateTile.Sensitivity`: what presses the plate.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -11,13 +11,13 @@
 
 use super::transparent::transparent_should_render_face;
 use super::{Block, BlockProps, Icon};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use crate::entity::Entity;
 use crate::ids::{block as tile, item};
 use crate::item::ItemStack;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 /// `LeafTile.TYPE_NAMES`.
@@ -90,9 +90,30 @@ impl LeafBlock {
                 head += 1;
                 let (cx, cy, cz) = (c / 81, c / 9 % 9, c % 9);
                 for face in 0..6 {
-                    let nx = cx + if face == 0 { -1 } else if face == 1 { 1 } else { 0 };
-                    let ny = cy + if face == 2 { -1 } else if face == 3 { 1 } else { 0 };
-                    let nz = cz + if face == 4 { -1 } else if face == 5 { 1 } else { 0 };
+                    let nx = cx
+                        + if face == 0 {
+                            -1
+                        } else if face == 1 {
+                            1
+                        } else {
+                            0
+                        };
+                    let ny = cy
+                        + if face == 2 {
+                            -1
+                        } else if face == 3 {
+                            1
+                        } else {
+                            0
+                        };
+                    let nz = cz
+                        + if face == 4 {
+                            -1
+                        } else if face == 5 {
+                            1
+                        } else {
+                            0
+                        };
                     let n = (nx * 81 + ny * 9 + nz) as usize;
                     if !seen[n] {
                         seen[n] = true;
@@ -190,10 +211,8 @@ impl Block for LeafBlock {
 
     /// Shears take the leaves themselves.
     fn player_destroy(&self, level: &mut Level, player: &mut dyn Entity, x: i32, y: i32, z: i32, data: i32) {
-        let shears = player
-            .as_player()
-            .and_then(|p| p.player().get_selected_item())
-            .is_some_and(|item| item.id == item::SHEARS);
+        let shears =
+            player.as_player().and_then(|p| p.player().get_selected_item()).is_some_and(|item| item.id == item::SHEARS);
         if !level.is_online && shears {
             // WP22: player.awardStat(Stats.blockMined[id], 1).
             self.pop_resource(level, x, y, z, ItemStack::new(tile::LEAVES, 1, data & 3));

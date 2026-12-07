@@ -2,10 +2,10 @@
 //! place.
 
 use super::bush::{BUSH_RENDER_SHAPE, bush_may_place_on, bush_methods, bush_props, bush_shape_methods};
-use crate::ids::item;
-use pc_core::JavaRandom;
 use super::{Block, BlockProps, Icon};
+use crate::ids::item;
 use crate::level::LevelSource;
+use pc_core::JavaRandom;
 
 pub struct TallGrassBlock {
     props: BlockProps,

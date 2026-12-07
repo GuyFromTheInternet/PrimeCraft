@@ -3,12 +3,12 @@
 
 use super::half_transparent::half_transparent_props;
 use super::{Block, BlockProps, shape};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use crate::entity::Entity;
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct PortalBlock {
@@ -93,11 +93,10 @@ impl Block for PortalBlock {
         if height == 3 && level.get_tile(x, y_bottom + height, z) == tile::OBSIDIAN {
             let we = level.get_tile(x - 1, y, z) == id || level.get_tile(x + 1, y, z) == id;
             let ns = level.get_tile(x, y, z - 1) == id || level.get_tile(x, y, z + 1) == id;
-            if we && ns {
-                level.set_tile(x, y, z, 0);
-            } else if (level.get_tile(x + xd, y, z + zd) != tile::OBSIDIAN || level.get_tile(x - xd, y, z - zd) != id)
-                && (level.get_tile(x - xd, y, z - zd) != tile::OBSIDIAN || level.get_tile(x + xd, y, z + zd) != id)
-            {
+            let unframed = (level.get_tile(x + xd, y, z + zd) != tile::OBSIDIAN
+                || level.get_tile(x - xd, y, z - zd) != id)
+                && (level.get_tile(x - xd, y, z - zd) != tile::OBSIDIAN || level.get_tile(x + xd, y, z + zd) != id);
+            if we && ns || unframed {
                 level.set_tile(x, y, z, 0);
             }
         } else {

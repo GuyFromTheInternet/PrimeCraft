@@ -1,16 +1,16 @@
 //! `world.level.tile.IceTile`: ice, slippery and translucent. It melts in block light and leaves water when broken
 //! over something.
 
+use super::blocks;
 use super::half_transparent::{half_transparent_props, half_transparent_should_render_face};
 use super::{Block, BlockProps};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
-use super::blocks;
 use crate::entity::Entity;
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::level::LevelSource;
 use crate::light::LightLayer;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct IceBlock {

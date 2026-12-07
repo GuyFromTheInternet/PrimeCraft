@@ -1,11 +1,11 @@
 //! `world.level.tile.FenceTile`: the fence, one and a half blocks high to entities.
 
+use super::tile_may_place;
 use super::{Block, BlockProps};
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use super::tile_may_place;
-use crate::level::Level;
 
 pub struct FenceBlock {
     props: BlockProps,

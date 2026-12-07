@@ -1,16 +1,16 @@
 //! `world.level.tile.DiodeTile`: the redstone repeater, off and on. It passes power from its back to its front after
 //! a delay of 1-4 redstone ticks (data bits 2-3), facing data & 3.
 
+use super::entity::placer_quarter;
+use super::tile_may_place;
 use super::{Block, BlockProps, Icon, blocks};
+use crate::entity::Entity;
 use crate::ids::block as ids;
+use crate::ids::item;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use super::entity::placer_quarter;
-use super::tile_may_place;
-use crate::entity::Entity;
-use crate::ids::item;
-use crate::level::Level;
 use pc_core::JavaRandom;
 
 /// `DiodeTile.TORCH_OFFSETS`: where the renderer puts the moving torch for each delay.
@@ -37,7 +37,8 @@ impl DiodeBlock {
 
     /// `hasInput`: power at its back, from a powered block or lit wire.
     fn has_input(&self, level: &Level, x: i32, y: i32, z: i32, data: i32) -> bool {
-        let wire = |x: i32, y: i32, z: i32| level.get_tile(x, y, z) == ids::RED_STONE_DUST && level.get_data(x, y, z) > 0;
+        let wire =
+            |x: i32, y: i32, z: i32| level.get_tile(x, y, z) == ids::RED_STONE_DUST && level.get_data(x, y, z) > 0;
         match data & 3 {
             0 => level.get_signal(x, y, z + 1, 3) || wire(x, y, z + 1),
             1 => level.get_signal(x - 1, y, z, 4) || wire(x - 1, y, z),

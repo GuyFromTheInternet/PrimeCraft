@@ -1,6 +1,8 @@
 //! `world.level.tile.Sapling`: saplings of oak, spruce and birch, which grow into trees in the light.
 
-use super::bush::{BUSH_RENDER_SHAPE, bush_check_alive, bush_may_place_on, bush_methods, bush_props, bush_shape_methods};
+use super::bush::{
+    BUSH_RENDER_SHAPE, bush_check_alive, bush_may_place_on, bush_methods, bush_props, bush_shape_methods,
+};
 use super::{Block, BlockProps, Icon};
 use crate::biome::TreeKind;
 use crate::level::Level;

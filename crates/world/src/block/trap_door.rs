@@ -1,14 +1,14 @@
 //! `world.level.tile.TrapDoorTile`: the trapdoor, a slab on the floor when shut and against a wall when open. It hangs
 //! on the wall it was placed against; hands and redstone open it.
 
-use super::{Block, BlockProps, shape, tile_clip};
-use crate::level::LevelSource;
-use crate::material::Material;
-use pc_core::{Aabb, HitResult, Vec3};
 use super::blocks;
+use super::{Block, BlockProps, shape, tile_clip};
 use crate::entity::Entity;
 use crate::level::Level;
+use crate::level::LevelSource;
 use crate::material;
+use crate::material::Material;
+use pc_core::{Aabb, HitResult, Vec3};
 
 pub struct TrapDoorBlock {
     props: BlockProps,

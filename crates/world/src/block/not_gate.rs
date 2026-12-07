@@ -2,12 +2,12 @@
 //! block it hangs on is powered, two ticks later, and burns out for a while when toggled eight times within 100
 //! ticks (`recentToggles`, which the level keeps: [`crate::level::BlockRuntime::not_gate_recent_toggles`]).
 
+use super::torch::{torch_may_place, torch_neighbor_changed, torch_on_place, torch_set_placed_on_face};
 use super::torch::{torch_props, torch_shape_methods};
 use super::{Block, BlockProps, Icon, blocks};
-use super::torch::{torch_may_place, torch_neighbor_changed, torch_on_place, torch_set_placed_on_face};
 use crate::ids::block as tile;
-use crate::level::block_runtime::NotGateToggle;
 use crate::level::Level;
+use crate::level::block_runtime::NotGateToggle;
 use pc_core::JavaRandom;
 
 pub struct NotGateBlock {

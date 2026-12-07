@@ -9,9 +9,9 @@
 //!
 //! Once a scene differs, the rest of it is not compared: one cause, one report.
 
-mod common;
 #[path = "common/block_scene.rs"]
 mod block_scene;
+mod common;
 
 use block_scene::{Scene, Tok};
 use common::read_gz;
@@ -74,8 +74,15 @@ fn compare(java: &[&str], rust: &[Vec<Tok>]) -> Option<String> {
     if same {
         return None;
     }
-    let show = |line: &str| if line.len() > 160 { format!("{}...", &line[..160]) } else { line.to_owned() };
-    let rust: Vec<String> = rust.iter().map(|r| r.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(" ")).collect();
+    let show = |line: &str| {
+        if line.chars().count() > 160 {
+            format!("{}...", line.chars().take(160).collect::<String>())
+        } else {
+            line.to_owned()
+        }
+    };
+    let rust: Vec<String> =
+        rust.iter().map(|r| r.iter().map(|t| t.to_string()).collect::<Vec<_>>().join(" ")).collect();
     let mut text = String::new();
     let first = java.iter().zip(&rust).position(|(j, r)| j != r).unwrap_or(java.len().min(rust.len()));
     for k in first.saturating_sub(2)..(first + 6).min(java.len().max(rust.len())) {

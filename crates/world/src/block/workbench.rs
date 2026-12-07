@@ -1,9 +1,9 @@
 //! `world.level.tile.WorkbenchTile`: the crafting table, which opens the 3x3 crafting grid.
 
 use super::{Block, BlockProps, Icon, blocks};
-use crate::material;
 use crate::entity::Entity;
 use crate::level::Level;
+use crate::material;
 
 pub struct WorkbenchBlock {
     props: BlockProps,

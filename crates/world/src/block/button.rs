@@ -5,11 +5,11 @@
 //! its constructor's shape, the full cube.
 
 use super::{Block, BlockProps, shape};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::entity::Entity;
-use crate::level::Level;
 
 pub struct ButtonBlock {
     props: BlockProps,
@@ -135,7 +135,11 @@ impl Block for ButtonBlock {
             return false;
         }
         let data2 = data & 7;
-        data2 == 5 && dir == 1 || data2 == 4 && dir == 2 || data2 == 3 && dir == 3 || data2 == 2 && dir == 4 || data2 == 1 && dir == 5
+        data2 == 5 && dir == 1
+            || data2 == 4 && dir == 2
+            || data2 == 3 && dir == 3
+            || data2 == 2 && dir == 4
+            || data2 == 1 && dir == 5
     }
 
     /// Lets go.

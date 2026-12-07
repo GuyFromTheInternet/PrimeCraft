@@ -1,13 +1,13 @@
 //! `world.level.tile.CakeTile`: the cake, a slice shorter for each bite (data 0-5). A bite heals 3 to a hurt player;
 //! the sixth finishes it.
 
+use super::tile_may_place;
 use super::{Block, BlockProps, Icon, shape};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use super::tile_may_place;
-use crate::entity::Entity;
-use crate::level::Level;
 use pc_core::JavaRandom;
 
 pub struct CakeBlock {

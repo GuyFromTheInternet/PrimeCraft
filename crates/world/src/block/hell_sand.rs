@@ -1,11 +1,11 @@
 //! `world.level.tile.HellSandTile`: soul sand, an eighth lower to stand in, which slows what walks in it.
 
 use super::{Block, BlockProps};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::entity::Entity;
-use crate::level::Level;
 
 pub struct HellSandBlock {
     props: BlockProps,

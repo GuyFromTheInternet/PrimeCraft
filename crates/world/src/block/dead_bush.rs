@@ -1,8 +1,8 @@
 //! `world.level.tile.DeadBush`: the dead bush of deserts.
 
 use super::bush::{BUSH_RENDER_SHAPE, bush_methods, bush_props, bush_shape_methods};
-use crate::ids::block as tile;
 use super::{Block, BlockProps, Icon};
+use crate::ids::block as tile;
 use pc_core::JavaRandom;
 
 pub struct DeadBushBlock {

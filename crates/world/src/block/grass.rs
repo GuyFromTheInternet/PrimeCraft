@@ -2,10 +2,10 @@
 //! lit dirt.
 
 use super::{Block, BlockProps, Icon, blocks};
-use crate::level::LevelSource;
-use crate::material;
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct GrassBlock {

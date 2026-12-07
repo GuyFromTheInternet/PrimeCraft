@@ -1,14 +1,14 @@
 //! `world.level.tile.CactusTile`: cactus, a sixteenth narrower than a block on each side, which grows up to three
 //! high on sand, breaks when anything solid is beside it, and hurts what touches it.
 
-use super::{Block, BlockProps, Icon};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use super::tile_may_place;
+use super::{Block, BlockProps, Icon};
 use crate::entity::{Entity, Source};
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
+use pc_core::Aabb;
 
 pub struct CactusBlock {
     props: BlockProps,

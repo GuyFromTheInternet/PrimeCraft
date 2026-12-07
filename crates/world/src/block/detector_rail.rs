@@ -40,8 +40,7 @@ impl DetectorRailBlock {
             level.get_entities_of_class_into(class, &bb, ids);
             !ids.is_empty()
         });
-        let should_be_pressed =
-            found || acting.is_some_and(|e| class.matches(e.kind()) && e.base().bb.intersects(&bb));
+        let should_be_pressed = found || acting.is_some_and(|e| class.matches(e.kind()) && e.base().bb.intersects(&bb));
         if should_be_pressed && !was_pressed {
             level.set_data(x, y, z, data | 8);
             level.update_neighbors_at(x, y, z, self.props.id);

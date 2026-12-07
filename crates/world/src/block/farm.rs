@@ -2,12 +2,12 @@
 //! turns back to dirt when trampled, covered or dry without crops.
 
 use super::{Block, BlockProps, Icon, blocks};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use crate::entity::Entity;
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct FarmBlock {

@@ -3,11 +3,11 @@
 //! Java's order) live in the level's [`crate::level::BlockRuntime`].
 
 use super::{Block, BlockProps, Icon};
+use crate::ids::item;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::ids::item;
-use crate::level::Level;
 use pc_core::JavaRandom;
 use pc_core::pos::BlockPos;
 
@@ -52,7 +52,16 @@ impl RedStoneDustBlock {
     /// (the wire's own signal not counting), or one less than the strongest wire beside it, a step up or a step down,
     /// not looking back where the change came from. When it changes, the wire around follows, and a wire turning on
     /// or off marks itself and its six neighbours.
-    fn update_power_strength_from(&self, level: &mut Level, x: i32, y: i32, z: i32, x_from: i32, y_from: i32, z_from: i32) {
+    fn update_power_strength_from(
+        &self,
+        level: &mut Level,
+        x: i32,
+        y: i32,
+        z: i32,
+        x_from: i32,
+        y_from: i32,
+        z_from: i32,
+    ) {
         let data = level.get_data(x, y, z);
         let mut target = 0;
         level.block_runtime.dust_should_signal = false;
@@ -136,7 +145,15 @@ impl RedStoneDustBlock {
             }
             if data == 0 || target == 0 {
                 let set = &mut level.block_runtime.dust_to_update;
-                for p in [(x, y, z), (x - 1, y, z), (x + 1, y, z), (x, y - 1, z), (x, y + 1, z), (x, y, z - 1), (x, y, z + 1)] {
+                for p in [
+                    (x, y, z),
+                    (x - 1, y, z),
+                    (x + 1, y, z),
+                    (x, y - 1, z),
+                    (x, y + 1, z),
+                    (x, y, z - 1),
+                    (x, y, z + 1),
+                ] {
                     set.insert(BlockPos::new(p.0, p.1, p.2), ());
                 }
             }
@@ -275,15 +292,11 @@ impl Block for RedStoneDustBlock {
                 s = true;
             }
         }
-        if !n && !e && !w && !s && (2..=5).contains(&dir) {
-            true
-        } else if dir == 2 && n && !w && !e {
-            true
-        } else if dir == 3 && s && !w && !e {
-            true
-        } else {
-            dir == 4 && w && !n && !s || dir == 5 && e && !n && !s
-        }
+        !n && !e && !w && !s && (2..=5).contains(&dir)
+            || dir == 2 && n && !w && !e
+            || dir == 3 && s && !w && !e
+            || dir == 4 && w && !n && !s
+            || dir == 5 && e && !n && !s
     }
 
     /// Red dust over powered wire, redder the stronger.

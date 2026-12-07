@@ -2,9 +2,9 @@
 //! glow is 0), faces away from solid blocks, goes anywhere, and vanishes at its first tick.
 
 use super::{Block, BlockProps, Icon, blocks};
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
-use crate::level::Level;
 
 pub struct LockedChestBlock {
     props: BlockProps,

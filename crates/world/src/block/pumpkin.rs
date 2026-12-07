@@ -1,12 +1,12 @@
 //! `world.level.tile.PumpkinTile`: the pumpkin and the jack-o'-lantern, whose light comes out of its carved face
 //! (PrimeCraft's faced light).
 
-use super::{Block, BlockProps, Icon};
-use crate::level::LevelSource;
-use crate::material;
 use super::entity::placer_quarter;
+use super::{Block, BlockProps, Icon};
 use crate::entity::Entity;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
 
 pub struct PumpkinBlock {
     props: BlockProps,

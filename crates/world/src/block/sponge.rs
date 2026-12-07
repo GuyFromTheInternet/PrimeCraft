@@ -2,8 +2,8 @@
 //! when it goes it updates the neighbours of every block within 2.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::level::Level;
+use crate::material;
 
 pub struct SpongeBlock {
     props: BlockProps,

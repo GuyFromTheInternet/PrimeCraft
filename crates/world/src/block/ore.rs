@@ -2,8 +2,8 @@
 //! item (lapis four to eight blue dye); gold and iron drop themselves.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::ids::{block as tile, item};
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct OreBlock {

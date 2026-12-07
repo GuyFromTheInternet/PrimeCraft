@@ -1,17 +1,17 @@
 //! `world.level.tile.TopSnowTile`: the snow layer, as high as its data says. It needs a solid block under it and melts
 //! in block light over 11; broken by a player it drops a snowball.
 
-use super::{Block, BlockProps, shape, tile_should_render_face};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use super::blocks;
+use super::{Block, BlockProps, shape, tile_should_render_face};
 use crate::entity::Entity;
 use crate::entity::item::ItemEntity;
 use crate::ids::item;
 use crate::item::ItemStack;
 use crate::level::Level;
+use crate::level::LevelSource;
 use crate::light::LightLayer;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct TopSnowBlock {
@@ -34,7 +34,11 @@ impl Block for TopSnowBlock {
     /// On a solid-rendering block that stops movement.
     fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
         let t = level.get_tile(x, y - 1, z);
-        if t != 0 && blocks().block(t).is_solid_render() { level.get_material(x, y - 1, z).blocks_motion() } else { false }
+        if t != 0 && blocks().block(t).is_solid_render() {
+            level.get_material(x, y - 1, z).blocks_motion()
+        } else {
+            false
+        }
     }
 
     /// `checkCanSurvive`.
@@ -52,13 +56,8 @@ impl Block for TopSnowBlock {
         let xo = (level.random.next_float() * s) as f64 + (1.0f32 - s) as f64 * 0.5;
         let yo = (level.random.next_float() * s) as f64 + (1.0f32 - s) as f64 * 0.5;
         let zo = (level.random.next_float() * s) as f64 + (1.0f32 - s) as f64 * 0.5;
-        let mut e = ItemEntity::new(
-            level,
-            x as f64 + xo,
-            y as f64 + yo,
-            z as f64 + zo,
-            ItemStack::new(item::SNOW_BALL, 1, 0),
-        );
+        let mut e =
+            ItemEntity::new(level, x as f64 + xo, y as f64 + yo, z as f64 + zo, ItemStack::new(item::SNOW_BALL, 1, 0));
         e.throw_time = 10;
         level.add_entity(Box::new(e));
         level.set_tile(x, y, z, 0);

@@ -61,13 +61,8 @@ pub fn check_slide(id: i32, level: &mut Level, x: i32, y: i32, z: i32) {
         let r = 32;
         if !level.block_runtime.sand_insta_fall && level.has_chunks_at(x - r, y - r, z - r, x + r, y + r, z + r) {
             // `x + 0.5F` is a float sum.
-            let e = FallingBlock::new(
-                level,
-                (x as f32 + 0.5) as f64,
-                (y as f32 + 0.5) as f64,
-                (z as f32 + 0.5) as f64,
-                id,
-            );
+            let e =
+                FallingBlock::new(level, (x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, id);
             level.add_entity(Box::new(e));
             level.set_tile(x, y, z, 0);
         } else {

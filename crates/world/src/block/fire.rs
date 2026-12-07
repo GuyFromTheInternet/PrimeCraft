@@ -2,14 +2,14 @@
 //! block. It ages, spreads to the air beside flammable blocks, burns them up, goes out in rain, and burns forever on
 //! netherrack.
 
+use super::blocks;
+use super::portal::PortalBlock;
 use super::{Block, BlockProps};
 use crate::ids::block as ids;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use super::blocks;
-use super::portal::PortalBlock;
-use crate::level::Level;
 use pc_core::JavaRandom;
 
 pub struct FireBlock {

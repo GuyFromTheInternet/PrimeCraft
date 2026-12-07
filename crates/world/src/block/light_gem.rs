@@ -1,8 +1,8 @@
 //! `world.level.tile.LightGemTile`: glowstone, which drops two to four glowstone dust.
 
 use super::{Block, BlockProps};
-use crate::material::Material;
 use crate::ids::item;
+use crate::material::Material;
 use pc_core::JavaRandom;
 
 pub struct LightGemBlock {

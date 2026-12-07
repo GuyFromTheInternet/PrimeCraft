@@ -1,10 +1,10 @@
 //! `world.level.tile.SnowTile`: the snow block, which drops four snowballs and melts in block light over 11.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::ids::item;
 use crate::level::Level;
 use crate::light::LightLayer;
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct SnowBlock {

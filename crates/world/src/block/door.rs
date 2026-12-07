@@ -3,14 +3,14 @@
 //! hand and redstone opens both.
 
 use super::{Block, BlockProps, Icon, shape};
-use crate::level::LevelSource;
-use crate::material::Material;
-use pc_core::Aabb;
 use super::{blocks, tile_may_place};
 use crate::entity::Entity;
 use crate::ids::item;
 use crate::level::Level;
+use crate::level::LevelSource;
 use crate::material;
+use crate::material::Material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct DoorBlock {

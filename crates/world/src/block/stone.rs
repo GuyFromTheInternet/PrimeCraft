@@ -1,8 +1,8 @@
 //! `world.level.tile.StoneTile`: stone, which drops cobblestone.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::ids::block as tile;
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct StoneBlock {

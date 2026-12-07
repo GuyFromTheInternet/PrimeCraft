@@ -128,13 +128,7 @@ impl LiquidBlockDynamic {
     /// `canSpreadTo`: neither this liquid, nor lava, nor something that holds liquids back.
     fn can_spread_to(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
         let target = level.get_material(x, y, z);
-        if *target == *self.props.material {
-            false
-        } else if *target == material::LAVA {
-            false
-        } else {
-            !self.is_water_blocking(level, x, y, z)
-        }
+        *target != *self.props.material && *target != material::LAVA && !self.is_water_blocking(level, x, y, z)
     }
 }
 
@@ -182,9 +176,8 @@ impl Block for LiquidBlockDynamic {
                 }
             }
             if max_count >= 2 && *self.props.material == material::WATER {
-                if level.get_material(x, y - 1, z).is_solid() {
-                    new_depth = 0;
-                } else if *level.get_material(x, y - 1, z) == *self.props.material && level.get_data(x, y, z) == 0 {
+                let below = level.get_material(x, y - 1, z);
+                if below.is_solid() || *below == *self.props.material && level.get_data(x, y, z) == 0 {
                     new_depth = 0;
                 }
             }

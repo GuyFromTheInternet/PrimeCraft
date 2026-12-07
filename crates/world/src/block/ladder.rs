@@ -6,10 +6,10 @@
 //! cube.
 
 use super::{Block, BlockProps, shape};
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::level::Level;
 
 pub struct LadderBlock {
     props: BlockProps,

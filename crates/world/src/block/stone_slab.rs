@@ -3,10 +3,10 @@
 
 use super::{Block, BlockProps, Icon, blocks, tile_should_render_face};
 use crate::ids::block as ids;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::level::Level;
 use pc_core::JavaRandom;
 
 /// `StoneSlabTile.SLAB_NAMES`.

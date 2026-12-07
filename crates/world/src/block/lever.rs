@@ -1,13 +1,13 @@
 //! `world.level.tile.LeverTile`: the lever, on a wall (data & 7 = 1-4) or the floor (5 and 6, two ways round), on
 //! while data bit 8 is set.
 
+use super::button::update_attached;
 use super::{Block, BlockProps, shape};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use super::button::update_attached;
-use crate::entity::Entity;
-use crate::level::Level;
 
 pub struct LeverBlock {
     props: BlockProps,
@@ -133,8 +133,7 @@ impl Block for LeverBlock {
             return false;
         }
         let data2 = data & 7;
-        data2 == 6 && dir == 1
-            || data2 == 5 && dir == 1
+        (data2 == 6 || data2 == 5) && dir == 1
             || data2 == 4 && dir == 2
             || data2 == 3 && dir == 3
             || data2 == 2 && dir == 4

@@ -1,14 +1,14 @@
 //! `world.level.tile.TntTile`: TNT. Redstone primes it, and so does breaking it after a strike of flint and steel
 //! (data 1); an explosion primes it with a short fuse.
 
-use super::{Block, BlockProps, Icon};
-use crate::material;
 use super::blocks;
+use super::{Block, BlockProps, Icon};
 use crate::entity::Entity;
 use crate::entity::item::PrimedTnt;
 use crate::ids::{block as tile, item};
 use crate::item::ItemStack;
 use crate::level::Level;
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct TntBlock {
@@ -48,7 +48,8 @@ impl Block for TntBlock {
     /// `wasExploded`: primed by another explosion, with a fuse of 10-29 ticks. The explosion (WP11) calls this
     /// for every TNT block it destroys.
     fn was_exploded(&self, level: &mut Level, x: i32, y: i32, z: i32) {
-        let mut primed = PrimedTnt::new(level, (x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64);
+        let mut primed =
+            PrimedTnt::new(level, (x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64);
         primed.life = level.random.next_int_bounded(primed.life / 4) + primed.life / 8;
         level.add_entity(Box::new(primed));
     }

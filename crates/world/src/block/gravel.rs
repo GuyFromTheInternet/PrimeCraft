@@ -22,5 +22,4 @@ impl Block for GravelBlock {
     fn get_resource(&self, _data: i32, random: &mut JavaRandom) -> i32 {
         if random.next_int_bounded(10) == 0 { item::FLINT } else { self.props.id }
     }
-
 }

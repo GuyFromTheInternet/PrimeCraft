@@ -1,12 +1,12 @@
 //! `world.level.tile.WebTile`: cobweb, which holds what is in it and drops string.
 
 use super::{Block, BlockProps};
-use crate::level::LevelSource;
-use crate::material;
-use pc_core::Aabb;
 use crate::entity::Entity;
 use crate::ids::item;
 use crate::level::Level;
+use crate::level::LevelSource;
+use crate::material;
+use pc_core::Aabb;
 use pc_core::JavaRandom;
 
 pub struct WebBlock {

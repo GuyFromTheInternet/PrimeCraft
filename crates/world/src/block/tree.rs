@@ -2,9 +2,9 @@
 //! decay check.
 
 use super::{Block, BlockProps, Icon};
-use crate::material;
 use crate::ids::block as tile;
 use crate::level::Level;
+use crate::material;
 
 /// `TreeTile.TYPE_NAMES`.
 pub const TYPE_NAMES: [&str; 3] = ["oak", "spruce", "birch"];

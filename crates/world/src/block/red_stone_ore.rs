@@ -2,10 +2,10 @@
 //! at its next random tick.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::entity::Entity;
 use crate::ids::{block as tile, item};
 use crate::level::{Level, LevelSource};
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct RedStoneOreBlock {
@@ -104,7 +104,12 @@ fn poof_particles(level: &mut Level, x: i32, y: i32, z: i32) {
         if i == 5 && !level.is_solid_render_tile(x - 1, y, z) {
             xx = x as f64 - r;
         }
-        if xx < x as f64 || xx > (x + 1) as f64 || yy < 0.0 || yy > (y + 1) as f64 || zz < z as f64 || zz > (z + 1) as f64
+        if xx < x as f64
+            || xx > (x + 1) as f64
+            || yy < 0.0
+            || yy > (y + 1) as f64
+            || zz < z as f64
+            || zz > (z + 1) as f64
         {
             level.add_particle("reddust", xx, yy, zz, 0.0, 0.0, 0.0);
         }

@@ -299,7 +299,14 @@ pub fn liquid_update_liquid<B: Block + ?Sized>(b: &B, level: &mut Level, x: i32,
 /// exact runs: here a generator of its own, so the shared one ([`pc_core::randoms::random`]) draws what Java's would.
 pub fn liquid_fizz(level: &mut Level, x: i32, y: i32, z: i32) {
     let pitch = 2.6f32 + (level.random.next_float() - level.random.next_float()) * 0.8;
-    level.play_sound((x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, "random.fizz", 0.5, pitch);
+    level.play_sound(
+        (x as f32 + 0.5) as f64,
+        (y as f32 + 0.5) as f64,
+        (z as f32 + 0.5) as f64,
+        "random.fizz",
+        0.5,
+        pitch,
+    );
     for _ in 0..8 {
         let px = x as f64 + math_random();
         let pz = z as f64 + math_random();

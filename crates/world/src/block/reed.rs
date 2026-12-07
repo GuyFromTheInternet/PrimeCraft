@@ -1,11 +1,11 @@
 //! `world.level.tile.ReedTile`: sugar cane, which grows up to three high on grass or dirt beside water.
 
 use super::{Block, BlockProps};
+use crate::ids::{block as tile, item};
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
-use crate::ids::{block as tile, item};
-use crate::level::Level;
 use pc_core::JavaRandom;
 
 pub struct ReedBlock {

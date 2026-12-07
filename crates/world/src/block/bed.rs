@@ -2,14 +2,14 @@
 //! (4). Players sleep in it; outside the overworld it explodes.
 
 use super::{Block, BlockProps, Icon, blocks};
-use crate::material;
-use pc_core::direction::RELATIVE_DIRECTION_FACING;
 use crate::entity::Entity;
 use crate::entity::player::BedSleepingResult;
 use crate::entity::player::player::player_start_sleep_in_bed;
 use crate::ids::item;
 use crate::level::Level;
+use crate::material;
 use pc_core::JavaRandom;
+use pc_core::direction::RELATIVE_DIRECTION_FACING;
 
 /// `BedTile.HEAD_DIRECTION_OFFSETS`: from the foot to the head, by direction.
 pub const HEAD_DIRECTION_OFFSETS: [[i32; 2]; 4] = [[0, 1], [-1, 0], [0, -1], [1, 0]];
@@ -110,14 +110,7 @@ impl Block for BedBlock {
                 level.set_tile(x, y, z, 0);
             }
             // `x + 0.5F` is a float sum.
-            level.explode(
-                None,
-                (x as f32 + 0.5) as f64,
-                (y as f32 + 0.5) as f64,
-                (z as f32 + 0.5) as f64,
-                5.0,
-                true,
-            );
+            level.explode(None, (x as f32 + 0.5) as f64, (y as f32 + 0.5) as f64, (z as f32 + 0.5) as f64, 5.0, true);
             return true;
         }
         let Some(p) = player.as_player_mut() else { return true };

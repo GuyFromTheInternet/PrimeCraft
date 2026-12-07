@@ -1,8 +1,8 @@
 //! `world.level.tile.ClayTile`: clay, which drops four clay balls.
 
 use super::{Block, BlockProps};
-use crate::material;
 use crate::ids::item;
+use crate::material;
 use pc_core::JavaRandom;
 
 pub struct ClayBlock {
