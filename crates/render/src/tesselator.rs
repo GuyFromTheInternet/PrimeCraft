@@ -94,6 +94,14 @@ impl Tesselator {
         built
     }
 
+    /// Ends building without drawing, and hands what was built over in `out` (emptied first; left empty if nothing
+    /// was), taking `out`'s memory to build in next: a builder that hands the vectors back never allocates.
+    pub fn end_into(&mut self, out: &mut Vec<Vertex>) {
+        self.finish();
+        out.clear();
+        std::mem::swap(out, &mut self.vertices);
+    }
+
     /// How many vertices have been built since `begin`.
     pub fn vertex_count(&self) -> usize {
         self.vertices.len()
