@@ -12,5 +12,12 @@ pc-nbt.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+flate2.workspace = true
+
+[[bench]]
+name = "level_access"
+harness = false
+
 [lints]
 workspace = true

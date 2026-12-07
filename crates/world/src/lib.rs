@@ -10,6 +10,15 @@
 //! The port map (docs/port-map.tsv) says which Java class goes to which module, and which work package ports it.
 
 pub mod biome;
+pub mod block;
+pub mod block_entity;
+pub mod chunk;
 pub mod dimension;
+pub mod entity;
 pub mod ids;
+pub mod item;
+pub mod level;
+pub mod light;
+pub mod material;
 pub mod synth;
+pub mod tag;

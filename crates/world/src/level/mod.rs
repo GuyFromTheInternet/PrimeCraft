@@ -1,0 +1,61 @@
+//! The level core shared by the server and the client (Java: `world.level.Level` and the interfaces round it).
+//!
+//! # The design
+//!
+//! - **[`Level`] owns the loaded chunks**, in a [`ChunkMap`](crate::chunk::ChunkMap) keyed by chunk position with a
+//!   last-hit cache, so `get_tile`, `get_data` and `set_tile` neither hash on a repeat hit nor allocate. A chunk that is
+//!   not loaded reads as b1.7.3's `EmptyLevelChunk` (air, no light, writes ignored but answered true). The chunk cache
+//!   (WP11 on the server, the client's own on the client) owns the [`ChunkSource`](crate::chunk::ChunkSource)s and puts
+//!   chunks into the level with [`Level::insert_chunk`] and [`Level::load_chunk`]. A level source works out a new
+//!   chunk's heightmap with [`Level::recalc_heightmap_detached`] before the cache puts it in, as Java's did.
+//! - **`LevelChunk` methods that called back into the level live on `Level`** (`chunk_set_tile_and_data`,
+//!   `chunk_set_tile`, `chunk_set_data`, `recalc_heightmap`, `relight_faced_lights`). They keep Java's statement order:
+//!   where a block's `onRemove` ran between storing the block and storing its data, it still does.
+//! - **Blocks and items hold no changing state.** What their Java classes kept in fields or statics (the furnace's
+//!   "keep the inventory" flag, the torch burn-out list, redstone's "should signal") lives in [`BlockRuntime`], one per
+//!   level.
+//! - **Entities live in an arena** ([`EntityArena`]), keyed by [`EntityId`](pc_core::EntityId), in Java's list order.
+//!   To tick one, the level takes it out of the arena, hands it `&mut Level`, and puts it back; while it is out,
+//!   lookups of its id find nothing. Chunks hold ids, not entities. WP07 fills in the entity types; the placeholder in
+//!   [`crate::entity`] stands in until then.
+//! - **Block entities live in their chunk**, in a map that iterates in Java's `HashMap<TilePos, TileEntity>` order.
+//!   The level keeps `tileEntityList` as `(place, serial)` pairs and ticks each one taken out of its chunk; a block
+//!   entity that a chunk let go while it was still listed (the furnace's `setLit` leaves one) is kept as an orphan and
+//!   still ticks, as the Java object did.
+//! - **Light** lives in the chunk sections, and the level reads and writes it with plain accessors. The light engine
+//!   is WP08's: [`Level::update_light`] is where updates go, and does nothing until then.
+//!
+//! # For the work packages that build on it
+//!
+//! - **WP05 (block behaviour):** blocks get `&mut Level` in `tick`, `neighbor_changed`, `on_place`, `on_remove`,
+//!   `use_`, `attack` and the rest, and `&Level` (or `&dyn LevelSource` for shapes) where Java only read. Per-level
+//!   block state goes in [`BlockRuntime`]; `Level::random` is the level random. Block entities are made by
+//!   `Block::new_tile_entity` and placed with [`Level::set_tile_entity`].
+//! - **WP06 (items):** `use_on` and `use_` get `&mut Level`; dropping an item goes through
+//!   [`Level::spawn_item_entity`].
+//! - **WP07 (entities):** replace the placeholder entity, fill [`Level::spawn_item_entity`], the riding and
+//!   sleeping-player stubs, and the entity listeners. [`Level::get_cubes_into`] and [`Level::get_entities_into`] are the
+//!   collision queries; [`Level::clip`] is the ray pick.
+//! - **WP08 (light):** [`Level::update_light`], [`Level::update_lights`] and the pending count are the seam. The chunk
+//!   edits already call `update_light` with Java's boxes and in Java's order.
+//! - **WP11 (server level):** the whole-level tick (weather, sky darkness, random ticks, mob spawning, saving), the
+//!   chunk cache, and the scheduled-tick wheel that replaces [`ScheduledTicks`]. `rand_value` is the random-tick
+//!   picker's state.
+//! - **WP14 (rendering):** listeners ([`LevelListener`]) hear block, light and entity changes; [`LevelSource`] is what
+//!   chunk meshing reads, and `get_light_color` packs light as [`crate::light::light_color`] does.
+
+pub mod block_runtime;
+pub mod entity_arena;
+pub mod level;
+pub mod level_info;
+pub mod level_listener;
+pub mod level_source;
+pub mod scheduled_ticks;
+
+pub use block_runtime::BlockRuntime;
+pub use entity_arena::EntityArena;
+pub use level::{Level, LightRequestHook};
+pub use level_info::{DimensionInfo, LevelInfo};
+pub use level_listener::LevelListener;
+pub use level_source::LevelSource;
+pub use scheduled_ticks::{ScheduledTicks, TickNextTickData};
