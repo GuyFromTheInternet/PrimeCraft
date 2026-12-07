@@ -635,7 +635,7 @@ impl LightVolume {
             let mut cost = takes as i32 * 16;
             if self.falling_shade {
                 // A cell the falling blocks fill takes all the light, as a block does; one they fill partly, a share.
-                cost += (256 - self.falling_light.open_share(cell)) * (240 - cost) >> 8;
+                cost += ((256 - self.falling_light.open_share(cell)) * (240 - cost)) >> 8;
             }
             self.raise(cell, from - cost);
         }
