@@ -32,8 +32,10 @@ ROOT = sys.argv[1] if len(sys.argv) > 1 else "D:/Downoloads/MinecraftMod"
 OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "port-map.tsv")
 COLUMNS = ["java", "lines", "crate", "module", "rust", "mode", "wp", "status", "notes"]
 
-# Class renames, applied after the general Tile -> Block / TileEntity -> BlockEntity rename.
+# Class renames, applied after the general Tile -> Block / TileEntity -> BlockEntity rename. A key that is a path in
+# the tree renames that one file (two Java classes of one name in different packages).
 RENAMES = {
+    "net/minecraft/world/ContainerListener": "SimpleContainerListener",
     "ItemInstance": "ItemStack",
     "Sapling": "SaplingBlock",
     "Bush": "BushBlock",
@@ -57,9 +59,9 @@ RENAMES = {
 }
 
 
-def rust_name(java):
+def rust_name(java, rel=None):
     name = java.replace("TileEntity", "BlockEntity").replace("Tile", "Block")
-    return RENAMES.get(java, RENAMES.get(name, name))
+    return RENAMES.get(rel, RENAMES.get(java, RENAMES.get(name, name)))
 
 
 def snake(name):
@@ -351,7 +353,7 @@ def classify(rel):
         if not m:
             continue
         java = rel.rsplit("/", 1)[-1]
-        rust = rust_name(java)
+        rust = rust_name(java, rel)
         if crate == "-":
             module = "-"
         elif base.startswith("!"):
