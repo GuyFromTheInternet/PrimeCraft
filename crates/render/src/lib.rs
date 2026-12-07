@@ -10,6 +10,7 @@ pub mod colormap;
 pub mod culling;
 pub mod entity;
 pub mod font;
+pub mod game_renderer;
 pub mod gpu;
 pub mod item_in_hand_renderer;
 pub mod level_renderer;

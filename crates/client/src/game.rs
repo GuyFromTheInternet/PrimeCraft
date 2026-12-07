@@ -3,7 +3,7 @@
 //! are due, draw at the partial tick.
 //!
 //! It joins its integrated server, follows the server's clock, and draws the sky over the spawn point through the
-//! render system ([`pc_render::sky::frame::SkyFrame`]). The rest of `Minecraft` (screens, the level, the player, the
+//! render system ([`pc_render::game_renderer::GameRenderer`]). The rest of `Minecraft` (screens, the level, the player, the
 //! level's renderer) arrives with the work packages.
 
 use crate::config::ClientConfig;
@@ -16,8 +16,8 @@ use pc_platform::keys;
 use pc_protocol::{
     ClientLink, ClientboundPacket, LinkError, LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket,
 };
+use pc_render::game_renderer::{GameRenderer, SkyView};
 use pc_render::gpu::{RenderSystem, RenderTarget, SceneTarget};
-use pc_render::sky::frame::{SkyFrame, SkyView};
 use pc_render::sky::{NeutralLight, SkyCamera, SkyLevelState, SkyOptions};
 use pc_render::textures::Textures;
 use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface};
@@ -51,13 +51,13 @@ enum Output {
     Offscreen { target: OffscreenTarget, frame: RenderTarget },
 }
 
-/// What draws the frame: the render system, the scene's picture, the textures and the sky. (b1.7.3: the parts of
-/// `Minecraft` that `GameRenderer` and `LevelRenderer` drew with.)
+/// What draws the frame: the render system, the scene's picture, the textures and the game's renderer. (b1.7.3: the
+/// parts of `Minecraft` that `GameRenderer` and `LevelRenderer` drew with.)
 struct Drawing {
     rs: RenderSystem,
     scene: SceneTarget,
     textures: Textures,
-    sky: SkyFrame,
+    game_renderer: GameRenderer,
     /// What the sky reads of the level. WP13: the client's level fills it (time, weather, dimension, light).
     level: SkyLevelState,
     /// Where the sky is seen from. WP13: the camera entity, once the player is ported.
@@ -120,7 +120,7 @@ impl Client {
         let mut rs = RenderSystem::new(&gpu, &assets)?;
         let scene = SceneTarget::new(&gpu, &assets)?;
         let textures = Textures::new(&rs, assets.clone());
-        let sky = SkyFrame::new(&mut rs, &assets)?;
+        let game_renderer = GameRenderer::new(&mut rs, &assets)?;
         let dimension =
             Dimension::get_new(0, config.world.seed).ok_or_else(|| ClientError::Other("no overworld".into()))?;
         let mut level = SkyLevelState::new(dimension, config.world.seed);
@@ -129,7 +129,7 @@ impl Client {
             rs,
             scene,
             textures,
-            sky,
+            game_renderer,
             level,
             camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             view: SkyView::default(),
@@ -200,6 +200,8 @@ impl Client {
         self.handle_packets();
         if self.player.is_some() {
             self.tick_sky();
+            // WP13: the local player, for the hand.
+            self.drawing.game_renderer.tick(None, true);
             // b1.7.3's MultiPlayerLevel counts its clock on between the server's time packets.
             self.level_time += 1;
             // b1.7.3's game mode ticks the music while a level is open.
@@ -239,8 +241,8 @@ impl Client {
     fn tick_sky(&mut self) {
         let d = &mut self.drawing;
         d.level.time = self.level_time;
-        d.sky.atmosphere.tick(&d.level, &d.camera, &d.options);
-        for s in d.sky.atmosphere.take_sounds() {
+        d.game_renderer.atmosphere.tick(&d.level, &d.camera, &d.options);
+        for s in d.game_renderer.atmosphere.take_sounds() {
             let (dx, dy, dz) = (s.x - d.camera.x, s.y - d.camera.y, s.z - d.camera.z);
             if pc_audio::in_hearing_range(dx * dx + dy * dy + dz * dz, s.volume) {
                 self.sound.play(s.name, s.x as f32, s.y as f32, s.z as f32, s.volume, s.pitch);
@@ -373,11 +375,14 @@ impl Drawing {
         rs.viewport(0, 0, target.width, target.height);
         let size = (target.width, target.height);
         let (scene, textures, level, camera) = (&mut self.scene, &mut self.textures, &self.level, &self.camera);
-        self.sky.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
+        let renderer = &mut self.game_renderer;
+        renderer.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
         // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers), and WP16's light
         // takes NeutralLight's place above.
-        // WP13: the client's level and player give the sky its level, camera and view, and the options their values.
-        self.sky.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
+        // WP13: the client's level and player give the sky its level, camera and view, and the options their values;
+        // then the frame is GameRenderer's begin_frame, begin_eye, the world and its entities, render_clouds,
+        // render_hand and finish_frame, for the player's CameraView.
+        renderer.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
         rs.end_frame();
     }
 }
