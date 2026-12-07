@@ -1630,7 +1630,9 @@ name = "pc-render"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "glam",
+ "naga",
  "pc-assets",
  "pc-core",
  "pc-world",

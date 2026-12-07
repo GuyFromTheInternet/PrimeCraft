@@ -132,22 +132,48 @@ impl Assets {
     /// A texture by name, such as `textures/blocks/stone` or `mob/pig` (see the crate documentation for the names and
     /// where they are looked for). A missing texture is a placeholder of `size` x `size` pixels.
     pub fn texture(&self, name: &str, size: u32) -> RgbaImage {
+        self.find_texture(name).map(|(image, _)| image).unwrap_or_else(|| placeholder(name, size))
+    }
+
+    /// A texture by name if a file holds it, and where that file is: never a placeholder. For what is only drawn
+    /// when it is there, such as an emission map.
+    pub fn find_texture(&self, name: &str) -> Option<(RgbaImage, TextureOrigin)> {
         if let Some(bytes) = self.reference.as_ref().and_then(|r| r.read(name)) {
             match decode_png(name, &bytes) {
-                Ok(image) => return image,
+                Ok(image) => return Some((image, TextureOrigin::Reference)),
                 Err(e) => tracing::warn!("{e} (reference textures)"),
             }
         }
         let relative = format!("pack/{name}.png");
         match self.read_bytes(&relative).and_then(|bytes| decode_png(&relative, &bytes)) {
-            Ok(image) => image,
-            Err(AssetError::Missing(_)) => placeholder(name, size),
+            Ok(image) => Some((image, TextureOrigin::Pack)),
+            Err(AssetError::Missing(_)) => None,
             Err(e) => {
-                tracing::warn!("{e}; drawing a placeholder instead");
-                placeholder(name, size)
+                tracing::warn!("{e}");
+                None
             }
         }
     }
+
+    /// Where the texture `name` would be read from, without reading it; `None` if it would be a placeholder.
+    pub fn texture_origin(&self, name: &str) -> Option<TextureOrigin> {
+        if self.reference.as_ref().is_some_and(|r| r.contains(name)) {
+            Some(TextureOrigin::Reference)
+        } else if self.exists(&format!("pack/{name}.png")) {
+            Some(TextureOrigin::Pack)
+        } else {
+            None
+        }
+    }
+}
+
+/// Where a texture was found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextureOrigin {
+    /// The Java PrimeCraft's own ([`reference`]): the game's textures, as its default texture pack has them.
+    Reference,
+    /// The player's own pack, in `pack/` in the asset folder: in place of the game's, as a Java texture pack is.
+    Pack,
 }
 
 /// Decodes a PNG of any colour type into RGBA.

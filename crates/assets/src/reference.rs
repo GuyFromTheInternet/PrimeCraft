@@ -78,6 +78,15 @@ impl ReferenceTextures {
         let file = format!("{name}.png");
         std::fs::read(self.bin.join(&file)).ok().or_else(|| self.jar.as_ref()?.read(&file))
     }
+
+    /// Whether the Java game has the texture `name`, without reading it.
+    pub fn contains(&self, name: &str) -> bool {
+        if name.split('/').any(|part| part.is_empty() || part == "..") {
+            return false;
+        }
+        let file = format!("{name}.png");
+        self.bin.join(&file).is_file() || self.jar.as_ref().is_some_and(|j| j.entries.contains_key(&file))
+    }
 }
 
 /// A zip file's entries, enough of the format to read a jar: stored and deflated entries, no zip64.
