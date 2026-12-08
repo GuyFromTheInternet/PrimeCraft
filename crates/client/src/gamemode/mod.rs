@@ -212,7 +212,7 @@ impl MultiPlayerGameMode {
     }
 
     /// `render(a)`: how far the block being dug is broken at the partial tick, 0 to 1, for the cracks and the
-    /// crosshair's bar (WP17 and WP19 draw them).
+    /// `gui.progress`, which b1.7.3 kept and never drew.
     pub fn destroy_progress(&self, a: f32) -> f32 {
         if self.destroy_progress <= 0.0 {
             0.0

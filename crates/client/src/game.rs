@@ -107,6 +107,10 @@ struct Drawing {
     options: SkyOptions,
     /// `options.gamma`: the Brightness option.
     gamma: f32,
+    /// The interface's item renderer.
+    gui_items: pc_render::entity::item::ItemRenderer,
+    /// The interface's textures, with its placeholders.
+    gui_textures: crate::gui::placeholders::GuiTextures,
     /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
     gui_depth: Option<(wgpu::TextureView, u32, u32)>,
     /// `fpsString`, for the debug screen.
@@ -129,6 +133,8 @@ pub struct Client {
     frames: u32,
     fps: u32,
     second_started: Instant,
+    /// `lastActiveTime`: when the window last had the focus.
+    last_active: Instant,
     title: String,
     /// The game's sound: the player's own files, or silence (WP20).
     sound: SoundEngine,
@@ -227,6 +233,8 @@ impl Client {
             waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             options: sky_options(&options),
             gamma: options.gamma,
+            gui_textures: Default::default(),
+            gui_items: Default::default(),
             gui_depth: None,
             fps_string: String::new(),
             settle_vignette: matches!(output, Output::Offscreen { .. }),
@@ -272,6 +280,7 @@ impl Client {
             frames: 0,
             fps: 0,
             second_started: Instant::now(),
+            last_active: Instant::now(),
             title,
             sound,
             sound_follows_options: !offscreen,
@@ -377,6 +386,14 @@ impl Client {
                 self.play.resize(w, h);
             }
         }
+        if let Output::Window { window, .. } = &self.output {
+            // `GameRenderer.render`: half a second without the focus opens the pause menu.
+            if window.is_focused() {
+                self.last_active = Instant::now();
+            } else if self.last_active.elapsed().as_millis() > 500 {
+                self.play.pause_game();
+            }
+        }
         self.play.update_pause();
         self.timer.advance_time();
         for _ in 0..self.timer.ticks {
@@ -419,6 +436,8 @@ impl Client {
             if let Err(e) = textures.reload_all() {
                 tracing::warn!("the textures could not be loaded again: {e}");
             }
+            // The interface's placeholders stand only where the pack has no file.
+            self.drawing.gui_textures.clear();
         }
         if changes.block_atlas {
             textures.set_anisotropy(options.anisotropy);
@@ -687,6 +706,19 @@ impl Drawing {
             self.renderer.set_level(&self.rs, &self.textures, level, at);
             self.weather.set_level();
         }
+        // The effects screen's sky: the forced mist, aurora and wetness, and shooting stars.
+        let atmosphere = &mut self.game_renderer.atmosphere;
+        let sky = &mut play.sky_effects;
+        if sky.changed {
+            sky.changed = false;
+            atmosphere.forced_mist = sky.forced_mist;
+            atmosphere.forced_aurora = sky.forced_aurora;
+            atmosphere.forced_wetness = sky.forced_wetness;
+            atmosphere.apply_forced();
+        }
+        for seed in sky.shooting_stars.drain(..) {
+            atmosphere.add_shooting_star(seed, 0.0);
+        }
         let held = play.player_ref().and_then(|p| p.inventory.get_selected().cloned());
         self.held_map = match (&mut play.level, held) {
             (Some(cl), Some(stack)) => MapPicture::of_held(&mut cl.level, &stack),
@@ -744,6 +776,7 @@ impl Drawing {
         }
         // `gameMode.render(a)`: how far the block being dug has cracked.
         self.renderer.destroy_progress = play.game_mode.as_ref().map_or(0.0, |g| g.destroy_progress(a));
+        play.gui.progress = self.renderer.destroy_progress;
         let b = player.base();
         let particle_camera = ParticleCamera {
             x: b.x,
@@ -828,9 +861,15 @@ impl Drawing {
             textures: &mut self.textures,
             t: &mut self.t,
             entities: &mut self.entities,
+            block_entities: &mut self.block_entities,
+            items: &mut self.gui_items,
             mesh,
+            gui_textures: &mut self.gui_textures,
         };
         let g = &mut GuiGraphics::new(&self.font, gpu);
+        if play.level.is_none() && play.screen.is_none() && play.progress.active {
+            play.progress.render(g, play.gui_scale(), play.width, play.height);
+        }
         if play.level.is_some() && (!play.options.hide_gui || play.screen.is_some()) {
             let mut gui = std::mem::take(&mut play.gui);
             if self.settle_vignette {
@@ -846,6 +885,10 @@ impl Drawing {
                 s.base().particles.render(g, a);
             });
         }
+        // `Minecraft.run` drew the popup after the game renderer's frame.
+        let mut popup = std::mem::take(&mut play.achievement_popup);
+        popup.render(play, g);
+        play.achievement_popup = popup;
         // Leave the state as the level's frame expects it.
         let rs = &mut self.rs;
         rs.color_mask(true, true, true, true);
@@ -893,7 +936,7 @@ impl Drawing {
             hud.debug = Some(DebugLines {
                 fps: self.fps_string.clone(),
                 stats1: self.renderer.gather_stats1(),
-                stats2: self.renderer.gather_terrain_stats(),
+                stats2: self.renderer.gather_stats2(),
                 stats3: format!("P: {particles}. T: All: {}", cl.level.entities.len()),
                 stats4: String::new(),
                 light_volume: self.renderer.light_volume().gather_stats(),

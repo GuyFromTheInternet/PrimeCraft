@@ -89,8 +89,12 @@ impl LevelRenderer {
         let cam = mob_pos(camera, a);
         let this = &*self;
         let frame = &mut frame.with_cover(Some(&this.light_volume));
+        // WP19: the debug screen's counts (`totalEntities`, `renderedEntities`; nothing ever counted `culledEntities`).
+        let total = level.entities.order.len() as i32;
+        let mut rendered = 0;
 
         for e in &level.level_entities {
+            rendered += 1;
             if should_render(e.as_ref(), cam) {
                 entities.render(frame, e.as_ref(), a);
             }
@@ -108,6 +112,7 @@ impl LevelRenderer {
                 let y = mth::floor_f64(eb.y).clamp(0, 127);
                 let fade = this.terrain.fade_at(eb.x, eb.y, eb.z);
                 if fade > 0.0 && level.has_chunk_at(mth::floor_f64(eb.x), y, mth::floor_f64(eb.z)) {
+                    rendered += 1;
                     frame.rs.set_fade(fade);
                     entities.render(frame, entity, a);
                 }
@@ -116,6 +121,7 @@ impl LevelRenderer {
 
         this.render_block_entities(frame, entities, block_entities, None, a);
         frame.rs.set_fade(1.0);
+        self.entity_counts = (total, rendered, 0);
     }
 
     /// The entities' and block entities' part of the shadow map (`renderShadowCasters` after the terrain), for the

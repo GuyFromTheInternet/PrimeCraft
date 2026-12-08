@@ -245,6 +245,9 @@ macro_rules! container_screen {
         fn kind(&self) -> Option<$crate::game::play::Screen> {
             Some($kind)
         }
+        fn container(&self) -> Option<&$crate::gui::inventory::abstract_container_screen::AbstractContainerScreen> {
+            Some(&self.c)
+        }
         fn render(
             &mut self,
             mc: &mut $crate::game::play::Play,
