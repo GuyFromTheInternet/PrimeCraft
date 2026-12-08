@@ -62,8 +62,6 @@ each one when the second package merges. Open now, from the packages of wave 3 r
 - **WP05 + WP17** (close at WP17's merge): the sign, mob spawner and piston piece renderers read WP05's block
   entities, through WP17's stand-in marked `// WP05:`. The fields and methods they read are listed in
   docs/reports/WP05.md ("For WP17").
-- **WP06 + WP09** (close at WP09's merge): bone meal on a sapling grows the tree through WP09's hook. Install the hook
-  on `item_parity`'s level and drop that action from `LEFT_TO_OTHERS`, so that it is held to Java's tree.
 - **WP06 + WP13** (close at WP13's merge): the container packets' `// WP06:` marks in the client. Menus take the
   server's slots with `AbstractContainerMenu::set_item`, `set_all` and `set_data`, and the transaction acks with
   `backup`, `delete_backup` and `rollback_to_backup`. The client stands its own containers in for the server's, as
@@ -84,6 +82,13 @@ each one when the second package merges. Open now, from the packages of wave 3 r
     with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
 - **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
   entry points are wired into the frame (WP17's round, above).
+
+Closed at WP09's merge:
+- **WP06 + WP09:** `item_parity`'s level grows saplings through WP09's hook (`pc_worldgen::feature::grow_tree`, a
+  dev-dependency of pc-world's tests), so bone meal on a sapling is held to Java's tree; nothing is left to other
+  packages there.
+- WP09 + WP11 moved to WP11's merge (above): the server's levels populate through `LevelGenerator` and install the
+  tree hook.
 
 Closed at WP18's merge:
 - **WP05 + WP18:** the cobweb holds the chips that fly into it, and flowing water carries floating leaves; both are
@@ -171,7 +176,7 @@ Closed at WP02's merge:
 | WP06 | items, crafting, inventories | done |
 | WP07 | entities, pathfinding | done |
 | WP08 | light engine | done |
-| WP09 | population, features, Konsent | in progress (started at WP05's merge) |
+| WP09 | population, features, Konsent | done |
 | WP10 | storage | done |
 | WP11 | server | in progress (started at WP13's merge; explosions, spawning and portals split off as WP11b) |
 | WP11b | explosions, mob spawning, portals | in progress (started at WP13's merge) |
