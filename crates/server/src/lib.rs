@@ -8,6 +8,7 @@
 pub mod chunk_cache;
 pub mod command;
 pub mod dedicated;
+pub mod effects;
 pub mod hub;
 pub mod integrated;
 pub mod net;

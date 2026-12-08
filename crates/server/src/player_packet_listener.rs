@@ -157,16 +157,21 @@ fn handle(server: &mut MinecraftServer, i: usize, packet: ServerboundPacket) {
                 server.paused = paused;
             }
         }
-        // WP11: the effects screen's world effects (`Effect`) and the creative inventory (`GiveItem`).
-        ServerboundPacket::Effect { effect } => tracing::debug!("effect {effect:?} is not done yet"),
+        // The effects screen's world effects and its items: singleplayer's only, as the screen opened only offline.
+        ServerboundPacket::Effect { effect } => {
+            if server.is_integrated() {
+                let mut random = crate::effects::new_random();
+                with_player(server, i, |sp, sl| crate::effects::apply(effect, sp, sl, &mut random));
+            } else {
+                tracing::debug!("{} asked for an effect on a server", server.connections[i].name);
+            }
+        }
         ServerboundPacket::GiveItem { item } => {
-            with_player(server, i, |sp, sl| {
-                let mut stack = item.to_stack();
-                if !sp.inventory.add(&mut stack) {
-                    tracing::debug!("{} has no room for {stack:?}", sp.name);
-                }
-                sp.broadcast_menu_changes(&mut sl.level);
-            });
+            if server.is_integrated() {
+                with_player(server, i, |sp, sl| crate::effects::give(item.to_stack(), sp, sl));
+            } else {
+                tracing::debug!("{} asked for an item on a server", server.connections[i].name);
+            }
         }
         ServerboundPacket::Hello { .. } => {
             tracing::warn!("{} sent a login packet while playing", server.connections[i].name);
