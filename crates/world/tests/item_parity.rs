@@ -293,11 +293,9 @@ fn run_clicks(m: &mut Mismatches) {
 // ---- Uses -------------------------------------------------------------------------------------------------------------
 
 /// Actions whose result rests on another package's work: where these differ, the test says so and does not fail.
-/// Each names what Java did that the port does not do yet.
-const LEFT_TO_OTHERS: &[(&str, &str)] = &[(
-    "useon -2 64 1 1 sapling",
-    "Sapling.growTree places its tree through WP09's hook, `Level::tree_grower`, which this level has not got",
-)];
+/// Each names what Java did that the port does not do yet. None is left: bone meal on a sapling grew the last one,
+/// through WP09's tree hook.
+const LEFT_TO_OTHERS: &[(&str, &str)] = &[];
 
 /// The play area's blocks and data, as `ItemRef.snapshot` reads them.
 fn snapshot(level: &Level) -> Vec<(i32, i32)> {
@@ -473,6 +471,8 @@ fn compare(e: &Expected, r: &Outcome, m: &mut Mismatches) {
 fn run_uses(m: &mut Mismatches) {
     randoms::set_exact(true);
     let mut level = entity_terrain::build_level();
+    // Bone meal grows a sapling through the level's tree hook, as the Java game's Sapling.growTree did.
+    level.tree_grower = Some(pc_worldgen::feature::grow_tree);
     randoms::set_exact(true);
     let mut p = ref_player(&level);
     p.base_mut().move_to(0.5, 64.0, 0.5, 0.0, 0.0);

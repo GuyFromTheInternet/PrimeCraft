@@ -1690,6 +1690,7 @@ dependencies = [
  "flate2",
  "pc-core",
  "pc-nbt",
+ "pc-worldgen",
  "thiserror 2.0.21",
  "tracing",
 ]

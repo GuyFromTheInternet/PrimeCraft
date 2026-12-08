@@ -237,11 +237,23 @@ impl HellRandomLevelSource {
 
     /// `getChunk(x, z)`'s terrain: heights, surfaces and caves. The Nether has no biome block to compute.
     pub fn get_chunk(&self, scratch: &mut TerrainScratch, x: i32, z: i32, blocks: &mut ChunkBlocks) {
-        let mut random =
-            JavaRandom::new((x as i64).wrapping_mul(341873128712).wrapping_add((z as i64).wrapping_mul(132897987541)));
+        self.get_chunk_with(scratch, &mut JavaRandom::new(0), x, z, blocks);
+    }
+
+    /// [`Self::get_chunk`] drawing from `random`, which it reseeds first, as Java's did with the source's own random.
+    /// The Nether's population goes on drawing from it where the terrain left off (WP09: `crate::population`).
+    pub fn get_chunk_with(
+        &self,
+        scratch: &mut TerrainScratch,
+        random: &mut JavaRandom,
+        x: i32,
+        z: i32,
+        blocks: &mut ChunkBlocks,
+    ) {
+        random.set_seed((x as i64).wrapping_mul(341873128712).wrapping_add((z as i64).wrapping_mul(132897987541)));
         blocks.fill(0);
         self.prepare_heights(&mut scratch.noise, x, z, blocks);
-        self.build_surfaces(&mut scratch.noise, &mut random, x, z, blocks);
+        self.build_surfaces(&mut scratch.noise, random, x, z, blocks);
         self.cave_feature.apply(self.seed, x, z, blocks);
     }
 
