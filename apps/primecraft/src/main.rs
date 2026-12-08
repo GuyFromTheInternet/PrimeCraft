@@ -5,8 +5,8 @@
 //!            [--connect HOST[:PORT]] [--offscreen PNG [--seconds S]] [--game-dir DIR]
 //! ```
 //!
-//! The game's folder (worlds, stats, options) is `%APPDATA%\.primecraft` on Windows, `~/.primecraft` on Linux and
-//! `~/Library/Application Support/primecraft` on macOS (`pc_client::game_dir`); `--game-dir` chooses another. An
+//! The game's folder (worlds, stats, options) is `run/` in the folder the game is started from, so `cargo run` in
+//! the project folder keeps it in the project's `run/` (`pc_client::game_dir`); `--game-dir` chooses another. An
 //! `--offscreen` run keeps no files unless `--game-dir` is given: the agents' and the checks' smoke runs then never
 //! share a world or write into the player's folder.
 

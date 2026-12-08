@@ -71,13 +71,12 @@ server, as b1.7.3 did. Everything else it draws comes from the server, interpola
 multiplayer client interpolates.
 
 **The game's folder** holds the worlds (`saves/`), the stats (`stats/`), the options and the player's pack. It is
-found as Java's `Minecraft.getWorkingDirectory` found its own, with the name `primecraft` in place of `minecraft`:
-`%APPDATA%\.primecraft` on Windows, `~/.primecraft` on Linux, `~/Library/Application Support/primecraft` on macOS.
-`--game-dir` overrides it, as the harness's `setWorkingDirectory` did. It is not Java's `.minecraft`, so the port
-never writes into the Java game's saves. The client finds it (`pc_client::game_dir`) and gives the integrated server
-its world folder.
-An `--offscreen` run keeps no files unless `--game-dir` is given, so smoke runs never share a world or fill the
-player's folder.
+`run/` in the folder the game is started from: `cargo run` in the project folder keeps everything in the project's
+`run/`, which git ignores (`pc_client::game_dir`). The user wanted the game's files inside the project, not in a
+per-user folder such as Java's `.minecraft` under `APPDATA`; they also never mix with the Java game's.
+`--game-dir` chooses another folder, as the harness's `setWorkingDirectory` did. The client gives the integrated
+server its world folder, `run/saves/<world>`. An `--offscreen` run keeps no files unless `--game-dir` is given, so
+smoke runs never share a world or fill the player's folder.
 
 ## Threads
 
