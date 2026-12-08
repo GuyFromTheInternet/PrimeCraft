@@ -1,19 +1,20 @@
-//! `client.renderer.LevelRenderer`, its terrain half: the world's blocks in a frame, in the order
-//! `GameRenderer.renderLevel` draws them, and the particles at their places (WP18, through
-//! [`LevelRenderer::render_level_with`]). WP17 adds the entities, the block entities, the selection and the cracks,
-//! where the `// WP17:` marks say.
+//! `client.renderer.LevelRenderer`: the world's blocks in a frame, in the order `GameRenderer.renderLevel` draws them,
+//! with the particles at their places (WP18) and the entities, the block entities, the cracks and the outline (WP17,
+//! in [`entities`]).
 //!
 //! Java's renderer listened to its level (`LevelListener`) and read the camera entity and the options from the game.
 //! Here the level is passed to each call that reads it, the camera comes as a [`TerrainCamera`], and the options as
 //! [`TerrainOptions`]; the caller tells it of changed blocks ([`LevelRenderer::tile_changed`] and the rest).
 //!
-//! A frame of the world, for the caller (the client's frame, at its `// WP14:` mark):
+//! The client's frame is [`crate::game_renderer::GameRenderer::render_level`], which calls these in Java's order:
 //! 1. [`LevelRenderer::prepare_frame`], before anything of the frame is drawn (the shadow map included);
-//! 2. the sky ([`crate::game_renderer::GameRenderer::begin`]);
-//! 3. [`LevelRenderer::render_level`] for each eye;
-//! 4. the clouds and the rest ([`crate::game_renderer::GameRenderer::finish`]).
+//! 2. the sky;
+//! 3. for each eye, [`LevelRenderer::render_solid`], the entities, [`LevelRenderer::render_particles`],
+//!    [`LevelRenderer::render_translucent`], the outline and the cracks;
+//! 4. the weather, the clouds and the hand.
 //!
-//! The entities, the block entities, the cracks and the outline are in [`entities`] (WP17).
+//! [`LevelRenderer::render_level`] and [`LevelRenderer::render_level_with`] draw step 3 without the entities, for the
+//! examples and tests that draw terrain alone.
 
 use crate::culling::{Culler, Frustum, FrustumCuller};
 use crate::gpu::frame_profiler::{CHUNK_UPDATE, CULL, PARTICLES, TERRAIN, TRANSLUCENT};

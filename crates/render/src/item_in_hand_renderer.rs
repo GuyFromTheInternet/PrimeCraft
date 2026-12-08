@@ -3,7 +3,8 @@
 //! the player burns, is stuck in a block or is under water; and items held by mobs ([`render_item`]).
 //!
 //! Java read the player, the level and the textures from `Minecraft`; here the caller passes them, and the held map's
-//! picture as a [`MapView`] of WP06's `MapSavedData` ([`crate::map_drawer::MapPicture::of_item`]).
+//! picture as a [`MapView`] of WP06's `MapSavedData` (the client reads it with
+//! [`crate::map_drawer::MapPicture::of_held`]).
 
 use crate::entity::humanoid_mob::is_drawn_as_block;
 use crate::entity::{EntityContext, EntityRenderDispatcher, Frame, icon_rect, item_icon_rect, world_light};

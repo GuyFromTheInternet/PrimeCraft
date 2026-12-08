@@ -306,6 +306,9 @@ fn client_draws_mobs_particles_and_the_hand() {
     client.play.game_mode = game_mode;
     let outline = changed(&outlined, &plain, 0, 0, w, h);
     assert!(outline > 100, "the outline shows: {outline} pixels differ without it ({path:?})");
-    eprintln!("client frames: {path:?}");
+    eprintln!(
+        "pixels changed: arm {hand}, sword {held}, mobs {shown} (drift {drift}), {count} particles {particles}, \
+         taken item {item}, outline {outline}; frames: {path:?}"
+    );
     client.shutdown();
 }
