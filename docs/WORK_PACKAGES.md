@@ -48,11 +48,16 @@ A package can start as soon as everything it depends on is merged.
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
 each one when the second package merges. Open now:
 - **WP09 + WP11, WP11b + WP11, WP11 + WP13** (close at WP11's merge): population and the tree grower on the server's
-  levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them; what the
-  client expects of the server (docs/reports/WP13.md, "WP11").
+  levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them
+  (docs/reports/WP11b.md, "Interfaces WP11 calls"), with one Java-ordered set, WP11b's `pc_world::level::JavaHashSet`,
+  in place of the server's copy; what the client expects of the server (docs/reports/WP13.md, "WP11"). WP11's
+  "singleplayer plays" commit is on main already (9d851b8): the integrated server sends the world.
 - **WP19 + WP19b** (close at the second one's merge): WP19b's menus sit on WP19's framework, and WP19's screens read
   WP19b's `I18n` and `Options`. Each commits its part first ("framework ready", "locale ready", "options ready"), the
-  parent merges that commit to main at once, and the other merges main.
+  parent merges that commit to main at once, and the other merges main. Done so far: WP19b's languages (2d6b9d0) and
+  options (f25cf68), and WP19's framework, HUD and in-game screens (50600d3). At that merge WP13's `PlayOptions` gave
+  way to WP19b's `Options`, and WP19's sliders set them through `Play::slider_options()` (`OptionSliders`, with the
+  game's language for their labels).
 - **WP19b + WP22:** `Translator` on the game's language, and the decimal separator in the statistics (WP22's open
   question).
 
@@ -181,8 +186,8 @@ Closed at WP02's merge:
 | WP08 | light engine | done |
 | WP09 | population, features, Konsent | done |
 | WP10 | storage | done |
-| WP11 | server | in progress (started at WP13's merge; explosions, spawning and portals split off as WP11b) |
-| WP11b | explosions, mob spawning, portals | in progress (started at WP13's merge) |
+| WP11 | server | in progress (started at WP13's merge; singleplayer on main at 9d851b8; explosions, spawning and portals split off as WP11b) |
+| WP11b | explosions, mob spawning, portals | done (its calls are WP11's) |
 | WP12 | protocol | done |
 | WP13 | client play | done |
 | WP14 | terrain rendering | done |
@@ -190,8 +195,8 @@ Closed at WP02's merge:
 | WP16 | world light and shadows | done |
 | WP17 | entity, item and hand rendering | done (with the client's whole frame) |
 | WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
-| WP19 | screens and HUD | in progress (started at WP17's merge; menus, settings, languages and packs split off as WP19b) |
-| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge) |
+| WP19 | screens and HUD | in progress (started at WP17's merge; framework, HUD and in-game screens on main; menus, settings, languages and packs split off as WP19b) |
+| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge; languages and options on main) |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | done (its three screens come with WP19) |
