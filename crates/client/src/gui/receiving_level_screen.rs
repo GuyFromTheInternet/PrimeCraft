@@ -4,8 +4,8 @@
 //! b1.7.3 sent a keep-alive every second from here; the server sends its own, so that is left out. It does not pause
 //! the world: b1.7.3's singleplayer had no such screen, and its multiplayer never paused.
 
+use super::GuiGraphics;
 use super::screen::{self, Screen, ScreenBase};
-use super::{GuiGraphics, tr};
 use crate::game::play::{self, Play};
 
 /// See the module docs.
@@ -41,8 +41,8 @@ impl Screen for ReceivingLevelScreen {
 
     fn render(&mut self, mc: &mut Play, g: &mut GuiGraphics<'_>, xm: i32, ym: i32, _a: f32) {
         screen::render_dirt_background(&self.base, g, 0);
-        let text = tr("multiplayer.downloadingTerrain");
-        self.base.gc.draw_centered_string(g, &text, self.base.width / 2, self.base.height / 2 - 50, 16777215);
+        let text = mc.i18n.get("multiplayer.downloadingTerrain");
+        self.base.gc.draw_centered_string(g, text, self.base.width / 2, self.base.height / 2 - 50, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }
 
