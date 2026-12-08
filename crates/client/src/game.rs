@@ -11,6 +11,7 @@ pub mod play;
 
 use crate::config::ClientConfig;
 use crate::level::LevelChange;
+use crate::options::Options;
 use crate::particle::{ParticleCamera, ParticleContext, ParticleEngine};
 use crate::timer::Timer;
 use crate::user::User;
@@ -38,6 +39,7 @@ use pc_render::weather::weather_renderer::WeatherRenderer;
 use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface, colormap};
 use pc_world::dimension::Dimension;
 use pc_world::entity::Entity;
+use pc_world::locale::I18n;
 use play::{Play, PlayInput, Screen, SoundCall, TickFrame, WindowRequest};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
@@ -91,7 +93,7 @@ struct Drawing {
     /// Where the sky is seen from before there is a player.
     waiting_camera: SkyCamera,
     options: SkyOptions,
-    /// `options.gamma`. WP19: the Brightness option.
+    /// `options.gamma`: the Brightness option.
     gamma: f32,
 }
 
@@ -111,6 +113,11 @@ pub struct Client {
     title: String,
     /// The game's sound: the player's own files, or silence (WP20).
     sound: SoundEngine,
+    /// Whether the sound follows the options' volumes: not offscreen, which plays with sound off as the Java harness
+    /// did.
+    sound_follows_options: bool,
+    /// `GameRenderer.lastFrameTime`: when the last frame was drawn, for the power saver's frame limit.
+    last_frame_time: Instant,
 }
 
 impl Client {
@@ -144,16 +151,21 @@ impl Client {
         title: String,
     ) -> Result<Self, ClientError> {
         let assets = Assets::locate()?;
+        // `new Options(this, workingDirectory)`: the options, which also choose the language.
+        let mut i18n = I18n::new();
+        let options = Options::open(config.game_dir.as_deref(), &mut i18n.language);
         let mut rs = RenderSystem::new(&gpu, &assets)?;
         let scene = SceneTarget::new(&gpu, &assets)?;
         let mut textures = Textures::new(&rs, assets.clone());
+        textures.set_anisotropy(options.anisotropy);
+        textures.set_anaglyph(options.anaglyph3d);
         let mut game_renderer = GameRenderer::new(&mut rs, &assets)?;
         // The world's light lights the frame, in NeutralLight's place.
         game_renderer.world_light = Some(WorldLight::new());
         let shadow = SunShadow::new(&rs, &assets)?;
         // The level's renderer, the entities' renderers (the items' icons) and the particles register their textures
         // before the atlases are made; the colour maps come after.
-        let renderer = LevelRenderer::new(&mut textures, TerrainOptions::default());
+        let renderer = LevelRenderer::new(&mut textures, terrain_options(&options));
         let entities = EntityRenderDispatcher::new(&mut textures);
         let particles = ParticleEngine::new(Some(&mut textures));
         textures.reload_atlases().map_err(|e| ClientError::Other(format!("the block atlas: {e}")))?;
@@ -182,8 +194,8 @@ impl Client {
             held_map: None,
             waiting_sky,
             waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
-            options: SkyOptions::default(),
-            gamma: 0.0,
+            options: sky_options(&options),
+            gamma: options.gamma,
         };
         let mut sound = SoundEngine::new();
         if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
@@ -191,12 +203,14 @@ impl Client {
         }
         // Offscreen runs take pictures for tests and the harness, which plays with sound off as the Java harness did.
         let offscreen = matches!(output, Output::Offscreen { .. });
-        sound.init(if offscreen { SoundOptions::OFF } else { SoundOptions::default() });
+        sound.init(if offscreen { SoundOptions::OFF } else { sound_options(&options) });
         let (server, connection) = launcher(&config.world).map_err(ClientError::Server)?;
         connection
             .send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: config.world.username.clone() })
             .map_err(|e| ClientError::Server(e.to_string()))?;
         let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
+        play.options = options;
+        play.i18n = i18n;
         play.particles = Some(particles);
         if let Some(dir) = &config.game_dir {
             play.stats.open(dir, &config.world.username, &config.world.name);
@@ -216,6 +230,8 @@ impl Client {
             second_started: Instant::now(),
             title,
             sound,
+            sound_follows_options: !offscreen,
+            last_frame_time: Instant::now(),
         })
     }
 
@@ -257,8 +273,51 @@ impl Client {
             Output::Offscreen { .. } => None,
         };
         self.play.turn(mouse);
+        self.apply_option_changes();
         self.render(a);
+        self.limit_frame_rate();
         self.count_frame();
+    }
+
+    /// What a change of the options asks of the sound and the textures (Java's `Options.set` and `toggle` called
+    /// them). The renderer's own settings are read from the options every frame ([`Drawing::sync_with`]).
+    fn apply_option_changes(&mut self) {
+        let changes = self.play.options.take_changes();
+        let options = &self.play.options;
+        if changes.sound && self.sound_follows_options {
+            self.sound.update_options(sound_options(options));
+        }
+        let textures = &mut self.drawing.textures;
+        if changes.textures {
+            textures.set_anaglyph(options.anaglyph3d);
+            if let Err(e) = textures.reload_all() {
+                tracing::warn!("the textures could not be loaded again: {e}");
+            }
+        }
+        if changes.block_atlas {
+            textures.set_anisotropy(options.anisotropy);
+            if let Err(e) = textures.reload_block_atlas() {
+                tracing::warn!("the block atlas could not be built again: {e}");
+            }
+        }
+    }
+
+    /// The Performance option's power saver: at most 40 frames a second, slept out after each frame as
+    /// `GameRenderer.render` did (with no level, 10 ms more when behind).
+    fn limit_frame_rate(&mut self) {
+        if self.play.options.fps_limit == 2 {
+            let due = self.last_frame_time + std::time::Duration::from_nanos(1_000_000_000 / 40);
+            let now = Instant::now();
+            let ns = if due >= now { (due - now).as_nanos() as i64 } else { -((now - due).as_nanos() as i64) };
+            let mut sleep_ms = ns / 1_000_000;
+            if sleep_ms < 0 && self.play.level.is_none() {
+                sleep_ms += 10;
+            }
+            if sleep_ms > 0 && sleep_ms < 500 {
+                std::thread::sleep(std::time::Duration::from_millis(sleep_ms as u64));
+            }
+        }
+        self.last_frame_time = Instant::now();
     }
 
     /// One client tick: the play half (input, the level, the server's packets, and the frame's parts of the tick at
@@ -338,7 +397,8 @@ impl Client {
                     return;
                 }
                 surface.resize(window.framebuffer_width(), window.framebuffer_height());
-                surface.set_vsync(self.vsync);
+                // `window.setVsync(options.vsync)`, unless the command line turned it off.
+                surface.set_vsync(self.vsync && self.play.options.vsync);
                 let Some(frame) = surface.acquire(&self.gpu) else { return };
                 let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let (width, height) = surface.size();
@@ -410,6 +470,32 @@ impl Client {
     }
 }
 
+/// What the level's renderer reads of the options.
+fn terrain_options(o: &Options) -> TerrainOptions {
+    TerrainOptions {
+        view_distance: o.view_distance,
+        fancy_graphics: o.fancy_graphics,
+        ambient_occlusion: o.ambient_occlusion,
+        anaglyph_3d: o.anaglyph3d,
+        chunk_fade: o.chunk_fade,
+    }
+}
+
+/// What the sky reads of the options.
+fn sky_options(o: &Options) -> SkyOptions {
+    SkyOptions {
+        light_pollution: o.light_pollution,
+        view_distance: o.view_distance,
+        anaglyph3d: o.anaglyph3d,
+        fancy_graphics: o.fancy_graphics,
+    }
+}
+
+/// The sound's volumes (`SoundEngine.updateOptions` read them from the options).
+fn sound_options(o: &Options) -> SoundOptions {
+    SoundOptions { sound: o.sound, music: o.music }
+}
+
 /// The sky's camera: the player's place this tick and the tick before, and its eyes' height.
 fn sky_camera(pose: &play::CameraPose) -> SkyCamera {
     SkyCamera {
@@ -426,12 +512,12 @@ fn sky_camera(pose: &play::CameraPose) -> SkyCamera {
 impl Drawing {
     /// Brings the level's renderer up to date with play: a new level, the options, and the level's block changes.
     fn sync_with(&mut self, play: &mut Play) {
-        if play.options_changed {
-            play.options_changed = false;
-            let options = TerrainOptions { view_distance: play.options.view_distance, ..self.renderer.options() };
-            self.renderer.set_options(options);
-            self.options.view_distance = play.options.view_distance;
-        }
+        // The renderer reads the options as it draws, as Java's did; a change of the graphics, smooth lighting or
+        // anaglyph builds every section again.
+        play.options_changed = false;
+        self.renderer.set_options(terrain_options(&play.options));
+        self.options = sky_options(&play.options);
+        self.gamma = play.options.gamma;
         if play.level_replaced {
             play.level_replaced = false;
             let level = play.level.as_ref().map(|cl| &cl.level);
@@ -511,9 +597,10 @@ impl Drawing {
         let mesh = self.renderer.options().mesh_settings();
         let options = FrameOptions {
             camera: CameraOptions {
+                bob_view: o.bob_view,
                 third_person_view: o.third_person_view,
+                fixed_camera: o.fixed_camera,
                 hide_gui: o.hide_gui,
-                ..CameraOptions::default()
             },
             sky: self.options,
             entities: EntityOptions {
@@ -523,7 +610,7 @@ impl Drawing {
                 mesh,
             },
             clouds: true,
-            bloom: true,
+            bloom: o.bloom,
         };
         let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
         let scene = LevelScene {

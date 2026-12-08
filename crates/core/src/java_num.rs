@@ -1,5 +1,6 @@
-//! Java's number text, as the harness's SNBT uses it: `Float.toString`, `Double.toString` and `Integer.parseInt`
-//! (Java: `jdk.internal.math.FloatToDecimal`, `DoubleToDecimal`, `java.lang.Integer`, JDK 25).
+//! Java's number text: `Float.toString`, `Double.toString`, `Integer.parseInt` and `Float.parseFloat` (Java:
+//! `jdk.internal.math.FloatToDecimal`, `DoubleToDecimal`, `FloatingDecimal`, `java.lang.Integer`, JDK 25). The
+//! harness's SNBT and `options.txt` read and write numbers this way.
 //!
 //! Since JDK 19, `toString` picks the shortest decimal that rounds back to the value, the closest of those if there are
 //! several. Rust's `{:e}` picks the same digits, with one exception the Java spec makes on purpose: when one digit is
@@ -7,7 +8,7 @@
 //! subnormals (`Double.MIN_VALUE` is "4.9E-324", where Rust says 5e-324); [`closest_short`] redoes the choice for them
 //! with exact arithmetic. Then [`java_chars`] lays the digits out as Java's `toChars` does.
 
-use super::java_chars::DIGITS;
+use crate::java_digits::DIGITS;
 use std::cmp::Ordering;
 
 /// `Float.toString(v)`.
@@ -242,7 +243,7 @@ fn java_chars(negative: bool, digits: &[u8], exp: i32) -> String {
 }
 
 /// `Character.digit(c, 10)`.
-pub(super) fn digit(c: u16) -> i32 {
+pub fn digit(c: u16) -> i32 {
     let i = DIGITS.partition_point(|&(_, hi, _)| hi < c);
     match DIGITS.get(i) {
         Some(&(lo, _, zero)) if lo <= c => i32::from(c - zero),
@@ -250,9 +251,14 @@ pub(super) fn digit(c: u16) -> i32 {
     }
 }
 
-/// `Integer.parseInt(s)`, statement for statement: an optional sign, then decimal digits of any script, in range.
-/// `None` where Java throws `NumberFormatException`.
-pub(super) fn parse_int(s: &[u16]) -> Option<i32> {
+/// `Integer.parseInt(s)`: an optional sign, then decimal digits of any script, in range. `None` where Java throws
+/// `NumberFormatException`.
+pub fn parse_int(s: &str) -> Option<i32> {
+    parse_int_utf16(&s.encode_utf16().collect::<Vec<_>>())
+}
+
+/// `Integer.parseInt(s)` on UTF-16 units, statement for statement.
+pub fn parse_int_utf16(s: &[u16]) -> Option<i32> {
     let len = s.len();
     if len == 0 {
         return None;
@@ -286,6 +292,152 @@ pub(super) fn parse_int(s: &[u16]) -> Option<i32> {
         }
     }
     None
+}
+
+/// `Float.parseFloat(s)`: the decimal form (`1`, `-.5`, `2.5e-3`, `1f`) and the hexadecimal one (`0x1.8p1`),
+/// `NaN` and `Infinity`, after `String.trim`, correctly rounded as Java's `FloatingDecimal`. `None` where Java throws
+/// `NumberFormatException`.
+pub fn parse_float(s: &str) -> Option<f32> {
+    let s = s.trim_matches(|c: char| c <= ' ');
+    let (negative, rest) = match s.as_bytes().first()? {
+        b'-' => (true, &s[1..]),
+        b'+' => (false, &s[1..]),
+        _ => (false, s),
+    };
+    match rest {
+        "NaN" => return Some(f32::NAN),
+        "Infinity" => return Some(if negative { f32::NEG_INFINITY } else { f32::INFINITY }),
+        _ => {}
+    }
+    if rest.starts_with("0x") || rest.starts_with("0X") {
+        return parse_hex_float(negative, &rest[2..]);
+    }
+    // Java's grammar, checked here; Rust's parser then rounds the same text the same way.
+    let b = rest.as_bytes();
+    let mut i = 0;
+    let digits = |i: &mut usize| {
+        let from = *i;
+        while b.get(*i).is_some_and(u8::is_ascii_digit) {
+            *i += 1;
+        }
+        *i - from
+    };
+    let mut count = digits(&mut i);
+    if b.get(i) == Some(&b'.') {
+        i += 1;
+        count += digits(&mut i);
+    }
+    if count == 0 {
+        return None;
+    }
+    if matches!(b.get(i), Some(b'e' | b'E')) {
+        i += 1;
+        if matches!(b.get(i), Some(b'+' | b'-')) {
+            i += 1;
+        }
+        if digits(&mut i) == 0 {
+            return None;
+        }
+    }
+    let number = &rest[..i];
+    match &b[i..] {
+        [] | [b'f' | b'F' | b'd' | b'D'] => {}
+        _ => return None,
+    }
+    let v: f32 = number.parse().ok()?;
+    Some(if negative { -v } else { v })
+}
+
+/// `Float.parseFloat`'s hexadecimal form after the `0x`: hex digits with an optional point, then a binary exponent
+/// (`p`), which Java requires.
+fn parse_hex_float(negative: bool, s: &str) -> Option<f32> {
+    let b = s.as_bytes();
+    let mut i = 0;
+    // The significand's leading 120 bits, the power of two it is scaled by, and whether any bit below them was set.
+    let (mut mant, mut exp, mut sticky, mut any) = (0u128, 0i64, false, false);
+    let mut fraction = false;
+    while let Some(&c) = b.get(i) {
+        if c == b'.' && !fraction {
+            fraction = true;
+            i += 1;
+            continue;
+        }
+        let Some(d) = (c as char).to_digit(16) else { break };
+        any = true;
+        if mant >> 116 == 0 {
+            mant = mant << 4 | u128::from(d);
+            if fraction {
+                exp -= 4;
+            }
+        } else {
+            sticky |= d != 0;
+            if !fraction {
+                exp += 4;
+            }
+        }
+        i += 1;
+    }
+    if !any || !matches!(b.get(i), Some(b'p' | b'P')) {
+        return None;
+    }
+    i += 1;
+    let exp_negative = b.get(i) == Some(&b'-');
+    if matches!(b.get(i), Some(b'+' | b'-')) {
+        i += 1;
+    }
+    let from = i;
+    let mut binary: i64 = 0;
+    while let Some(d) = b.get(i).filter(|c| c.is_ascii_digit()) {
+        binary = (binary * 10 + i64::from(d - b'0')).min(1 << 40);
+        i += 1;
+    }
+    if i == from {
+        return None;
+    }
+    match &b[i..] {
+        [] | [b'f' | b'F' | b'd' | b'D'] => {}
+        _ => return None,
+    }
+    exp += if exp_negative { -binary } else { binary };
+    let sign = if negative { 0x8000_0000u32 } else { 0 };
+    if mant == 0 {
+        return Some(f32::from_bits(sign));
+    }
+    let n = 128 - i64::from(mant.leading_zeros());
+    // The leading bit's power of two, and how many bits of the significand a float keeps there.
+    let e = n - 1 + exp;
+    if e > 127 {
+        return Some(f32::from_bits(sign | 0x7F80_0000));
+    }
+    let keep = if e >= -126 { 24 } else { 150 + e };
+    if keep < 0 {
+        return Some(f32::from_bits(sign));
+    }
+    let shift = n - keep;
+    let mut m = if shift <= 0 {
+        (mant << -shift) as u32
+    } else {
+        let kept = (mant >> shift) as u32;
+        let rem = mant & ((1u128 << shift) - 1);
+        let half = 1u128 << (shift - 1);
+        let up = rem > half || (rem == half && (sticky || kept & 1 == 1));
+        kept + u32::from(up)
+    };
+    let bits = if e >= -126 {
+        let mut e = e;
+        if m == 1 << 24 {
+            m >>= 1;
+            e += 1;
+        }
+        if e > 127 {
+            return Some(f32::from_bits(sign | 0x7F80_0000));
+        }
+        ((e + 127) as u32) << 23 | (m & 0x7F_FFFF)
+    } else {
+        // A subnormal: rounding up to 2^23 makes the smallest normal, as the bits say.
+        m
+    };
+    Some(f32::from_bits(sign | bits))
 }
 
 /// An unsigned integer of any size, little-endian 32-bit limbs: just enough for [`closest_short`].
@@ -395,8 +547,28 @@ mod tests {
     }
 
     #[test]
+    fn parse_float_like_java() {
+        assert_eq!(parse_float(" 0.5f "), Some(0.5));
+        assert_eq!(parse_float("+.5"), Some(0.5));
+        assert_eq!(parse_float("-1e2D"), Some(-100.0));
+        assert_eq!(parse_float("1E39"), Some(f32::INFINITY));
+        assert_eq!(parse_float("0x1.8p1"), Some(3.0));
+        assert_eq!(parse_float("0x.8P-149"), Some(0.0));
+        assert_eq!(parse_float("0x1p-149"), Some(f32::from_bits(1)));
+        assert_eq!(parse_float("0x1.fffffep127"), Some(f32::MAX));
+        assert_eq!(parse_float("0x1.ffffffp127"), Some(f32::INFINITY));
+        assert_eq!(parse_float("0x1.000001p0"), Some(1.0));
+        assert_eq!(parse_float("0x1.0000011p0"), Some(1.000_000_1));
+        assert!(parse_float("NaN").is_some_and(f32::is_nan));
+        assert_eq!(parse_float("-Infinity"), Some(f32::NEG_INFINITY));
+        for bad in ["", "1e", ".", "e1", "1x", "1ff", "inf", "nan", "0x1", "0x", "1 2", "true"] {
+            assert_eq!(parse_float(bad), None, "{bad:?}");
+        }
+    }
+
+    #[test]
     fn parse_int_like_java() {
-        let p = |s: &str| parse_int(&s.encode_utf16().collect::<Vec<_>>());
+        let p = parse_int;
         assert_eq!(p("12"), Some(12));
         assert_eq!(p("+12"), Some(12));
         assert_eq!(p("-2147483648"), Some(i32::MIN));

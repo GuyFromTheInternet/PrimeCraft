@@ -12,6 +12,10 @@
 /// `StrictMath`: a port of HotSpot's stubs, GPL-2.0-only like them (`java_math.rs`; tested by `java_math_parity.rs`).
 pub use crate::java_math::{cos, sin};
 
+/// Java's number text: `Float.toString`, `Double.toString`, `Character.digit(c, 10)`, `Integer.parseInt` and
+/// `Float.parseFloat` (`java_num.rs`).
+pub use crate::java_num::{digit, double_to_string, float_to_string, parse_float, parse_int, parse_int_utf16};
+
 /// `java.util.Random`, exactly: the same 48-bit linear congruential generator and the same algorithm in every method,
 /// so the same seed gives the same numbers as b1.7.3.
 #[derive(Clone, Debug)]
