@@ -24,8 +24,9 @@
 //!
 //! Java kept the blocks' look in statics (fancy graphics, smooth lighting, anaglyph) and copies of the blocks per
 //! thread (`TileCopies`); here the renderer holds the [`MeshSettings`] and the block icons, and a generation counts
-//! their changes, so builds made with old ones are thrown away. Block entities with renderers of their own are WP17's:
-//! the renderer notes where they are in each section ([`TerrainRenderer::block_entities`]).
+//! their changes, so builds made with old ones are thrown away. Block entities with renderers of their own
+//! ([`crate::block_entity`]) are drawn by the level renderer: this one notes where they are in each section
+//! ([`TerrainRenderer::block_entities`]).
 
 use super::biome_cache::BiomeCache;
 use super::block_icons::BlockIcons;
@@ -1311,9 +1312,12 @@ fn find_block_entities(level: &Level, snapshot: &SectionSnapshot, x0: i32, y0: i
         for z in z0..z0 + 16 {
             for x in x0..x0 + 16 {
                 let id = snapshot.get_tile(x, y, z);
-                // WP17: Java kept only block entities with a renderer, and asking made the entity of a block that
-                // should have one.
-                if id > 0 && entity_tiles[id as usize] && level.get_tile_entity(x, y, z).is_some() {
+                // Only block entities with a renderer are kept (`hasRenderer`). Java's asking also made the entity of a
+                // block that should have one; the renderer only reads the level, so such a block draws none.
+                if id > 0
+                    && entity_tiles[id as usize]
+                    && level.get_tile_entity(x, y, z).is_some_and(|e| crate::block_entity::view_of(e).is_some())
+                {
                     found.push([x, y, z]);
                 }
             }

@@ -383,13 +383,13 @@ impl Drawing {
         let (scene, textures, level, camera) = (&mut self.scene, &mut self.textures, &self.level, &self.camera);
         let renderer = &mut self.game_renderer;
         renderer.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
-        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers). WP16: with a level,
-        // the light volume (LevelRenderer::light_volume_mut().update) and the sun's shadow (SunShadow::render) come
-        // first, then the frame uploaded (rs.upload_frame); the world's light (GameRenderer::world_light) already
-        // takes NeutralLight's place above.
-        // WP13: the client's level and player give the sky its level, camera and view, and the options their values;
-        // then the frame is GameRenderer's begin_frame, begin_eye, the world and its entities, render_clouds,
-        // render_hand and finish_frame, for the player's CameraView.
+        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers). The world's light
+        // (GameRenderer::world_light) already takes NeutralLight's place above.
+        // WP13: the client's level and player give the sky its level, camera and view, and the options their values.
+        // The frame is then GameRenderer's, for the player's CameraView, as crates/render/examples/entity_scene.rs
+        // draws it: begin_frame, given a FrameWorld (the light volume, and the sun's shadow with the entities as
+        // ShadowCasters); begin_eye; LevelRenderer's render_solid, render_entities and render_translucent; the cracks
+        // and the outline; render_clouds; render_hand; finish_frame.
         renderer.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
         rs.end_frame();
     }

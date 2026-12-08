@@ -62,8 +62,7 @@ pub struct TerrainSection {
     /// but are not drawn, built or waited for.
     pub in_range: bool,
     pub sky_lit: bool,
-    /// Where its blocks with block entities are, as its last build found them (for the block entities' renderers,
-    /// WP17's).
+    /// Where its blocks with block entities that have renderers are, as its last build found them.
     pub block_entities: Vec<[i32; 3]>,
     /// Its distance from the camera, squared, for sorting.
     pub distance: f32,
