@@ -6,14 +6,14 @@
 //! see-through, the solid texels of the face nearest there. What it is made of decides how it flies ([`weigh`]): a
 //! chip of stone flies its arc and bounces, a clod of earth lands with a thud, a scrap of leaf flutters down.
 
-use super::block_surface::{Piece, SQUARE};
+use super::block_surface::{Piece, SEEN_ALPHA, SQUARE};
 use super::{
     Particle, ParticleBase, ParticleView, SpriteRef, interpolated, max_d, particle_tick, springiness, use_light,
 };
 use crate::{particle_deref, particle_entity};
 use pc_core::{EntityId, mth};
 use pc_render::tesselator::Tesselator;
-use pc_render::texture::{AtlasSprite, Icon};
+use pc_render::texture::{AtlasSprite, Icon, TextureAtlas};
 use pc_world::block::{Block, blocks};
 use pc_world::entity::entity::entity_get_light_color;
 use pc_world::ids::block as tile;
@@ -198,6 +198,37 @@ impl TerrainParticle {
     /// The k-th sixteenth of the chip's square, row by row, as `s | t << 4`.
     fn own(&self, k: i32) -> i32 {
         (self.square_s + k % self.side) | ((self.square_t + k / self.side) << 4)
+    }
+
+    /// The sixteenth of its texture the k-th of the chip's square shows, row by row, as `s | t << 4` (`shown`).
+    fn shown(&self, k: i32) -> i32 {
+        match &self.texels {
+            Some(t) => t[k as usize] as i32,
+            None => self.own(k),
+        }
+    }
+
+    /// For the test harness (`showsHole`): whether the chip shows a hole, a texel of its square too see-through to be
+    /// drawn, where what is drawn over it is no less so.
+    pub fn shows_hole(&self, atlas: &TextureAtlas) -> bool {
+        for k in 0..self.side * self.side {
+            let from = self.shown(k);
+            let s = from & 15;
+            let t = from >> 4;
+            let least = |sprite: &AtlasSprite, s: i32, t: i32| {
+                atlas.least_alpha_in(sprite, s as f64, t as f64, (s + 1) as f64, (t + 1) as f64)
+            };
+            if least(&self.sprite_icon, s, t) >= SEEN_ALPHA {
+                continue;
+            }
+            let os = self.over_s + s - self.square_s;
+            let ot = self.over_t + t - self.square_t;
+            match &self.over {
+                Some(over) if least(over, os, ot) >= SEEN_ALPHA => {}
+                _ => return true,
+            }
+        }
+        false
     }
 
     /// For the test harness: how many sixteenths of its texture the chip shows each way.

@@ -726,6 +726,75 @@ impl ParticleEngine {
         self.last_at = self.ticks;
     }
 
+    /// For the test harness (`chipsFor`): how many chips the block at x, y, z breaks into, on average; 0 for none.
+    pub fn chips_for(
+        &mut self,
+        level: &Level,
+        atlas: &TextureAtlas,
+        mesh: MeshSettings,
+        x: i32,
+        y: i32,
+        z: i32,
+    ) -> f32 {
+        let tid = level.get_tile(x, y, z);
+        if tid <= 0 || blocks().get(tid).is_none() {
+            return 0.0;
+        }
+        let generation = self.block_generation.load(Ordering::Acquire);
+        let icons = BlockIcons::from_atlas(atlas);
+        let data = level.get_data(x, y, z);
+        let t = &mut self.surface_tesselator;
+        BlockSurface::of(level, atlas, generation, &icons, mesh, t, x, y, z, blocks().block(tid), data).chips_for()
+    }
+
+    /// The chips there are, layer by layer.
+    fn chips(&self) -> impl Iterator<Item = &TerrainParticle> {
+        self.particles().filter_map(|p| p.as_terrain())
+    }
+
+    /// For the test harness (`chipsWithHoles`): how many chips show a texel too see-through to be drawn.
+    pub fn chips_with_holes(&self, atlas: &TextureAtlas) -> usize {
+        self.chips().filter(|c| c.shows_hole(atlas)).count()
+    }
+
+    /// For the test harness (`chipsWhole`): how many chips are whole, or (`whole` false) narrower than a whole one.
+    pub fn chips_whole(&self, whole: bool) -> usize {
+        self.chips().filter(|c| (c.square_side() == super::block_surface::SQUARE) == whole).count()
+    }
+
+    /// For the test harness (`newChipSpeed`): how fast the chips that have not moved yet fly on average, in blocks a
+    /// tick; -1 if there are none.
+    pub fn new_chip_speed(&self) -> f64 {
+        let (mut speeds, mut n) = (0.0, 0);
+        for c in self.chips().filter(|c| c.particle().age == 0) {
+            let b = c.particle();
+            speeds += (b.xd * b.xd + b.yd * b.yd + b.zd * b.zd).sqrt();
+            n += 1;
+        }
+        if n == 0 { -1.0 } else { speeds / n as f64 }
+    }
+
+    /// For the test harness (`chipTumbling`): how many chips are lit from all round from the start, still partly as
+    /// their face, and as tumbling lumps.
+    pub fn chip_tumbling(&self) -> [usize; 3] {
+        let mut counts = [0; 3];
+        for c in self.chips() {
+            counts[c.tumbling() as usize] += 1;
+        }
+        counts
+    }
+
+    /// For the test harness (`chipFlight`): how far across from where they were made the chips have gone on average,
+    /// or (`rise`) how high above it they have been, in blocks; -1 if there are none.
+    pub fn chip_flight(&self, rise: bool) -> f64 {
+        let (mut sum, mut n) = (0.0, 0);
+        for c in self.chips() {
+            sum += if rise { c.rise() } else { c.spread() };
+            n += 1;
+        }
+        if n == 0 { -1.0 } else { sum / n as f64 }
+    }
+
     /// For the test harness: what the block at x, y, z looks like to break into chips.
     pub fn describe_surface(
         &mut self,

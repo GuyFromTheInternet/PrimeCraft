@@ -696,6 +696,16 @@ public class ParticleRef {
         }
     }
 
+    /** The harness's questions about the chips (ParticleEngine's chipsWithHoles and the rest), as the Rust test asks them. */
+    static void chipQueries() {
+        int[] tumbling = engine.chipTumbling();
+        line("chipq", engine.chipsWithHoles(), engine.chipsWhole(true), engine.chipsWhole(false), engine.newChipSpeed(), tumbling[0],
+            tumbling[1], tumbling[2], engine.chipFlight(false), engine.chipFlight(true));
+        for (int x : new int[]{-16, -14, -4, 0, 2, 4, 6, 8, 10, 12, 30}) {
+            line("chipsfor", x, 64, 14, engine.chipsFor(x, 64, 14));
+        }
+    }
+
     static Pig cameraEntity;
     static Level level;
     static ParticleEngine engine;
@@ -805,6 +815,7 @@ public class ParticleRef {
         crack(2, 64, 14, 2, Vec3.newTemp(2.5, 64.4, 14.0));
         crack(6, 64, 14, 1, Vec3.newTemp(6.2, 64.5, 14.7));
         crack(4, 64, 14, 3, null);
+        chipQueries();
         int[] full = {1, 2, 3, 4, 5, 7, 10, 15, 20, 30, 45, 60, 80, 100, 120, 140, 160};
         int next = 0;
         for (int tick = 1; tick <= 160; tick++) {
@@ -833,6 +844,9 @@ public class ParticleRef {
             }
 
             tickLine(tick, engine, show);
+            if (tick == 20) {
+                chipQueries();
+            }
         }
     }
 

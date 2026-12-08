@@ -502,6 +502,26 @@ fn particles(atlas: &TextureAtlas, m: &mut Mismatches) {
                 let hit = (t.len() > 5).then(|| Vec3::new(hd(t[5]), hd(t[6]), hd(t[7])));
                 engine.crack(&level, atlas, MESH, int(t[1]), int(t[2]), int(t[3]), int(t[4]), hit);
             }
+            "chipq" => {
+                let tumbling = engine.chip_tumbling();
+                let rust = [
+                    engine.chips_with_holes(atlas).to_string(),
+                    engine.chips_whole(true).to_string(),
+                    engine.chips_whole(false).to_string(),
+                    xd(engine.new_chip_speed()),
+                    tumbling[0].to_string(),
+                    tumbling[1].to_string(),
+                    tumbling[2].to_string(),
+                    xd(engine.chip_flight(false)),
+                    xd(engine.chip_flight(true)),
+                ];
+                m.check(|| format!("chipq at tick {tick}"), &t[1..], &rust);
+            }
+            "chipsfor" => {
+                let (x, y, z) = (int(t[1]), int(t[2]), int(t[3]));
+                let rust = [xf(engine.chips_for(&level, atlas, MESH, x, y, z))];
+                m.check(|| format!("chipsfor {x} {y} {z}"), &t[4..], &rust);
+            }
             "chip" => {
                 let i = int(t[1]) as usize;
                 let rust = engine.layer(1).get(i).map_or(vec!["none".into()], |p| chip_line(p.as_ref()));
