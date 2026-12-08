@@ -7,48 +7,19 @@
 //! the chunks asked for (a read elsewhere saw air: [`MissingChunks::Air`]), x-major over the 5 × 5 chunks round the
 //! scene's centre, and drained the light after each.
 
-use flate2::read::GzDecoder;
+mod common;
+
+use common::Input;
 use pc_core::JavaRandom;
 use pc_world::dimension::DimensionKind;
 use pc_world::level::{Level, LevelInfo};
 use pc_world::light::LightMode;
 use pc_worldgen::{LevelGenerator, MissingChunks};
-use std::io::Read;
 
 const WORLD_DATA: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../world/tests/data");
 
-/// A big-endian reader over a gzipped file, as Java's `DataInputStream`.
-struct Input {
-    bytes: Vec<u8>,
-    at: usize,
-}
-
-impl Input {
-    fn open(name: &str) -> Input {
-        let file = std::fs::File::open(format!("{WORLD_DATA}/{name}")).unwrap_or_else(|e| panic!("{name}: {e}"));
-        let mut bytes = Vec::new();
-        GzDecoder::new(file).read_to_end(&mut bytes).expect("gzip");
-        Input { bytes, at: 0 }
-    }
-
-    fn take(&mut self, n: usize) -> &[u8] {
-        let s = &self.bytes[self.at..self.at + n];
-        self.at += n;
-        s
-    }
-
-    fn int(&mut self) -> i32 {
-        i32::from_be_bytes(self.take(4).try_into().unwrap())
-    }
-
-    fn long(&mut self) -> i64 {
-        i64::from_be_bytes(self.take(8).try_into().unwrap())
-    }
-
-    fn utf(&mut self) -> String {
-        let n = u16::from_be_bytes(self.take(2).try_into().unwrap()) as usize;
-        String::from_utf8(self.take(n).to_vec()).unwrap()
-    }
+fn open(name: &str) -> Input {
+    Input::open(&format!("{WORLD_DATA}/{name}"))
 }
 
 /// How many bytes of two arrays differ.
@@ -69,7 +40,7 @@ struct Tally {
 /// Makes the scene's loaded chunks through the port and counts, over all of them, the bytes that differ from
 /// b1.7.3's: blocks, data nibbles (as bytes of two), heightmap, sky and block light (as bytes of two nibbles).
 fn run(scene_file: &str, natural_file: &str) -> Tally {
-    let mut scene = Input::open(scene_file);
+    let mut scene = open(scene_file);
     assert_eq!(scene.take(8), b"PCLIGHT1");
     let name = scene.utf();
     let kind = match scene.int() {
@@ -79,7 +50,7 @@ fn run(scene_file: &str, natural_file: &str) -> Tally {
     };
     let seed = scene.long();
     let [lx0, lz0, lx1, lz1, _, _, _, _] = std::array::from_fn(|_| scene.int());
-    let mut natural = Input::open(natural_file);
+    let mut natural = open(natural_file);
     assert_eq!(natural.take(8), b"PCNATUR1");
     assert_eq!(natural.utf(), name);
 
