@@ -1,5 +1,5 @@
-# TNT: lit by a lever, by a redstone torch placed next to it, and by fire. It falls a little, flies nowhere and is
-# gone when its fuse ends (explosions are WP11's).
+# TNT: lit by a lever, by a redstone torch placed next to it, and by fire. It falls a little, flies nowhere and
+# explodes when its fuse ends.
 scene tnt
 box -10 60 -10 10 70 10
 set 0 64 0 46 0

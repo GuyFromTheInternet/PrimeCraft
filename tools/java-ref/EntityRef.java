@@ -70,7 +70,8 @@ import net.minecraft.world.level.tile.Tile;
  * TNT's fuse is longer than the run.
  *
  * fight: the same, without the paths, for monsters round a player who stands still: they see it, chase it, hit it,
- * shoot at it and swell next to it, for 600 ticks. Explosions do nothing here (RefLevel.explode): they are WP11's.
+ * shoot at it and swell next to it, for 600 ticks. Creepers go off as src's Level.explode does in an exact run
+ * (RefLevel.explode).
  *
  * math: Math.atan2, Math.atan, Math.sin and Math.cos on edge cases and random arguments.
  */
@@ -159,9 +160,23 @@ public class EntityRef {
             this.source.chunks.put(MapSource.key(chunk.x, chunk.z), chunk);
         }
 
-        /** Nothing explodes: explosions are WP11's, and pc-world's `Level::explode` does nothing until then. */
+        /**
+         * src's Level.explode in an exact run: the explosion's random from util.Randoms.next(0x45), whose counter
+         * resetRandoms sets to 0 (pc-world's tests set the exact run going after building their levels).
+         */
         public Explosion explode(Entity source, double x, double y, double z, float r, boolean fire) {
-            return new Explosion(this, source, x, y, z, r);
+            Explosion explosion = new Explosion(this, source, x, y, z, r);
+            try {
+                Field random = Explosion.class.getDeclaredField("random");
+                random.setAccessible(true);
+                random.set(explosion, new Random(mix(0x45L << 40 ^ explosions++)));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            explosion.fire = fire;
+            explosion.explode();
+            explosion.addParticles(true);
+            return explosion;
         }
     }
 
@@ -282,11 +297,15 @@ public class EntityRef {
         return z ^ z >>> 31;
     }
 
+    /** util.Randoms' counter, as far as explosions take from it. */
+    static long explosions;
+
     static void resetRandoms() throws Exception {
         Field counter = Entity.class.getDeclaredField("entityCounter");
         counter.setAccessible(true);
         counter.setInt(null, 0);
         EntityRefAgent.reset();
+        explosions = 0;
     }
 
     // ---- Scene -------------------------------------------------------------------------------------------------------

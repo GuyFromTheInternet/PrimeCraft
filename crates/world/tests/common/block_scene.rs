@@ -14,9 +14,11 @@ use pc_world::block_entity::{
 use pc_world::chunk::LevelChunk;
 use pc_world::dimension::DimensionKind;
 use pc_world::entity::item::{ItemEntity, Minecart};
-use pc_world::entity::{Entity, EntityId, EntityKind, Mob, Player, PlayerBase};
+use pc_world::entity::projectile::Fireball;
+use pc_world::entity::{Entity, EntityId, EntityKind, Mob, Player, PlayerBase, entity_io};
 use pc_world::item::ItemStack;
 use pc_world::level::{Level, LevelInfo, LevelListener};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 /// One token of a result line: text, or a double compared by its bits.
@@ -65,7 +67,7 @@ fn unhex(text: &str) -> Vec<u8> {
     (0..text.len() / 2).map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).unwrap()).collect()
 }
 
-/// `BlockRef.RefPlayer`: stands where it is put, not in the level.
+/// `BlockRef.RefPlayer`: stands where it is put. The scene's own is not in the level; `player` adds others.
 pub struct RefPlayer {
     player: PlayerBase,
 }
@@ -93,18 +95,33 @@ impl Player for RefPlayer {
     fn prepare_for_tick(&mut self, _level: &mut Level) {}
 }
 
-/// `BlockRef.Ear`: the sounds and level events, as result lines.
+/// `BlockRef.Ear`: the sounds and level events, the particles while `particles` is on and the block changes while
+/// `changes` is, as result lines.
 struct Ear {
     heard: Arc<Mutex<Vec<Vec<Tok>>>>,
+    particles: Arc<AtomicBool>,
+    changes: Arc<AtomicBool>,
 }
 
 impl LevelListener for Ear {
+    fn tile_changed(&mut self, x: i32, y: i32, z: i32) {
+        if self.changes.load(Ordering::Relaxed) {
+            self.heard.lock().unwrap().push(vec![s("=c"), s(x), s(y), s(z)]);
+        }
+    }
+
     fn play_sound(&mut self, name: &str, x: f64, y: f64, z: f64, volume: f32, pitch: f32) {
         self.heard.lock().unwrap().push(vec![s("=s"), s(name), d(x), d(y), d(z), f(volume), f(pitch)]);
     }
 
     fn level_event(&mut self, _source: Option<EntityId>, type_: i32, x: i32, y: i32, z: i32, data: i32) {
         self.heard.lock().unwrap().push(vec![s("=v"), s(type_), s(x), s(y), s(z), s(data)]);
+    }
+
+    fn add_particle(&mut self, name: &str, x: f64, y: f64, z: f64, xa: f64, ya: f64, za: f64) {
+        if self.particles.load(Ordering::Relaxed) {
+            self.heard.lock().unwrap().push(vec![s("=p"), s(name), d(x), d(y), d(z), d(xa), d(ya), d(za)]);
+        }
     }
 }
 
@@ -132,6 +149,8 @@ pub struct Scene {
     pub level: Level,
     player: Box<dyn Entity>,
     heard: Arc<Mutex<Vec<Vec<Tok>>>>,
+    particles: Arc<AtomicBool>,
+    changes: Arc<AtomicBool>,
     bbox: Option<[i32; 6]>,
     snap: Vec<i32>,
     rbox: Option<[i32; 6]>,
@@ -161,8 +180,26 @@ impl Scene {
         level.block_runtime.not_gate_recent_toggles.clear();
         let player: Box<dyn Entity> = Box::new(RefPlayer { player: PlayerBase::new(&level, "ref") });
         let heard = Arc::new(Mutex::new(Vec::new()));
-        level.add_listener(Box::new(Ear { heard: heard.clone() }));
-        Scene { level, player, heard, bbox: None, snap: Vec::new(), rbox: None, rcount: 0, rv: 12345, print: true }
+        let particles = Arc::new(AtomicBool::new(false));
+        let changes = Arc::new(AtomicBool::new(false));
+        level.add_listener(Box::new(Ear {
+            heard: heard.clone(),
+            particles: particles.clone(),
+            changes: changes.clone(),
+        }));
+        Scene {
+            level,
+            player,
+            heard,
+            particles,
+            changes,
+            bbox: None,
+            snap: Vec::new(),
+            rbox: None,
+            rcount: 0,
+            rv: 12345,
+            print: true,
+        }
     }
 
     fn take_snap(&self) -> Vec<i32> {
@@ -405,6 +442,72 @@ impl Scene {
                             out.push(vec![s("=nbt"), s(saved), s(again)]);
                         }
                     }
+                }
+            }
+            "explode" => {
+                self.level.explode(None, p(1), p(2), p(3), w[4].parse::<f32>().unwrap(), n(5) != 0);
+            }
+            "explodeby" => {
+                let r = w[2].parse::<f32>().unwrap();
+                let fire = n(3) != 0;
+                self.level
+                    .with_entity(EntityId(n(1)), |e, level| {
+                        let (x, y, z) = (e.base().x, e.base().y, e.base().z);
+                        level.explode(Some(&mut *e), x, y, z, r, fire);
+                        e.remove(level);
+                    })
+                    .expect("the entity");
+            }
+            "mob" => {
+                let mut e = entity_io::new_entity(w[1], &self.level).expect("an entity id");
+                e.base_mut().move_to(p(2), p(3), p(4), w[5].parse::<f32>().unwrap(), 0.0);
+                self.level.add_entity(e);
+            }
+            "player" => {
+                let mut pl = RefPlayer { player: PlayerBase::new(&self.level, "ref") };
+                pl.move_to(p(1), p(2), p(3), 0.0, 0.0);
+                self.level.add_entity(Box::new(pl));
+            }
+            "fireball" => {
+                let fb = Fireball::new_at(&self.level, p(1), p(2), p(3), p(4), p(5), p(6));
+                self.level.add_entity(Box::new(fb));
+            }
+            "difficulty" => self.level.difficulty = n(1),
+            "particles" => {
+                self.particles.fetch_xor(true, Ordering::Relaxed);
+            }
+            "changes" => {
+                self.changes.fetch_xor(true, Ordering::Relaxed);
+            }
+            "entities" => {
+                if self.print {
+                    for &id in &self.level.entities.order {
+                        let Some(e) = self.level.entities.get(id) else { continue };
+                        let b = e.base();
+                        out.push(vec![
+                            s("=m"),
+                            s(id.0),
+                            s(class_name(e.kind())),
+                            d(b.x),
+                            d(b.y),
+                            d(b.z),
+                            d(b.xd),
+                            d(b.yd),
+                            d(b.zd),
+                            f(b.y_rot),
+                            match e.as_mob() {
+                                Some(m) => s(m.mob().health),
+                                None => s("-"),
+                            },
+                            s(if b.removed { 1 } else { 0 }),
+                        ]);
+                    }
+                }
+            }
+            "rand" => {
+                let v = self.level.random.next_long();
+                if self.print {
+                    out.push(vec![s("=r"), s(v)]);
                 }
             }
             other => panic!("command {other}"),

@@ -7,6 +7,7 @@
 use crate::block_entity::BlockEntity;
 use crate::entity::Entity;
 use pc_core::EntityId;
+use pc_core::pos::BlockPos;
 
 /// See the module docs.
 #[allow(unused_variables)]
@@ -42,4 +43,9 @@ pub trait LevelListener: Send {
 
     /// `broadcastEntityEvent(e, event)`: the server's level sends the event to the players who see the entity.
     fn entity_event(&mut self, id: EntityId, event: i8) {}
+
+    /// An explosion at `(x, y, z)` of radius `r` has blown `to_blow`, in Java's order, and removed them
+    /// ([`Level::explode`](crate::level::Level::explode)). The server sends the `Explode` packet to the players within
+    /// 64 blocks, as `ServerLevel.explode` did.
+    fn explode(&mut self, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {}
 }
