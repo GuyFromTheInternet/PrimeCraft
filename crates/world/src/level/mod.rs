@@ -61,6 +61,7 @@ pub mod level_info;
 pub mod level_listener;
 pub mod level_source;
 pub mod mob_spawner;
+pub mod portal_forcer;
 pub mod region;
 pub mod scheduled_ticks;
 
@@ -74,4 +75,5 @@ pub use level_info::LevelInfo;
 pub use level_listener::LevelListener;
 pub use level_source::LevelSource;
 pub use mob_spawner::MobSpawner;
+pub use portal_forcer::PortalForcer;
 pub use scheduled_ticks::{ScheduledTicks, TickNextTickData};

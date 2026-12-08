@@ -17,6 +17,7 @@ import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityIO;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.Minecart;
 import net.minecraft.world.entity.player.Player;
@@ -25,6 +26,7 @@ import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelListener;
+import net.minecraft.world.level.PortalForcer;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -64,6 +66,7 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   =c x y z                   a block change the listeners heard (tileChanged), while "changes" is on
  *   =m id class x y z xd yd zd yRot health removed   every entity, for "entities" ("-" for no health)
  *   =r value                   the level random's next long, for "rand"
+ *   =t x y z yRot xRot xd yd zd   where "portal" put its entity, and its motion
  *   =nbt hex hex2              a block entity saved, and that tag loaded (TileEntity.loadStatic) and saved again;
  *                              "=nbt none" where there is none
  *
@@ -75,7 +78,8 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  * Explosions run as src's Level.explode does in an exact run: the explosion's random is util.Randoms.next(0x45), the
  * next of a sequence counted from the scene's start. pc-world's scene starts it at 2, as its level has made the two
  * furnace randoms (FurnaceTile's Randoms.next(0x46)), and so does this (RefLevel.explode). A dispenser takes a number
- * from the same sequence in an exact run; no scene with an explosion makes one.
+ * from the same sequence in an exact run; no scene with an explosion makes one. A PortalForcer takes its random from
+ * the same sequence too (util.Randoms.next(0x50)).
  *
  * A tick is: the clock on by one, the due scheduled ticks (tickPendingTicks), the scene's random ticks, the entities
  * and block entities (tickEntities), and the light settled. The random ticks stand in for Level.tickTiles, which
@@ -120,6 +124,8 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   changes                               block changes the listeners hear printed from now on, or no longer
  *   entities                              every entity's place, motion, turn and health
  *   rand                                  the level random's next long
+ *   portal x y z yRot                     a pig (not in the level) there, turned yRot, looking down and moving, put
+ *                                         through a new PortalForcer (force: to the nearest portal, built if none)
  *
  * "bench" runs one script without printing, then again `runs` times, and prints the time of each run's ticks and a
  * hash of the blocks after it (blockHash), to show pc-world's benchmark did the same work.
@@ -165,9 +171,12 @@ public class BlockRef {
             return this.chunks.containsKey(key(x, z));
         }
 
+        /** A chunk that is not there reads as an empty one, made once: a portal's search reads millions of them. */
+        final Map<Long, LevelChunk> empties = new HashMap<>();
+
         public LevelChunk getChunk(int x, int z) {
             LevelChunk c = this.chunks.get(key(x, z));
-            return c != null ? c : new EmptyLevelChunk(this.level, new byte[32768], x, z);
+            return c != null ? c : this.empties.computeIfAbsent(key(x, z), k -> new EmptyLevelChunk(this.level, new byte[32768], x, z));
         }
 
         public LevelChunk create(int x, int z) {
@@ -217,7 +226,7 @@ public class BlockRef {
         public Explosion explode(Entity source, double x, double y, double z, float r, boolean fire) {
             Explosion explosion = new Explosion(this, source, x, y, z, r);
             try {
-                field(Explosion.class, "random").set(explosion, new Random(mix(0x45L << 40 ^ explosions++)));
+                field(Explosion.class, "random").set(explosion, new Random(mix(0x45L << 40 ^ randomsCounter++)));
             } catch (Exception e) {
                 throw new RuntimeException(e);
             }
@@ -296,7 +305,7 @@ public class BlockRef {
     static boolean particles;
     static boolean changes;
     /** util.Randoms' counter in an exact run, from the scene's start. */
-    static long explosions;
+    static long randomsCounter;
 
     static long mix(long z) {
         z = (z ^ z >>> 30) * 0xBF58476D1CE4E5B9L;
@@ -368,7 +377,7 @@ public class BlockRef {
         rv = 12345;
         particles = false;
         changes = false;
-        explosions = 2;
+        randomsCounter = 2;
     }
 
     static int[] takeSnap() {
@@ -628,6 +637,22 @@ public class BlockRef {
                 long v = level.random.nextLong();
                 if (print) {
                     out.append("=r ").append(v).append('\n');
+                }
+            }
+            case "portal" -> {
+                Pig pig = new Pig(level);
+                pig.moveTo(Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3]),
+                    Float.parseFloat(w[4]), 30.0F);
+                pig.xd = 0.25;
+                pig.yd = -0.5;
+                pig.zd = 0.125;
+                PortalForcer forcer = new PortalForcer();
+                field(PortalForcer.class, "random").set(forcer, new Random(mix(0x50L << 40 ^ randomsCounter++)));
+                forcer.force(level, pig);
+                if (print) {
+                    out.append("=t ").append(d(pig.x)).append(' ').append(d(pig.y)).append(' ').append(d(pig.z))
+                        .append(' ').append(f(pig.yRot)).append(' ').append(f(pig.xRot)).append(' ').append(d(pig.xd))
+                        .append(' ').append(d(pig.yd)).append(' ').append(d(pig.zd)).append('\n');
                 }
             }
             default -> throw new IllegalArgumentException("command " + w[0]);

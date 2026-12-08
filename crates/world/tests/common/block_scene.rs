@@ -13,11 +13,12 @@ use pc_world::block_entity::{
 };
 use pc_world::chunk::LevelChunk;
 use pc_world::dimension::DimensionKind;
+use pc_world::entity::animal::Pig;
 use pc_world::entity::item::{ItemEntity, Minecart};
 use pc_world::entity::projectile::Fireball;
 use pc_world::entity::{Entity, EntityId, EntityKind, Mob, Player, PlayerBase, entity_io};
 use pc_world::item::ItemStack;
-use pc_world::level::{Level, LevelInfo, LevelListener};
+use pc_world::level::{Level, LevelInfo, LevelListener, PortalForcer};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -508,6 +509,19 @@ impl Scene {
                 let v = self.level.random.next_long();
                 if self.print {
                     out.push(vec![s("=r"), s(v)]);
+                }
+            }
+            "portal" => {
+                let mut pig = Pig::new(&self.level);
+                pig.move_to(p(1), p(2), p(3), w[4].parse::<f32>().unwrap(), 30.0);
+                pig.xd = 0.25;
+                pig.yd = -0.5;
+                pig.zd = 0.125;
+                let mut forcer = PortalForcer::new();
+                forcer.force(&mut self.level, pig.base_mut());
+                if self.print {
+                    let b = pig.base();
+                    out.push(vec![s("=t"), d(b.x), d(b.y), d(b.z), f(b.y_rot), f(b.x_rot), d(b.xd), d(b.yd), d(b.zd)]);
                 }
             }
             other => panic!("command {other}"),
