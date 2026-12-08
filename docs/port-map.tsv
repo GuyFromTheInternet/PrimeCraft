@@ -58,7 +58,7 @@ minecraft/src/net/minecraft/client/CrashInfoPanel.java	134	-	-	CrashInfoPanel	dr
 minecraft/src/net/minecraft/client/CrashReport.java	11	pc-client	pc_client::crash_report	CrashReport	redesign	WP19	todo	
 minecraft/src/net/minecraft/client/GuiMessage.java	11	pc-client	pc_client::gui::gui_message	GuiMessage	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/KeyMapping.java	11	pc-client	pc_client::options::key_mapping	KeyMapping	faithful	WP19	todo	options.txt stays compatible
-minecraft/src/net/minecraft/client/Lighting.java	19	pc-render	pc_render::light::item_lighting	Lighting	redesign	WP17	todo	fixed-function GL light for items and mobs -> shader uniforms
+minecraft/src/net/minecraft/client/Lighting.java	19	pc-render	pc_render::light::item_lighting	Lighting	redesign	WP17	done	turn_on/turn_off set the two item lights as shader uniforms (set_item_lights), turned by the model-view as GL turned them
 minecraft/src/net/minecraft/client/MemoryTracker.java	50	-	-	MemoryTracker	drop	-	dropped	downloads Mojang's resources / Java or GL plumbing with no Rust counterpart
 minecraft/src/net/minecraft/client/Minecraft.java	1571	pc-client	pc_client::game	Minecraft	split	WP13+WP19	todo	the shell has the frame loop; play arrives with WP13, screens and options with WP19
 minecraft/src/net/minecraft/client/MouseHandler.java	26	pc-client	pc_client::mouse_handler	MouseHandler	faithful	WP13	todo	
@@ -81,7 +81,7 @@ minecraft/src/net/minecraft/client/gui/CreateWorldScreen.java	140	pc-client	pc_c
 minecraft/src/net/minecraft/client/gui/DeathScreen.java	48	pc-client	pc_client::gui::death_screen	DeathScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/EffectsScreen.java	570	pc-client	pc_client::gui::effects_screen	EffectsScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/ErrorScreen.java	19	pc-client	pc_client::gui::error_screen	ErrorScreen	faithful	WP19	todo	
-minecraft/src/net/minecraft/client/gui/Font.java	329	pc-render	pc_render::font	Font	faithful	WP17	todo	in pc-render, as name tags, signs, maps and item counts draw text; same metrics and layout; glyphs from the user's font texture or a built-in placeholder
+minecraft/src/net/minecraft/client/gui/Font.java	329	pc-render	pc_render::font	Font	faithful	WP17	done	metrics, colour codes, word wrap and shadows parity-tested against the JVM (font_parity); a placeholder glyph sheet of this port's own when no font texture is found; Font::upload makes the texture
 minecraft/src/net/minecraft/client/gui/Gui.java	422	pc-client	pc_client::gui::gui	Gui	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/GuiComponent.java	155	pc-client	pc_client::gui::gui_component	GuiComponent	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/gui/InBedScreen.java	54	pc-client	pc_client::gui::in_bed_screen	InBedScreen	faithful	WP19	todo	
@@ -142,28 +142,28 @@ minecraft/src/net/minecraft/client/harness/TestHarness.java	959	pc-harness	pc_ha
 minecraft/src/net/minecraft/client/harness/TickBenchCommands.java	343	pc-harness	pc_harness::tick_bench_commands	TickBenchCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/harness/WorldCommands.java	438	pc-harness	pc_harness::world_commands	WorldCommands	faithful	WP21	todo	the same commands, replies and scripts as the Java harness
 minecraft/src/net/minecraft/client/locale/Language.java	97	pc-world	pc_world::locale::language	Language	faithful	WP19	todo	the server names items too, so the language is shared
-minecraft/src/net/minecraft/client/model/BoatModel.java	40	pc-render	pc_render::model::boat	BoatModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/ChickenModel.java	68	pc-render	pc_render::model::chicken	ChickenModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/CowModel.java	50	pc-render	pc_render::model::cow	CowModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/CreeperModel.java	61	pc-render	pc_render::model::creeper	CreeperModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/Cube.java	193	pc-render	pc_render::model::cube	Cube	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/GhastModel.java	43	pc-render	pc_render::model::ghast	GhastModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/HumanoidModel.java	158	pc-render	pc_render::model::humanoid	HumanoidModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/MinecartModel.java	46	pc-render	pc_render::model::minecart	MinecartModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/Model.java	17	pc-render	pc_render::model	Model	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/PigModel.java	11	pc-render	pc_render::model::pig	PigModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/Polygon.java	52	pc-render	pc_render::model::polygon	Polygon	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/QuadrupedModel.java	52	pc-render	pc_render::model::quadruped	QuadrupedModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SheepFurModel.java	26	pc-render	pc_render::model::sheep_fur	SheepFurModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SheepModel.java	13	pc-render	pc_render::model::sheep	SheepModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SignModel.java	17	pc-render	pc_render::model::sign	SignModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SkeletonModel.java	21	pc-render	pc_render::model::skeleton	SkeletonModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SlimeModel.java	36	pc-render	pc_render::model::slime	SlimeModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SpiderModel.java	118	pc-render	pc_render::model::spider	SpiderModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/SquidModel.java	41	pc-render	pc_render::model::squid	SquidModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/Vertex.java	29	pc-render	pc_render::model::vertex	Vertex	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/WolfModel.java	142	pc-render	pc_render::model::wolf	WolfModel	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/model/ZombieModel.java	23	pc-render	pc_render::model::zombie	ZombieModel	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/model/BoatModel.java	40	pc-render	pc_render::model::boat	BoatModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/ChickenModel.java	68	pc-render	pc_render::model::chicken	ChickenModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/CowModel.java	50	pc-render	pc_render::model::cow	CowModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/CreeperModel.java	61	pc-render	pc_render::model::creeper	CreeperModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/Cube.java	193	pc-render	pc_render::model::cube	Cube	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/GhastModel.java	43	pc-render	pc_render::model::ghast	GhastModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/HumanoidModel.java	158	pc-render	pc_render::model::humanoid	HumanoidModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/MinecartModel.java	46	pc-render	pc_render::model::minecart	MinecartModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/Model.java	17	pc-render	pc_render::model	Model	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/PigModel.java	11	pc-render	pc_render::model::pig	PigModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/Polygon.java	52	pc-render	pc_render::model::polygon	Polygon	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/QuadrupedModel.java	52	pc-render	pc_render::model::quadruped	QuadrupedModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SheepFurModel.java	26	pc-render	pc_render::model::sheep_fur	SheepFurModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SheepModel.java	13	pc-render	pc_render::model::sheep	SheepModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SignModel.java	17	pc-render	pc_render::model::sign	SignModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SkeletonModel.java	21	pc-render	pc_render::model::skeleton	SkeletonModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SlimeModel.java	36	pc-render	pc_render::model::slime	SlimeModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SpiderModel.java	118	pc-render	pc_render::model::spider	SpiderModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/SquidModel.java	41	pc-render	pc_render::model::squid	SquidModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/Vertex.java	29	pc-render	pc_render::model::vertex	Vertex	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/WolfModel.java	142	pc-render	pc_render::model::wolf	WolfModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
+minecraft/src/net/minecraft/client/model/ZombieModel.java	23	pc-render	pc_render::model::zombie	ZombieModel	faithful	WP17	done	posed and built bit for bit as the JVM does (model_parity against EntityRenderRef models); drawn through ModelBuffer, one draw a mob
 minecraft/src/net/minecraft/client/multiplayer/ClientConnection.java	693	pc-client	pc_client::connection	ClientConnection	faithful	WP13	todo	what each packet does to the client, from b1.7.3's handlers
 minecraft/src/net/minecraft/client/multiplayer/ConnectScreen.java	92	pc-client	pc_client::gui::connect_screen	ConnectScreen	faithful	WP19	todo	
 minecraft/src/net/minecraft/client/multiplayer/DisconnectedScreen.java	46	pc-client	pc_client::gui::disconnected_screen	DisconnectedScreen	faithful	WP19	todo	
@@ -205,15 +205,15 @@ minecraft/src/net/minecraft/client/renderer/Atmosphere.java	837	pc-render	pc_ren
 minecraft/src/net/minecraft/client/renderer/CloudRenderer.java	231	pc-render	pc_render::sky::cloud_renderer	CloudRenderer	faithful	WP15	done	fancy and flat clouds and the storm deck as the Java's, through the Tesselator; clouds.png only through PRIMECRAFT_REFERENCE_TEXTURES, else a generated placeholder (placeholder_clouds); one anaglyph eye per call
 minecraft/src/net/minecraft/client/renderer/DeepSkyCatalogue.java	191	pc-render	pc_render::sky::deep_sky_catalogue	DeepSkyCatalogue	faithful	WP15	done	reads deep_sky.dat and its picture sheets from assets/sky (PrimeCraft's own, CREDITS); entries bit-exact with the JVM (sky_parity)
 minecraft/src/net/minecraft/client/renderer/FallingLight.java	787	pc-render	pc_render::light::falling_light	FallingLight	faithful	WP16	todo	
-minecraft/src/net/minecraft/client/renderer/GameRenderer.java	989	pc-render	pc_render::game_renderer	GameRenderer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
+minecraft/src/net/minecraft/client/renderer/GameRenderer.java	989	pc-render	pc_render::game_renderer	GameRenderer	split	WP17	started	camera (bobView, bobHurt, getFov, moveCameraToPlayer with third person and sleeping, portal swirl), setupCamera with anaglyph eyes, setupClearColor and setupFog with water and lava, writeCamera, the frame split into begin_frame/begin_eye/render_clouds/render_hand/finish_frame for the client to drive; CameraView stands for cameraTargetPlayer. sky::frame::SkyFrame is now an alias. Left: pick (needs game mode, WP13), mouse turning, fps limits, tickRain/renderWeather (WP18)
 minecraft/src/net/minecraft/client/renderer/HttpTexture.java	43	-	-	HttpTexture	drop	-	dropped	downloaded skins and capes from Mojang's servers
 minecraft/src/net/minecraft/client/renderer/HttpTextureProcessor.java	7	-	-	HttpTextureProcessor	drop	-	dropped	downloaded skins and capes from Mojang's servers
-minecraft/src/net/minecraft/client/renderer/ItemInHandRenderer.java	474	pc-render	pc_render::item_in_hand_renderer	ItemInHandRenderer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
-minecraft/src/net/minecraft/client/renderer/LevelRenderer.java	759	pc-render	pc_render::level_renderer	LevelRenderer	split	WP14+WP17	started	WP14 done: the terrain half in GameRenderer.renderLevel's order (prepare_frame, render_level, render_shadow_casters; cull, chunk updates, layers, fading, fancy water's depth pass, anaglyph), set_dirty/tile_changed, stats; terrain_gpu draws it through wgpu. WP17: entities, block entities, selection, breaking (marked // WP17:); WP18 particles; client wiring waits for WP13
+minecraft/src/net/minecraft/client/renderer/ItemInHandRenderer.java	474	pc-render	pc_render::item_in_hand_renderer	ItemInHandRenderer	split	WP17	done	renderItem (3D sliced icons, blocks), render (item, map in both hands, bare arm, swing and lowering), renderScreenEffect (fire, in-wall, water), tick/settle/itemPlaced/itemUsed; stack identity is equal stack in the same slot. Compared with the Java harness: sword and arm
+minecraft/src/net/minecraft/client/renderer/LevelRenderer.java	759	pc-render	pc_render::level_renderer	LevelRenderer	split	WP14+WP17	started	WP14 done: the terrain half in GameRenderer.renderLevel's order (prepare_frame, render_level, render_shadow_casters; cull, chunk updates, layers, fading, fancy water's depth pass, anaglyph), set_dirty/tile_changed, stats; terrain_gpu draws it through wgpu. WP17 done: renderEntities, render_entity_shadow_casters, renderHit (cracks, destroy stages on the block atlas), renderHitOutline in level_renderer/entities.rs; render_level split into render_solid and render_translucent for the entities between; WP18 particles; client wiring waits for WP13
 minecraft/src/net/minecraft/client/renderer/LightPollution.java	139	pc-render	pc_render::sky::light_pollution	LightPollution	faithful	WP15	done	same Bortle easing and glow profile; tick, settle, prepare and the frame values bit-exact with the JVM (sky_parity); written into FrameUniforms
 minecraft/src/net/minecraft/client/renderer/LightSources.java	237	pc-render	pc_render::light::light_sources	LightSources	faithful	WP16	todo	
 minecraft/src/net/minecraft/client/renderer/LightVolume.java	607	pc-render	pc_render::light::light_volume	LightVolume	faithful	WP16	todo	
-minecraft/src/net/minecraft/client/renderer/MapDrawer.java	108	pc-render	pc_render::map_drawer	MapDrawer	split	WP17	todo	picking what the crosshair is on is game logic: pc_client
+minecraft/src/net/minecraft/client/renderer/MapDrawer.java	108	pc-render	pc_render::map_drawer	MapDrawer	split	WP17	done	draws a MapView (WP06 hands MapSavedData's colours and markers); a colour with no tint is left clear where Java threw
 minecraft/src/net/minecraft/client/renderer/MobSkinTextureProcessor.java	82	-	-	MobSkinTextureProcessor	drop	-	dropped	downloaded skins and capes from Mojang's servers
 minecraft/src/net/minecraft/client/renderer/SkyRenderer.java	461	pc-render	pc_render::sky::sky_renderer	SkyRenderer	faithful	WP15	done	dome, sun, moon, rainbow, aurora, shooting stars and the cover dome as the Java draws them; shaders in assets/shaders/sky/*.wgsl drawn through SkyPass (own passes, no depth, SkyUniforms at dynamic offsets); moon.png only through PRIMECRAFT_REFERENCE_TEXTURES, else placeholder_moon; GameRenderer's sky parts in sky::frame until WP17
 minecraft/src/net/minecraft/client/renderer/SnowFall.java	271	pc-render	pc_render::weather::snow_fall	SnowFall	faithful	WP18	todo	
@@ -229,34 +229,34 @@ minecraft/src/net/minecraft/client/renderer/culling/Culler.java	9	pc-render	pc_r
 minecraft/src/net/minecraft/client/renderer/culling/Frustum.java	73	pc-render	pc_render::culling	Frustum	redesign	WP14	done	a value made from the projection and model-view matrices (Frustum::of a DrawState), planes as Java's float for float; no static
 minecraft/src/net/minecraft/client/renderer/culling/FrustumCuller.java	24	pc-render	pc_render::culling	FrustumCuller	redesign	WP14	done	offset by the interpolated camera, as Java
 minecraft/src/net/minecraft/client/renderer/culling/FrustumData.java	25	pc-render	pc_render::culling	FrustumData	redesign	WP14	done	folded into Frustum
-minecraft/src/net/minecraft/client/renderer/entity/ArrowRenderer.java	65	pc-render	pc_render::entity::arrow	ArrowRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/BoatRenderer.java	39	pc-render	pc_render::entity::boat	BoatRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/ChickenRenderer.java	21	pc-render	pc_render::entity::chicken	ChickenRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/CowRenderer.java	14	pc-render	pc_render::entity::cow	CowRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/CreeperRenderer.java	89	pc-render	pc_render::entity::creeper	CreeperRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/DefaultRenderer.java	12	pc-render	pc_render::entity::default	DefaultRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/EntityRenderDispatcher.java	184	pc-render	pc_render::entity::entity_render_dispatcher	EntityRenderDispatcher	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/EntityRenderer.java	194	pc-render	pc_render::entity::entity	EntityRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/FallingTileRenderer.java	42	pc-render	pc_render::entity::falling_block	FallingBlockRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/FireballRenderer.java	36	pc-render	pc_render::entity::fireball	FireballRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/FishingHookRenderer.java	81	pc-render	pc_render::entity::fishing_hook	FishingHookRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/GhastRenderer.java	25	pc-render	pc_render::entity::ghast	GhastRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/GiantMobRenderer.java	18	pc-render	pc_render::entity::giant_mob	GiantMobRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/HumanoidMobRenderer.java	51	pc-render	pc_render::entity::humanoid_mob	HumanoidMobRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/ItemRenderer.java	240	pc-render	pc_render::entity::item	ItemRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/ItemSpriteRenderer.java	42	pc-render	pc_render::entity::item_sprite	ItemSpriteRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/LightningRenderer.java	107	pc-render	pc_render::entity::lightning	LightningRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/MinecartRenderer.java	86	pc-render	pc_render::entity::minecart	MinecartRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/MobRenderer.java	221	pc-render	pc_render::entity::mob	MobRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/PaintingRenderer.java	128	pc-render	pc_render::entity::painting	PaintingRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/PigRenderer.java	16	pc-render	pc_render::entity::pig	PigRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/PlayerRenderer.java	254	pc-render	pc_render::entity::player	PlayerRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/SheepRenderer.java	25	pc-render	pc_render::entity::sheep	SheepRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/SlimeRenderer.java	38	pc-render	pc_render::entity::slime	SlimeRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/SpiderRenderer.java	39	pc-render	pc_render::entity::spider	SpiderRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/SquidRenderer.java	32	pc-render	pc_render::entity::squid	SquidRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/TntRenderer.java	58	pc-render	pc_render::entity::tnt	TntRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/entity/WolfRenderer.java	21	pc-render	pc_render::entity::wolf	WolfRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/entity/ArrowRenderer.java	65	pc-render	pc_render::entity::arrow	ArrowRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/BoatRenderer.java	39	pc-render	pc_render::entity::boat	BoatRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/ChickenRenderer.java	21	pc-render	pc_render::entity::chicken	ChickenRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/CowRenderer.java	14	pc-render	pc_render::entity::cow	CowRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/CreeperRenderer.java	89	pc-render	pc_render::entity::creeper	CreeperRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/DefaultRenderer.java	12	pc-render	pc_render::entity::default	DefaultRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/EntityRenderDispatcher.java	184	pc-render	pc_render::entity::entity_render_dispatcher	EntityRenderDispatcher	faithful	WP17	done	renderer by EntityKind with the class walk written out; EntityCamera holds the statics; Frame/EntityContext carry what Java reached through Minecraft
+minecraft/src/net/minecraft/client/renderer/entity/EntityRenderer.java	194	pc-render	pc_render::entity::entity	EntityRenderer	faithful	WP17	done	flame on burning entities, render_aabb/render_flat; shadows are the sun shadow map's (WP16), so no blob shadow
+minecraft/src/net/minecraft/client/renderer/entity/FallingTileRenderer.java	42	pc-render	pc_render::entity::falling_block	FallingBlockRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/FireballRenderer.java	36	pc-render	pc_render::entity::fireball	FireballRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/FishingHookRenderer.java	81	pc-render	pc_render::entity::fishing_hook	FishingHookRenderer	faithful	WP17	done	faithful (line strip of 17 points); not yet in a picture comparison
+minecraft/src/net/minecraft/client/renderer/entity/GhastRenderer.java	25	pc-render	pc_render::entity::ghast	GhastRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/GiantMobRenderer.java	18	pc-render	pc_render::entity::giant_mob	GiantMobRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/HumanoidMobRenderer.java	51	pc-render	pc_render::entity::humanoid_mob	HumanoidMobRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/ItemRenderer.java	240	pc-render	pc_render::entity::item	ItemRenderer	faithful	WP17	done	ground items (seed 187, bob, spin, 1-4 copies), GUI items and decorations; item icons registered on the item atlas
+minecraft/src/net/minecraft/client/renderer/entity/ItemSpriteRenderer.java	42	pc-render	pc_render::entity::item_sprite	ItemSpriteRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/LightningRenderer.java	107	pc-render	pc_render::entity::lightning	LightningRenderer	faithful	WP17	done	faithful; not yet in a picture comparison
+minecraft/src/net/minecraft/client/renderer/entity/MinecartRenderer.java	86	pc-render	pc_render::entity::minecart	MinecartRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/MobRenderer.java	221	pc-render	pc_render::entity::mob	MobRenderer	faithful	WP17	done	one MobRenderer with MobKind for the subclasses; hurt/death tint and creeper flash as overlay passes, armour layers, name tags; compared with Java in the mobs scene
+minecraft/src/net/minecraft/client/renderer/entity/PaintingRenderer.java	128	pc-render	pc_render::entity::painting	PaintingRenderer	faithful	WP17	done	faithful; not yet in a picture comparison
+minecraft/src/net/minecraft/client/renderer/entity/PigRenderer.java	16	pc-render	pc_render::entity::pig	PigRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/PlayerRenderer.java	254	pc-render	pc_render::entity::player	PlayerRenderer	faithful	WP17	done	armour, held item, head block, name tag when sneaking, sleeping; HTTP skins, cloaks and ears left out (default skin)
+minecraft/src/net/minecraft/client/renderer/entity/SheepRenderer.java	25	pc-render	pc_render::entity::sheep	SheepRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/SlimeRenderer.java	38	pc-render	pc_render::entity::slime	SlimeRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/SpiderRenderer.java	39	pc-render	pc_render::entity::spider	SpiderRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/SquidRenderer.java	32	pc-render	pc_render::entity::squid	SquidRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/TntRenderer.java	58	pc-render	pc_render::entity::tnt	TntRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
+minecraft/src/net/minecraft/client/renderer/entity/WolfRenderer.java	21	pc-render	pc_render::entity::wolf	WolfRenderer	faithful	WP17	done	faithful; compared with the Java harness (entity_scene)
 minecraft/src/net/minecraft/client/renderer/gpu/Bloom.java	112	pc-render	pc_render::gpu::bloom	Bloom	redesign	WP04	done	post/bloom_*.wgsl; per-step bind groups and params at aligned offsets, made when the size changes
 minecraft/src/net/minecraft/client/renderer/gpu/FrameProfiler.java	353	pc-render	pc_render::gpu::frame_profiler	FrameProfiler	redesign	WP04	done	timestamp queries inside encoders where the device has them, read back a few frames later; ChunkCounter atomics for builder threads
 minecraft/src/net/minecraft/client/renderer/gpu/FrameUniforms.java	74	pc-render	pc_render::gpu::frame_uniforms	FrameUniforms	redesign	WP04	done	same float offsets; shader test checks frame.wgsl against them; uploaded through a staging ring so it is ordered with the draws
@@ -298,11 +298,11 @@ minecraft/src/net/minecraft/client/renderer/texture/IconRegistrar.java	8	pc-rend
 minecraft/src/net/minecraft/client/renderer/texture/SpriteMipmaps.java	375	pc-render	pc_render::texture::sprite_mipmaps	SpriteMipmaps	redesign	WP04	done	value for value: every level of 5 JVM-built atlases hashes equal; sRGB tables equal entry for entry
 minecraft/src/net/minecraft/client/renderer/texture/Stitcher.java	186	pc-render	pc_render::texture::stitcher	Stitcher	redesign	WP04	done	same placement as the JVM for 5 layouts (260 sprites) and 5 atlases
 minecraft/src/net/minecraft/client/renderer/texture/TextureAtlas.java	465	pc-render	pc_render::texture::texture_atlas	TextureAtlas	redesign	WP04	done	ResourceSource trait (texture/optional/replaces); AssetSource gives pc-assets placeholders; layout, levels, emission maps and lookups match the JVM
-minecraft/src/net/minecraft/client/renderer/tileentity/MobSpawnerRenderer.java	40	pc-render	pc_render::block_entity::mob_spawner	MobSpawnerRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/tileentity/PistonPieceRenderer.java	56	pc-render	pc_render::block_entity::piston_piece	PistonPieceRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/tileentity/SignRenderer.java	69	pc-render	pc_render::block_entity::sign	SignRenderer	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderDispatcher.java	104	pc-render	pc_render::block_entity::block_entity_render_dispatcher	BlockEntityRenderDispatcher	faithful	WP17	todo	
-minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderer.java	33	pc-render	pc_render::block_entity::block_entity	BlockEntityRenderer	faithful	WP17	todo	
+minecraft/src/net/minecraft/client/renderer/tileentity/MobSpawnerRenderer.java	40	pc-render	pc_render::block_entity::mob_spawner	MobSpawnerRenderer	faithful	WP17	done	faithful; the mob is made with the level (Java: none); compared with the Java harness
+minecraft/src/net/minecraft/client/renderer/tileentity/PistonPieceRenderer.java	56	pc-render	pc_render::block_entity::piston_piece	PistonPieceRenderer	faithful	WP17	done	faithful; the arm's head texture through BlockRenderer::arm_head instead of PistonArmTile.headIcon
+minecraft/src/net/minecraft/client/renderer/tileentity/SignRenderer.java	69	pc-render	pc_render::block_entity::sign	SignRenderer	faithful	WP17	done	faithful; compared with the Java harness (text lays out the same)
+minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderDispatcher.java	104	pc-render	pc_render::block_entity::block_entity_render_dispatcher	BlockEntityRenderDispatcher	faithful	WP17	done	draws BlockEntityViews; view_of is the // WP05: seam where the sign, spawner and piston piece hand their fields
+minecraft/src/net/minecraft/client/renderer/tileentity/TileEntityRenderer.java	33	pc-render	pc_render::block_entity::block_entity	BlockEntityRenderer	faithful	WP17	done	the binding helpers; the font and textures come in the Frame
 minecraft/src/net/minecraft/client/skins/DefaultTexturePack.java	41	pc-assets	pc_assets::texture_pack::default_texture_pack	DefaultTexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/FileTexturePack.java	129	pc-assets	pc_assets::texture_pack::file_texture_pack	FileTexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures
 minecraft/src/net/minecraft/client/skins/TexturePack.java	36	pc-assets	pc_assets::texture_pack::texture_pack	TexturePack	redesign	WP19	todo	the default pack is generated placeholders, never Mojang's textures

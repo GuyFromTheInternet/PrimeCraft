@@ -14,7 +14,8 @@
 //! (0, 10) as the Java harness's `camera set` has them; `--time` (6000); `--size WxH` (854x480); `--frames <n>` times
 //! that many frames.
 //!
-//! What each scene spawns is listed in `tools/java-ref/entity_scenes/<scene>.txt`, the same scene for the Java harness.
+//! The same scenes for the Java harness are in `tools/java-ref/entity_scenes/` (`all.txt`, and `blocks-hand.txt` with
+//! the HUD on for the hand).
 //!
 //! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` everything wears the Java game's textures; keep such
 //! pictures under `target/`, never in git.
