@@ -131,7 +131,8 @@ impl V {
     }
 }
 
-/// A sent packet as Java's line has it: what MovePlayerPacket's fields held (zero where a part was not sent).
+/// A sent packet as Java's line has it: what MovePlayerPacket's fields held (zero where a part was not sent), the
+/// player's command, or a container's click, ack or close.
 pub fn send_line(packet: &ServerboundPacket) -> Option<(&'static str, Vec<V>)> {
     match packet {
         ServerboundPacket::MovePlayer { pos, rot, on_ground } => {
@@ -151,6 +152,17 @@ pub fn send_line(packet: &ServerboundPacket) -> Option<(&'static str, Vec<V>)> {
             Some(("move", v))
         }
         ServerboundPacket::PlayerCommand { action, .. } => Some(("cmd", vec![V::D(action.id() as f64)])),
+        ServerboundPacket::ContainerClick { container, slot, button, uid, shift_down, item } => {
+            let (id, count, aux) = item.map_or((-1, 0, 0), |i| (i.id, i.count, i.aux));
+            let mut v: Vec<V> = [*container, *slot, *button, *uid as i32].map(|n| V::D(n as f64)).to_vec();
+            v.push(V::B(*shift_down));
+            v.extend([id, count, aux].map(|n| V::D(n as f64)));
+            Some(("click", v))
+        }
+        ServerboundPacket::ContainerAck { container, uid, accepted } => {
+            Some(("ack", vec![V::D(*container as f64), V::D(*uid as f64), V::B(*accepted)]))
+        }
+        ServerboundPacket::ContainerClose { container } => Some(("close", vec![V::D(*container as f64)])),
         _ => None,
     }
 }

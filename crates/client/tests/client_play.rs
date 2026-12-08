@@ -1,8 +1,16 @@
 //! The client against a scripted server over an in-memory link: a login, chunks, blocks set one at a time, in a chunk
 //! and in a box, another player, a pig, an item and a boat that come, move, turn, teleport, swing, flinch and go, the
-//! time and the player's health. After each tick the client must stand where b1.7.3's `ClientConnection` left its
-//! client: every entity's place, motion, turn and flags, the server's place for it, the level's time, the player's
-//! health and the packets the client sent. At the end, the blocks.
+//! time and the player's health. Then a sign and a spawner the server fills, the inventory, a chest, a furnace, a
+//! dispenser and a workbench the server opens and fills and the player clicks in, and a map's colours and markers.
+//! After each tick the client must stand where b1.7.3's `ClientConnection` left its client: every entity's place,
+//! motion, turn and flags, the server's place for it, the level's time, the player's health, the block entities, the
+//! menus' slots, the stack on the cursor, the furnace's progress, the maps, and the packets the client sent. The
+//! blocks at the end.
+//!
+//! b1.7.3's multiplayer had no packet for a spawner's state; the Java side loads the server's tag into it, as the
+//! port's `BlockEntityData` does (see ClientPlayRef.java). Maps keep their data under their own number here, where
+//! b1.7.3's client filed a map it had not seen under its own next number; the script's map is map 0, where the two
+//! agree, and the test ends by checking a map 3.
 //!
 //! Regenerate the data with (see tools/java-ref/ClientPlayRef.java and tools/java-ref/agent/EntityRefAgent.java):
 //!
@@ -28,8 +36,17 @@ use pc_client::player::local_player::LocalPlayer;
 use pc_client::user::User;
 use pc_core::pos::BlockPos;
 use pc_core::{EntityId, randoms};
-use pc_protocol::packet::{Animation, BlockChange, Delta, EntityData, NetItem, PlayerPosition, Rotation};
+use pc_nbt::CompoundTag;
+use pc_protocol::packet::{
+    Animation, BlockChange, ContainerKind, Delta, EntityData, NetItem, PlayerPosition, Rotation,
+};
 use pc_protocol::{BlockRegion, ChunkSnapshot, ClientboundPacket, ServerLink, memory_pair};
+use pc_world::block_entity::{MobSpawnerBlockEntity, SignBlockEntity};
+use pc_world::entity::player::Player;
+use pc_world::inventory::{AbstractContainerMenu, MenuKind};
+use pc_world::item::ItemStack;
+use pc_world::item::map::MapItem;
+use pc_world::level::{Level, LevelSource};
 use std::sync::Arc;
 
 /// b1.7.3's turn from a byte: `b * 360 / 256.0F`.
@@ -44,6 +61,74 @@ fn int(t: &str) -> i32 {
 /// A place in 32nds of a block, as the client's `xp / 32.0` reads it.
 fn at(t: &str) -> f64 {
     int(t) as f64 / 32.0
+}
+
+/// A stack as `ID:COUNT:AUX`, or `-`.
+fn net_item(t: &str) -> Option<NetItem> {
+    (t != "-").then(|| {
+        let v: Vec<i32> = t.split(':').map(int).collect();
+        NetItem { id: v[0], count: v[1], aux: v[2] }
+    })
+}
+
+/// A stack as the Java writes it: `ID:COUNT:AUX:POPTIME`, or `-`.
+fn item_text(i: Option<&ItemStack>) -> String {
+    i.map_or("-".to_owned(), |i| format!("{}:{}:{}:{}", i.id, i.count, i.get_aux_value(), i.pop_time))
+}
+
+/// A menu's slots that hold something, each as ` SLOT:ITEM`.
+fn slots_text(menu: &AbstractContainerMenu, p: &dyn Player, level: &Level) -> String {
+    (0..menu.slots.len() as i32)
+        .filter_map(|i| menu.slot_get(i, p, level).map(|s| format!(" {i}:{}", item_text(Some(s)))))
+        .collect()
+}
+
+/// The Java class of a menu.
+fn menu_class(menu: &AbstractContainerMenu) -> &'static str {
+    match menu.kind {
+        MenuKind::Inventory(_) => "InventoryMenu",
+        MenuKind::Crafting(_) => "CraftingMenu",
+        MenuKind::Container(_) => "ContainerMenu",
+        MenuKind::Furnace(_) => "FurnaceMenu",
+        MenuKind::Trap(_) => "TrapMenu",
+    }
+}
+
+/// The level's block entities in its list, as the Java's `be` lines: the words, and a spawner's two spins.
+fn block_entity_lines(level: &Level) -> std::collections::VecDeque<(String, Vec<f64>)> {
+    level
+        .tile_entity_list
+        .iter()
+        .filter_map(|&(pos, _)| LevelSource::get_tile_entity(level, pos.x, pos.y, pos.z))
+        .map(|e| {
+            let b = e.base();
+            let mut text = format!("{} {} {} {}", b.x, b.y, b.z, e.save_id());
+            let mut doubles = Vec::new();
+            if let Some(m) = e.downcast_ref::<MobSpawnerBlockEntity>() {
+                text += &format!(" {} {}", m.entity_id, m.spawn_delay);
+                doubles = vec![m.spin, m.o_spin];
+            } else if let Some(sign) = e.downcast_ref::<SignBlockEntity>() {
+                text += &format!(" {}", sign.messages.join("|"));
+            }
+            (text, doubles)
+        })
+        .collect()
+}
+
+/// `Arrays.hashCode(byte[])`.
+fn java_hash(bytes: &[u8]) -> i32 {
+    bytes.iter().fold(1i32, |h, &b| h.wrapping_mul(31).wrapping_add(b as i8 as i32))
+}
+
+/// A map's data as the Java's `map` line has it, after the number: the colours' hash and the markers, or `-`.
+fn map_text(level: &mut Level, aux: i32) -> String {
+    let id = format!("map_{aux}");
+    MapItem::with_saved_data(level, &id, |data, _| {
+        let markers: String =
+            data.markers.iter().map(|m| format!(" {},{},{},{}", m.type_, m.x, m.z, m.rotation)).collect();
+        format!("{}{markers}", java_hash(&data.colors))
+    })
+    .unwrap_or_else(|| "-".to_owned())
 }
 
 /// The port's packet for a `pk` line of b1.7.3's numbers.
@@ -159,6 +244,39 @@ fn packet(t: &[&str]) -> Vec<ClientboundPacket> {
             slot: int(t[2]),
             item: (int(t[3]) >= 0).then(|| NetItem { id: int(t[3]), count: 1, aux: int(t[4]) }),
         },
+        "sign" => {
+            let lines: Vec<String> = t[4].split('|').map(str::to_owned).collect();
+            P::SignUpdate { x: int(t[1]), y: int(t[2]), z: int(t[3]), lines: lines.try_into().unwrap() }
+        }
+        "spawner" => {
+            let (x, y, z) = (int(t[1]), int(t[2]), int(t[3]));
+            let mut tag = CompoundTag::new();
+            tag.put_string("id", "MobSpawner");
+            tag.put_int("x", x);
+            tag.put_int("y", y);
+            tag.put_int("z", z);
+            tag.put_string("EntityId", t[4]);
+            tag.put_short("Delay", t[5].parse().unwrap());
+            P::BlockEntityData { x, y, z, tag: Box::new(tag) }
+        }
+        "open" => P::ContainerOpen {
+            container: int(t[1]),
+            kind: ContainerKind::from_id(t[2].parse().unwrap()).unwrap(),
+            title: t[3..t.len() - 1].join(" "),
+            size: int(t[t.len() - 1]),
+        },
+        "slot" => P::ContainerSetSlot { container: int(t[1]), slot: int(t[2]), item: net_item(t[3]) },
+        "content" => {
+            P::ContainerSetContent { container: int(t[1]), items: t[2..].iter().map(|i| net_item(i)).collect() }
+        }
+        "data" => P::ContainerSetData { container: int(t[1]), id: int(t[2]), value: int(t[3]) },
+        "ack" => P::ContainerAck { container: int(t[1]), uid: t[2].parse().unwrap(), accepted: t[3] == "1" },
+        "close" => P::ContainerClose { container: int(t[1]) },
+        "map" => P::ItemData {
+            item: pc_world::ids::item::MAP,
+            aux: int(t[1]),
+            data: (0..t[2].len()).step_by(2).map(|i| u8::from_str_radix(&t[2][i..i + 2], 16).unwrap()).collect(),
+        },
         other => panic!("unknown packet {other}"),
     }]
 }
@@ -213,6 +331,11 @@ fn client_follows_the_server_as_b173() {
     // Once an entity's line differs, its later lines are not compared: one cause, one report.
     let mut diverged: Vec<i32> = Vec::new();
     let mut packets = 0;
+    // This tick's block entities, Rust's, still to be met in the `be` lines.
+    let mut rust_be = std::collections::VecDeque::new();
+    // Whether Java's lines showed an open menu this tick.
+    let mut java_menu = false;
+    let mut clicked = None;
 
     for line in data.lines() {
         let t: Vec<&str> = line.split(' ').collect();
@@ -246,6 +369,73 @@ fn client_follows_the_server_as_b173() {
                 }
                 let cl = play.level.as_ref().expect("the level");
                 rust_left = cl.level.entities.order.iter().rev().map(|id| id.0).collect();
+                rust_be = block_entity_lines(&cl.level);
+                java_menu = false;
+            }
+            "click" => {
+                clicked = play.click_slot(int(t[1]), int(t[2]), t[3] == "1");
+                while let Ok(Some(p)) = server.try_recv() {
+                    sent.push_back(p);
+                }
+            }
+            "clicked" => {
+                m.checked += 1;
+                let rust = item_text(clicked.as_ref());
+                if rust != t[1] {
+                    m.note(format!("tick {tick}: the click gave java {} rust {rust}", t[1]));
+                }
+            }
+            "playerclose" => {
+                play.close_container();
+                while let Ok(Some(p)) = server.try_recv() {
+                    sent.push_back(p);
+                }
+            }
+            "be" => {
+                m.checked += 1;
+                let (java_text, java_doubles) =
+                    if t[4] == "MobSpawner" { (t[1..7].join(" "), &t[7..9]) } else { (t[1..].join(" "), &t[0..0]) };
+                match rust_be.pop_front() {
+                    Some((text, doubles))
+                        if text == java_text
+                            && doubles.len() == java_doubles.len()
+                            && doubles.iter().zip(java_doubles).all(|(d, j)| V::D(*d).matches(j)) => {}
+                    other => m.note(format!("tick {tick}: block entity java {} rust {other:?}", t[1..].join(" "))),
+                }
+            }
+            "inv" | "carried" | "menu" | "furnace" => {
+                let level = &play.level.as_ref().unwrap().level;
+                let p: &LocalPlayer = play.player_ref().expect("the player");
+                let open = p.container_menu.as_deref();
+                let rust = match t[0] {
+                    "inv" => format!("inv{}", slots_text(p.inventory_menu.as_ref().unwrap(), p, level)),
+                    "carried" => format!("carried {}", item_text(p.inventory.carried.as_ref())),
+                    "menu" => {
+                        java_menu = true;
+                        open.map_or("no menu".to_owned(), |menu| {
+                            format!("menu {} {}{}", menu.container_id, menu_class(menu), slots_text(menu, p, level))
+                        })
+                    }
+                    _ => match open.map(|menu| &menu.kind) {
+                        Some(MenuKind::Furnace(f)) => {
+                            let v = [0, 1, 2].map(|id| f.furnace.get_data(level, id).to_string());
+                            format!("furnace {}", v.join(" "))
+                        }
+                        _ => "no furnace".to_owned(),
+                    },
+                };
+                m.checked += 1;
+                if rust != line {
+                    m.note(format!("tick {tick}: java {line}\n    rust {rust}"));
+                }
+            }
+            "map" => {
+                let cl = play.level.as_mut().unwrap();
+                let rust = format!("map {} {}", t[1], map_text(&mut cl.level, int(t[1])));
+                m.checked += 1;
+                if rust != line {
+                    m.note(format!("java {line}\n    rust {rust}"));
+                }
             }
             "sent" => {
                 let rust = sent.pop_front();
@@ -314,6 +504,14 @@ fn client_follows_the_server_as_b173() {
                     m.note(format!("tick {tick}: rust also sent {r:?}"));
                     sent.clear();
                 }
+                if !rust_be.is_empty() {
+                    m.note(format!("tick {tick}: rust also has block entities {rust_be:?}"));
+                    rust_be.clear();
+                }
+                let open = play.player_ref().and_then(|p| p.container_menu.as_ref().map(|m| m.container_id));
+                if open.is_some() && !java_menu {
+                    m.note(format!("tick {tick}: rust has menu {open:?} open, java none"));
+                }
                 let p: &LocalPlayer = play.player_ref().expect("the player");
                 let rust = [p.health, p.hurt_time, p.invulnerable_time].map(|v| v.to_string());
                 m.checked += 3;
@@ -339,6 +537,19 @@ fn client_follows_the_server_as_b173() {
 
     // The client ended where b1.7.3's would: in the level, with the waiting screen closed.
     assert!(play.screen.is_none(), "the screen: {:?}", play.screen);
+
+    // A map the client has not seen keeps its own number (b1.7.3's client filed it under map_1, its next).
+    let column = vec![0, 3, 0, 9, 8, 7];
+    server.send(ClientboundPacket::ItemData { item: pc_world::ids::item::MAP, aux: 3, data: column }).unwrap();
+    play.tick(None);
+    let cl = play.level.as_mut().unwrap();
+    let mut expected = vec![0u8; 16384];
+    expected[3] = 9;
+    expected[128 + 3] = 8;
+    expected[256 + 3] = 7;
+    assert_eq!(map_text(&mut cl.level, 3), java_hash(&expected).to_string(), "map 3 under its own number");
+    assert_eq!(map_text(&mut cl.level, 1), "-", "no map 1");
+
     if m.count > 0 {
         panic!("the client differs from b1.7.3's in {} of {} values:\n{}", m.count, m.checked, m.reports.join("\n"));
     }

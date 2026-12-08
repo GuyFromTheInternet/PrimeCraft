@@ -1571,6 +1571,7 @@ dependencies = [
  "pc-assets",
  "pc-audio",
  "pc-core",
+ "pc-nbt",
  "pc-platform",
  "pc-protocol",
  "pc-render",
