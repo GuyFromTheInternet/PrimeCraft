@@ -19,6 +19,7 @@ crossbeam-channel.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 winit.workspace = true
+arboard.workspace = true                       # the clipboard text boxes paste from (`Screen.getClipboard`)
 wgpu.workspace = true
 chrono.workspace = true                        # local time: screenshot names, crash reports, the world list's dates
 png.workspace = true                           # writes screenshots

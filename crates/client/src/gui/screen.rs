@@ -243,8 +243,8 @@ pub fn render_dirt_background(base: &ScreenBase, g: &mut GuiGraphics<'_>, vo: i3
     );
 }
 
-/// `Screen.getClipboard()`: the clipboard's text. The game has no clipboard yet: none, as when the clipboard held no
-/// text.
+/// `Screen.getClipboard()`: the system clipboard's text; none when it holds no text or cannot be read, where Java
+/// caught the exception.
 pub fn get_clipboard() -> Option<String> {
-    None
+    arboard::Clipboard::new().ok()?.get_text().ok()
 }
