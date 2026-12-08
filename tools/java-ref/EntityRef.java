@@ -119,9 +119,12 @@ public class EntityRef {
             return this.chunks.containsKey(key(x, z));
         }
 
+        /** A chunk that is not there reads as an empty one, made once: the spawner reads hundreds of them a tick. */
+        final Map<Long, LevelChunk> empties = new HashMap<>();
+
         public LevelChunk getChunk(int x, int z) {
             LevelChunk c = this.chunks.get(key(x, z));
-            return c != null ? c : new EmptyLevelChunk(this.level, new byte[32768], x, z);
+            return c != null ? c : this.empties.computeIfAbsent(key(x, z), k -> new EmptyLevelChunk(this.level, new byte[32768], x, z));
         }
 
         public LevelChunk create(int x, int z) {
@@ -704,6 +707,72 @@ public class EntityRef {
             .append(" ns per entity tick, places ").append(d(places)).append('\n');
     }
 
+    /**
+     * Times explosions and spawning ticks, as pc-world's `explode_spawn` benchmark does (WP11b). Explosions: TNT's
+     * blast (r 4) on the terrain's floor at 81 places 12 blocks apart, the whole blast (Level.explode); `rounds` levels
+     * to warm up, then `rounds` levels timed. Spawning: the night scene (seed 42, one player), MobSpawner.tick 100
+     * times from no mobs; `rounds` scenes to warm up, then `rounds` timed. The sums of the blocks left and of the mobs'
+     * places show both games did the same work.
+     */
+    static void benchExplodeSpawn(int rounds) throws Exception {
+        long blastNs = 0;
+        long blasts = 0;
+        long blockSum = 0;
+        for (int round = -rounds; round < rounds; round++) {
+            RefLevel level = buildLevel();
+            resetRandoms();
+            long start = System.nanoTime();
+            for (int x = -48; x <= 48; x += 12) {
+                for (int z = -48; z <= 48; z += 12) {
+                    level.explode(null, x + 0.5, 64.5, z + 0.5, 4.0F, false);
+                }
+            }
+            long ns = System.nanoTime() - start;
+            if (round >= 0) {
+                blastNs += ns;
+                blasts += 81;
+            }
+            blockSum = 0;
+            for (int x = -56; x < 56; x++) {
+                for (int z = -56; z < 56; z++) {
+                    for (int y = 55; y < 70; y++) {
+                        blockSum += (long) level.getTile(x, y, z) * (x * 31 + z * 17 + y);
+                    }
+                }
+            }
+        }
+        out.append("java explosion: ").append(String.format(java.util.Locale.ROOT, "%.1f", blastNs / 1000.0 / blasts))
+            .append(" us per blast, blocks ").append(blockSum).append('\n');
+
+        long tickNs = 0;
+        long ticks = 0;
+        double places = 0.0;
+        for (int round = -rounds; round < rounds; round++) {
+            RefLevel level = buildLevel(42L, 0);
+            level.skyDarken = 11;
+            level.setSpawnPos(new Pos(1000, 64, 1000));
+            resetRandoms();
+            RefPlayer player = new RefPlayer(level);
+            player.moveTo(20.5, 64.0, -20.5, 0.0F, 0.0F);
+            level.addEntity(player);
+            long start = System.nanoTime();
+            for (int t = 0; t < 100; t++) {
+                MobSpawner.tick(level, true, true);
+            }
+            long ns = System.nanoTime() - start;
+            if (round >= 0) {
+                tickNs += ns;
+                ticks += 100;
+            }
+            places = 0.0;
+            for (Entity e : level.entities) {
+                places += e.x + e.y + e.z;
+            }
+        }
+        out.append("java spawning: ").append(String.format(java.util.Locale.ROOT, "%.1f", tickNs / 1000.0 / ticks))
+            .append(" us per tick, places ").append(d(places)).append('\n');
+    }
+
     public static void main(String[] args) throws Exception {
         java.io.PrintStream stdout = System.out;
         System.setOut(new java.io.PrintStream(java.io.OutputStream.nullOutputStream()));
@@ -716,6 +785,7 @@ public class EntityRef {
             case "fight" -> scene(FIGHT, 600, false);
             case "math" -> math();
             case "spawner" -> spawner();
+            case "benchexplode" -> benchExplodeSpawn(args.length > 1 ? Integer.parseInt(args[1]) : 20);
             case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 1000, args.length > 2 ? Integer.parseInt(args[2]) : 200);
             default -> throw new IllegalArgumentException("mode: scene, fight, math, spawner or bench");
         }

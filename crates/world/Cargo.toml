@@ -31,5 +31,9 @@ harness = false
 name = "recipe_lookup"
 harness = false
 
+[[bench]]
+name = "explode_spawn"
+harness = false
+
 [lints]
 workspace = true
