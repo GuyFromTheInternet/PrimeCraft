@@ -2,8 +2,12 @@
 //!
 //! ```text
 //! primecraft [--username NAME] [--world NAME] [--seed SEED] [--size WxH] [--time TICKS] [--no-vsync] [--exact]
-//!            [--connect HOST[:PORT]] [--offscreen PNG [--seconds S]] [--game-dir DIR]
+//!            [--connect HOST[:PORT]] [--title-screen] [--offscreen PNG [--seconds S]] [--game-dir DIR]
 //! ```
+//!
+//! The game opens at the title screen. `--world` or `--seed` open a world at once instead (`World1` with seed 0 for
+//! what is not given), and `--connect` joins a server, as b1.7.3's `--server` did. An `--offscreen` run opens a world
+//! unless `--title-screen` asks for the title screen.
 //!
 //! The game's folder (worlds, stats, options) is `run/` in the folder the game is started from, so `cargo run` in
 //! the project folder keeps it in the project's `run/` (`pc_client::game_dir`); `--game-dir` chooses another. An
@@ -26,18 +30,35 @@ struct Args {
     exact: bool,
     offscreen: Option<PathBuf>,
     seconds: f32,
+    /// `--world` or `--seed` named a world to open.
+    world_named: bool,
+    title_screen: bool,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut args =
-        Args { config: ClientConfig::default(), game_dir: None, exact: false, offscreen: None, seconds: 1.0 };
+    let mut args = Args {
+        config: ClientConfig::default(),
+        game_dir: None,
+        exact: false,
+        offscreen: None,
+        seconds: 1.0,
+        world_named: false,
+        title_screen: false,
+    };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let mut value = || it.next().with_context(|| format!("{arg} needs a value"));
         match arg.as_str() {
             "--username" => args.config.world.username = value()?,
-            "--world" => args.config.world.name = value()?,
-            "--seed" => args.config.world.seed = parse_seed(&value()?),
+            "--world" => {
+                args.config.world.name = value()?;
+                args.world_named = true;
+            }
+            "--seed" => {
+                args.config.world.seed = parse_seed(&value()?);
+                args.world_named = true;
+            }
+            "--title-screen" => args.title_screen = true,
             "--time" => args.config.world.start_time = value()?.parse().context("--time takes ticks")?,
             "--size" => {
                 let v = value()?;
@@ -60,6 +81,8 @@ fn parse_args() -> Result<Args> {
             other => bail!("unknown argument {other} (try --help)"),
         }
     }
+    // A window starts at the title screen unless a world or a server is named; an offscreen run opens a world.
+    args.config.title_screen = args.title_screen || (args.offscreen.is_none() && !args.world_named);
     if args.offscreen.is_none() || args.game_dir.is_some() {
         let dir = pc_client::game_dir::game_dir(args.game_dir.as_deref()).context("the game's folder")?;
         args.config.game_dir = Some(dir);
@@ -80,14 +103,8 @@ fn main() -> Result<()> {
                 .unwrap_or_else(|_| "info,wgpu_core=warn,wgpu_hal=warn,naga=warn".into()),
         )
         .init();
-    std::panic::set_hook(Box::new(|info| {
-        // The crash report port replaces this; until then, say what crashed and what it was drawing with.
-        let gpu = pc_render::gpu::describe().unwrap_or("no GPU in use yet");
-        tracing::error!(
-            "PrimeCraft crashed: {info}\n  graphics: {gpu}\n{}",
-            std::backtrace::Backtrace::force_capture()
-        );
-    }));
+    // A panic anywhere is reported as Java's crash report was, in the log and in the game folder's `crash-reports/`.
+    pc_client::crash_report::install_panic_hook(args.config.game_dir.clone());
 
     pc_core::randoms::set_exact(args.exact || std::env::var_os("PRIMECRAFT_EXACT").is_some());
     pc_core::mth::init();
@@ -101,9 +118,16 @@ fn main() -> Result<()> {
         Ok((Box::new(server) as Box<dyn LocalServer>, link))
     });
 
-    match args.offscreen {
-        Some(png) => pc_client::run_offscreen(args.config, launcher, args.seconds, &png)?,
-        None => pc_client::run_windowed(args.config, launcher)?,
+    let game_dir = args.config.game_dir.clone();
+    let result = match args.offscreen {
+        Some(png) => pc_client::run_offscreen(args.config, launcher, args.seconds, &png),
+        None => pc_client::run_windowed(args.config, launcher),
+    };
+    if let Err(e) = &result {
+        // `new CrashReport("Failed to start game", e)`.
+        pc_client::crash_report::CrashReport::new("Failed to start game", format!("{e:?}\n{e}"))
+            .report(game_dir.as_deref());
     }
+    result?;
     Ok(())
 }

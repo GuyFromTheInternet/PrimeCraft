@@ -2,7 +2,8 @@
 //! `net.minecraft.SharedConstants`).
 //!
 //! Java read the font's characters from `/font.txt` and `/font/cyrillic.txt` on the class path; they are written out
-//! here, as `pc_render::font` writes them for drawing (the client's tests check the two agree).
+//! here, as `pc_render::font` writes them for drawing (the client's tests check the two agree, and
+//! `crates/client/tests/menu_layout.rs` checks these against what the Java game read).
 
 /// `fontLetters`: the characters of b1.7.3's `/font.txt`, which the font's main sheet draws from its 33rd glyph on.
 /// The 65th is an apostrophe where the sheet has a backtick, as in the Java file.

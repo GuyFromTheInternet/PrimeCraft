@@ -35,7 +35,13 @@ impl TestServer {
         let config = AcceptorConfig { link, throttle: Duration::from_secs(5) };
         let acceptor = ConnectionAcceptor::bind("127.0.0.1:0", config, incoming_tx).unwrap();
         let stats = Arc::new(Stats::default());
-        let settings = WorldSettings { name: "net".into(), seed: SEED, username: String::new(), start_time: 1000 };
+        let settings = WorldSettings {
+            name: "net".into(),
+            level_name: None,
+            seed: SEED,
+            username: String::new(),
+            start_time: 1000,
+        };
         // A flat world in memory: these tests are about the network, not the terrain.
         let options = ServerOptions {
             world_dir: None,

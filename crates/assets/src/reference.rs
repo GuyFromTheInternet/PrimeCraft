@@ -80,6 +80,14 @@ impl ReferenceTextures {
         std::fs::read(self.bin.join(&file)).ok().or_else(|| self.jar.as_ref()?.read(&file))
     }
 
+    /// Another file on the Java game's class path, such as `title/splashes.txt`, if it has it.
+    pub fn read_resource(&self, file: &str) -> Option<Vec<u8>> {
+        if file.split('/').any(|part| part.is_empty() || part == "..") {
+            return None;
+        }
+        std::fs::read(self.bin.join(file)).ok().or_else(|| self.jar.as_ref()?.read(file))
+    }
+
     /// Whether the Java game has the texture `name`, without reading it.
     pub fn contains(&self, name: &str) -> bool {
         if name.split('/').any(|part| part.is_empty() || part == "..") {

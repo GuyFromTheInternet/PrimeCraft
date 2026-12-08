@@ -1611,6 +1611,7 @@ dependencies = [
  "pc-platform",
  "pc-protocol",
  "pc-render",
+ "pc-storage",
  "pc-world",
  "pc-worldgen",
  "png",

@@ -16,7 +16,8 @@ fn main() -> Result<()> {
         .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
         .init();
 
-    let mut settings = WorldSettings { name: "world".into(), seed: 0, username: String::new(), start_time: 0 };
+    let mut settings =
+        WorldSettings { name: "world".into(), level_name: None, seed: 0, username: String::new(), start_time: 0 };
     let mut exact = false;
     // b1.7.3's server.properties: server-ip (every interface when empty) and server-port.
     let mut ip: std::net::IpAddr = std::net::Ipv4Addr::UNSPECIFIED.into();

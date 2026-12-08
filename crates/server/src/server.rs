@@ -169,7 +169,8 @@ impl MinecraftServer {
                 (data, true)
             }
         };
-        level_data.set_level_name(options.settings.name.clone());
+        let level_name = options.settings.level_name.as_ref().unwrap_or(&options.settings.name);
+        level_data.set_level_name(level_name.clone());
 
         let mut level = Level::new(level_info(&level_data), options.overworld.clone());
         level.is_new = is_new;

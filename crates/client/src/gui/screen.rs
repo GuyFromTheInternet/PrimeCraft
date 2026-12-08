@@ -98,6 +98,11 @@ pub trait Screen: Any {
         false
     }
 
+    /// `instanceof ErrorScreen`: once open, no other screen replaces it.
+    fn is_error_screen(&self) -> bool {
+        false
+    }
+
     /// `confirmResult(result, id)`: what a confirmation screen this one opened was answered.
     fn confirm_result(&mut self, _mc: &mut Play, _result: bool, _id: i32) {}
 

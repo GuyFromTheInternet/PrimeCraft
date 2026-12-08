@@ -10,6 +10,7 @@ publish.workspace = true
 pc-core.workspace = true
 pc-world.workspace = true
 pc-protocol.workspace = true
+pc-storage.workspace = true                    # the world list: saves/ listed, renamed, deleted and converted, as Minecraft's storageSource
 pc-platform.workspace = true
 pc-render.workspace = true
 pc-assets.workspace = true

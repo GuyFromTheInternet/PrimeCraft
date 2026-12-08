@@ -22,6 +22,10 @@ impl WindowSurface {
             config.format = plain;
         }
         config.present_mode = wgpu::PresentMode::AutoVsync;
+        // Screenshots read the frame back before it is shown, where the window lets them.
+        if surface.get_capabilities(&gpu.adapter).usages.contains(wgpu::TextureUsages::COPY_SRC) {
+            config.usage |= wgpu::TextureUsages::COPY_SRC;
+        }
         surface.configure(&gpu.device, &config);
         Ok(Self { surface, config, needs_configure: false })
     }
@@ -29,6 +33,11 @@ impl WindowSurface {
     /// The format frames are drawn in; pipelines that draw to the screen target it.
     pub fn format(&self) -> wgpu::TextureFormat {
         self.config.format
+    }
+
+    /// Whether a frame can be read back ([`super::target::read_texture`]) before it is shown, for a screenshot.
+    pub fn can_read(&self) -> bool {
+        self.config.usage.contains(wgpu::TextureUsages::COPY_SRC)
     }
 
     pub fn size(&self) -> (u32, u32) {

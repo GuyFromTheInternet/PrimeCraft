@@ -185,6 +185,16 @@ impl Assets {
         }
     }
 
+    /// A file of the Java game's class path that is not a texture, such as `title/splashes.txt`: from the Java game
+    /// when the reference textures are on, else from the player's unpacked `pack/` in the asset folder. Never from a
+    /// texture pack: Java read these from its class path. `None` where neither has it.
+    pub fn find_class_resource(&self, name: &str) -> Option<Vec<u8>> {
+        if let Some(bytes) = self.reference.as_ref().and_then(|r| r.read_resource(name)) {
+            return Some(bytes);
+        }
+        self.read_bytes(&format!("pack/{name}")).ok()
+    }
+
     /// Where the texture `name` would be read from, without reading it; `None` if it would be a placeholder.
     pub fn texture_origin(&self, name: &str) -> Option<TextureOrigin> {
         if self.texture_pack.as_ref().is_some_and(|pack| pack.contains(&format!("{name}.png"))) {

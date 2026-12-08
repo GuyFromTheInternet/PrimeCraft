@@ -150,7 +150,7 @@ impl GameOption {
 pub struct OptionChanges {
     /// `soundEngine.updateOptions()`: the music or the sound volume changed.
     pub sound: bool,
-    /// `textures.reloadAll()`: the anaglyph option changed.
+    /// `textures.reloadAll()`: the anaglyph option or the texture pack changed.
     pub textures: bool,
     /// `levelRenderer.allChanged()`: the graphics or smooth lighting changed.
     pub level_renderer: bool,
@@ -319,6 +319,12 @@ impl Options {
             invert_y_mouse: self.invert_y_mouse,
             smooth_camera: self.smooth_camera,
         }
+    }
+
+    /// `textures.reloadAll()` from a screen: the texture pack changed. The client reads the textures again, from the
+    /// selected pack first.
+    pub fn request_texture_reload(&mut self) {
+        self.changes.textures = true;
     }
 
     /// What the changes since the last call ask of the game; cleared.
