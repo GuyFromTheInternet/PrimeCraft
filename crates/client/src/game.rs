@@ -126,6 +126,8 @@ pub struct Client {
     frames: u32,
     fps: u32,
     second_started: Instant,
+    /// `lastActiveTime`: when the window last had the focus.
+    last_active: Instant,
     title: String,
     /// The game's sound: the player's own files, or silence (WP20).
     sound: SoundEngine,
@@ -257,6 +259,7 @@ impl Client {
             frames: 0,
             fps: 0,
             second_started: Instant::now(),
+            last_active: Instant::now(),
             title,
             sound,
             sound_follows_options: !offscreen,
@@ -291,6 +294,14 @@ impl Client {
             let (w, h) = (window.framebuffer_width() as i32, window.framebuffer_height() as i32);
             if w > 0 && h > 0 && (w != self.play.width || h != self.play.height) {
                 self.play.resize(w, h);
+            }
+        }
+        if let Output::Window { window, .. } = &self.output {
+            // `GameRenderer.render`: half a second without the focus opens the pause menu.
+            if window.is_focused() {
+                self.last_active = Instant::now();
+            } else if self.last_active.elapsed().as_millis() > 500 {
+                self.play.pause_game();
             }
         }
         self.play.update_pause();

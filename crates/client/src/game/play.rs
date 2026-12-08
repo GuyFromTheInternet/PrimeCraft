@@ -696,7 +696,7 @@ impl Play {
 
     /// A click on a slot of the open menu's screen (`AbstractContainerScreen.mouseClicked`), with the left (0) or
     /// right (1) button; slot -999 is outside the window. The game mode makes it and tells the server. What the slot
-    /// held, if anything. WP19: the container screens call it.
+    /// held, if anything. The container screens call it ([`gui::inventory::abstract_container_screen`]).
     pub fn click_slot(&mut self, slot: i32, button: i32, shift_down: bool) -> Option<ItemStack> {
         let p = self.player_ref()?;
         let container = p.container_menu.as_ref().map_or(0, |m| m.container_id);

@@ -1,0 +1,62 @@
+# WP19's screens in the Java game, for comparing with the port's pictures (crates/client/tests/gui_draws.rs). Run:
+#   HARNESS_DIR="$PWD/target/java-harness" HARNESS_PORT=25619 HARNESS_JAVA="C:/Program Files/Java/jdk-25/bin/java.exe" \
+#     D:/Downoloads/MinecraftMod/tools/harness/harness.sh run tools/java-ref/gui_scenes/screens.txt -- --seed 42 --size 854x480
+# The pictures go to target/java-harness/screenshots/ (never into git).
+reset
+freeze on
+clearinv
+give 1 1
+give 3 64
+give 276 1
+give 260 5
+give 50 33
+armor head helmetIron
+armor chest chestplateIron
+armor legs leggingsIron
+health 13
+say Hello
+screenshot gui-hud
+screen open pause
+screenshot gui-pause
+screen close
+screen open inventory
+mouse 189 292
+screenshot gui-inventory
+mouse off
+screen close
+setblock ~2 ~ ~2 chest
+screen open chest ~2 ~ ~2
+screenshot gui-chest
+screen close
+setblock ~-2 ~ ~2 workbench
+screen open crafting ~-2 ~ ~2
+screenshot gui-workbench
+screen close
+setblock ~3 ~ ~-2 furnace
+screen open furnace ~3 ~ ~-2
+screenshot gui-furnace
+screen close
+setblock ~-3 ~ ~-2 dispenser
+screen open dispenser ~-3 ~ ~-2
+screenshot gui-dispenser
+screen close
+screen open achievements
+screenshot gui-achievements
+screen close
+screen open stats
+screenshot gui-statistics
+screen close
+screen open chat
+gui type hi there
+screenshot gui-chat
+screen close
+setblock ~-2 ~ ~3 sign:8
+screen open sign ~-2 ~ ~3
+gui type Hi!
+screenshot gui-sign
+screen close
+debug on
+screenshot gui-debug
+debug off
+screen open death
+screenshot gui-death

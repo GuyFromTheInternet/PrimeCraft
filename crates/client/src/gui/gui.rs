@@ -416,7 +416,7 @@ pub fn chat_alpha(ticks: i32) -> i32 {
 
 /// `"" + d`: a double as Java prints it.
 fn java_double(d: f64) -> String {
-    pc_nbt::snbt::double_to_string(d)
+    pc_core::java::double_to_string(d)
 }
 
 /// `java.awt.Color.HSBtoRGB(hue, saturation, brightness)`.

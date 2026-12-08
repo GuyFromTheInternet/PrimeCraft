@@ -70,12 +70,14 @@ pub fn screen_for(kind: play::Screen) -> Box<dyn Screen> {
     }
 }
 
-/// `new TitleScreen()`: WP19b's, when it comes.
+/// `new TitleScreen()`. WP19b: its title screen, returned here; until then none, and the game stops where it would
+/// open.
 pub fn title_screen() -> Option<Box<dyn Screen>> {
     None
 }
 
-/// `new OptionsScreen(parent, options)`: WP19b's, when it comes.
+/// `new OptionsScreen(parent, options)`. WP19b: its options screen, set here; until then the pause menu's Options
+/// button does nothing.
 pub const OPTIONS_SCREEN: Option<screen::MakeWithParent> = None;
 
 /// `new AchievementScreen(stats)`.
