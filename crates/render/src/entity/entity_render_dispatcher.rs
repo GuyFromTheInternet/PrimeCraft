@@ -35,20 +35,11 @@ pub struct EntityOptions {
     pub render_debug: bool,
     /// How blocks drawn as items look (fancy leaves, smooth light, anaglyph colours).
     pub mesh: MeshSettings,
-    /// `RenderSystem.isShadowPass()`: drawing into the sun's shadow map, where name tags and fire are left out and a
-    /// falling block takes one place's light. `// WP16:` the shadow pass sets it.
-    pub shadow_pass: bool,
 }
 
 impl Default for EntityOptions {
     fn default() -> Self {
-        Self {
-            third_person_view: false,
-            gui_visible: true,
-            render_debug: false,
-            mesh: MeshSettings::default(),
-            shadow_pass: false,
-        }
+        Self { third_person_view: false, gui_visible: true, render_debug: false, mesh: MeshSettings::default() }
     }
 }
 
@@ -265,7 +256,8 @@ impl EntityRenderDispatcher {
                 None => default::render(&mut c, e, x, y, z),
             },
         }
-        if !camera.options.shadow_pass {
+        // In the sun's shadow pass the fire is left out.
+        if !c.rs.is_shadow_pass() {
             entity::post_render(&mut c, e, x, y, z);
         }
     }

@@ -343,7 +343,7 @@ pub(crate) fn setup_rotations(c: &mut EntityContext<'_>, e: &dyn Entity, body_ro
 /// `renderNameTag`: a name over a mob's head, facing the camera, on a dark backing, seen through walls faintly.
 pub fn render_name_tag(c: &mut EntityContext<'_>, e: &dyn Entity, name: &str, x: f64, y: f64, z: f64, max_dist: i32) {
     let dist = c.camera.distance_to_player(e.base());
-    if dist > max_dist as f32 || c.camera.options.shadow_pass {
+    if dist > max_dist as f32 || c.rs.is_shadow_pass() {
         return;
     }
     // Name tags are drawn as they are, whatever the light.

@@ -68,8 +68,24 @@ pub struct Frame<'a> {
     pub font: &'a Font,
     /// The colour of the world's light (WP16's `WorldLight.colorOf`).
     pub light: &'a dyn WorldLightColor,
-    /// The light round this frame's falling blocks (`// WP16:` the light volume), if there is one.
+    /// The light round this frame's falling blocks (the light volume, `entityRenderDispatcher.lightVolume`), if there
+    /// is one. [`crate::level_renderer::LevelRenderer::render_entities`] sets its own.
     pub cover: Option<&'a dyn FallingCover>,
+}
+
+impl Frame<'_> {
+    /// The same frame, for a while, with `cover` round the falling blocks.
+    pub fn with_cover<'b>(&'b mut self, cover: Option<&'b dyn FallingCover>) -> Frame<'b> {
+        Frame {
+            rs: &mut *self.rs,
+            textures: &mut *self.textures,
+            t: &mut *self.t,
+            level: self.level,
+            font: self.font,
+            light: self.light,
+            cover,
+        }
+    }
 }
 
 /// What a renderer draws with: a [`Frame`], the block atlas's coordinates and where the camera is.

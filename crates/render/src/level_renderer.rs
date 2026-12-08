@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
 
 mod entities;
-pub use entities::{DESTROY_STAGES, register_destroy_stages};
+pub use entities::{DESTROY_STAGES, ShadowCasters, register_destroy_stages};
 
 /// The options the terrain is drawn with, as `Options` has them (WP13 brings the options themselves).
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -375,8 +375,10 @@ impl LevelRenderer {
         rs.set_terrain(false);
     }
 
-    /// The terrain's part of the shadow map (`renderShadowCasters`): the solid blocks of every section in the
-    /// shadow-casting box, with the map's matrices current. Returns how many sections it drew.
+    /// What casts shadows into the sun's map (`renderShadowCasters`), with the map's matrices current: the solid
+    /// blocks of every section in the shadow-casting box, then, given `casters`, the entities within `reach` of x, y,
+    /// z and the block entities in the box, faded in with their sections. Returns how many sections it drew.
+    #[allow(clippy::too_many_arguments)]
     pub fn render_shadow_casters(
         &mut self,
         rs: &mut RenderSystem,
@@ -385,6 +387,9 @@ impl LevelRenderer {
         x: f64,
         y: f64,
         z: f64,
+        reach: f32,
+        a: f32,
+        casters: Option<&mut ShadowCasters<'_>>,
     ) -> Result<usize, StitcherError> {
         if !self.terrain.has_grid() || !self.has_level {
             return Ok(0);
@@ -393,8 +398,9 @@ impl LevelRenderer {
         rs.set_terrain(true);
         let drawn = self.terrain.render_shadow(rs, culler, x, y, z);
         rs.set_terrain(false);
-        // The entities and block entities within reach cast theirs next: `render_entity_shadow_casters` (WP16 calls
-        // it after this).
+        if let Some(casters) = casters {
+            self.render_entity_shadow_casters(rs, textures, casters, culler, (x, y, z), reach, a);
+        }
         Ok(drawn)
     }
 

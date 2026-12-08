@@ -5,15 +5,18 @@ use super::LevelRenderer;
 use crate::block_entity::{BlockEntityRenderDispatcher, view_of};
 use crate::culling::Culler;
 use crate::entity::{EntityOptions, EntityRenderDispatcher, Frame};
-use crate::gpu::Mode;
+use crate::font::Font;
+use crate::gpu::{Mode, RenderSystem};
+use crate::sky::WorldLightColor;
 use crate::terrain::block_renderer::BlockRenderer;
+use crate::tesselator::Tesselator;
 use crate::texture::IconRegister;
 use pc_core::phys::HitResult;
 use pc_core::{Aabb, Vec3, mth};
 use pc_world::block::{Block, Icon, blocks};
 use pc_world::entity::{Entity, EntityKind};
 use pc_world::ids::block as block_ids;
-use pc_world::level::LevelSource;
+use pc_world::level::{Level, LevelSource};
 
 /// `destroyStages`: the cracks, from a block just struck to one about to break.
 pub const DESTROY_STAGES: [&str; 10] = [
@@ -29,6 +32,20 @@ pub const DESTROY_STAGES: [&str; 10] = [
     "destroy_stage_9",
 ];
 
+/// What the entities and block entities are drawn with into the sun's shadow map, after the terrain
+/// ([`LevelRenderer::render_shadow_casters`]): a [`Frame`] but for the render system and the textures, which the
+/// shadow pass has, and the camera's mob with the options it is seen with.
+pub struct ShadowCasters<'a> {
+    pub t: &'a mut Tesselator,
+    pub level: &'a Level,
+    pub font: &'a Font,
+    pub light: &'a dyn WorldLightColor,
+    pub entities: &'a mut EntityRenderDispatcher,
+    pub block_entities: &'a mut BlockEntityRenderDispatcher,
+    pub camera: &'a dyn Entity,
+    pub options: EntityOptions,
+}
+
 /// The block atlas's registrar for [`DESTROY_STAGES`].
 pub fn register_destroy_stages(register: &mut dyn IconRegister) {
     for name in DESTROY_STAGES {
@@ -39,7 +56,8 @@ pub fn register_destroy_stages(register: &mut dyn IconRegister) {
 impl LevelRenderer {
     /// `renderEntities(cam, culler, a)`: the level's lightning, then each entity in view (not the camera's own, seen
     /// from its eyes), faded in with the section it is in, then the block entities of the sections drawn. Call with
-    /// the frame's camera current, the item lights on and smooth light set, as `renderLevel` has them.
+    /// the frame's camera current, the item lights on and smooth light set, as `renderLevel` has them. Falling blocks
+    /// are lit by the light volume, whatever cover `frame` has.
     #[allow(clippy::too_many_arguments)]
     pub fn render_entities(
         &mut self,
@@ -69,6 +87,8 @@ impl LevelRenderer {
         block_entities.y_off = y_off;
         block_entities.z_off = z_off;
         let cam = mob_pos(camera, a);
+        let this = &*self;
+        let frame = &mut frame.with_cover(Some(&this.light_volume));
 
         for e in &level.level_entities {
             if should_render(e.as_ref(), cam) {
@@ -86,7 +106,7 @@ impl LevelRenderer {
                 && (id != camera_id || camera_shown)
             {
                 let y = mth::floor_f64(eb.y).clamp(0, 127);
-                let fade = self.terrain.fade_at(eb.x, eb.y, eb.z);
+                let fade = this.terrain.fade_at(eb.x, eb.y, eb.z);
                 if fade > 0.0 && level.has_chunk_at(mth::floor_f64(eb.x), y, mth::floor_f64(eb.z)) {
                     frame.rs.set_fade(fade);
                     entities.render(frame, entity, a);
@@ -94,22 +114,20 @@ impl LevelRenderer {
             }
         }
 
-        self.render_block_entities(frame, entities, block_entities, None, a);
+        this.render_block_entities(frame, entities, block_entities, None, a);
         frame.rs.set_fade(1.0);
     }
 
     /// The entities' and block entities' part of the shadow map (`renderShadowCasters` after the terrain), for the
     /// camera at x, y, z: each within `reach` of it, in the light's box and faded in, but fireballs (lights, not things
-    /// in the way) and the camera's own mob seen from its eyes. Call after [`LevelRenderer::render_shadow_casters`]
-    /// with the shadow map's matrices current and `options.shadow_pass` set (`// WP16:` the sun's shadow calls it).
+    /// in the way) and the camera's own mob seen from its eyes. [`LevelRenderer::render_shadow_casters`] calls it in
+    /// the shadow pass, with the shadow map's matrices current.
     #[allow(clippy::too_many_arguments)]
-    pub fn render_entity_shadow_casters(
-        &mut self,
-        frame: &mut Frame<'_>,
-        entities: &mut EntityRenderDispatcher,
-        block_entities: &mut BlockEntityRenderDispatcher,
-        camera: &dyn Entity,
-        options: EntityOptions,
+    pub(super) fn render_entity_shadow_casters(
+        &self,
+        rs: &mut RenderSystem,
+        textures: &mut crate::textures::Textures,
+        casters: &mut ShadowCasters<'_>,
         culler: &dyn Culler,
         (x, y, z): (f64, f64, f64),
         reach: f32,
@@ -118,7 +136,11 @@ impl LevelRenderer {
         if !self.terrain.has_grid() || !self.has_level || self.no_entity_render_frames > 0 {
             return;
         }
-        let level = frame.level;
+        let (level, camera, options) = (casters.level, casters.camera, casters.options);
+        let (font, light) = (casters.font, casters.light);
+        let frame = &mut Frame { rs, textures, t: &mut *casters.t, level, font, light, cover: None };
+        let entities = &mut *casters.entities;
+        let block_entities = &mut *casters.block_entities;
         block_entities.prepare(camera, a);
         entities.prepare(level, frame.textures, camera, options, a);
         entities.camera.x_off = x;
@@ -154,7 +176,7 @@ impl LevelRenderer {
     /// The block entities of the sections drawn (`renderableTileEntities`), each faded in with its section; with a
     /// culler, only those whose block is in its view.
     fn render_block_entities(
-        &mut self,
+        &self,
         frame: &mut Frame<'_>,
         entities: &mut EntityRenderDispatcher,
         block_entities: &mut BlockEntityRenderDispatcher,

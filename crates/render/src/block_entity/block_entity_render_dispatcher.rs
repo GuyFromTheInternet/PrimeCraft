@@ -5,6 +5,7 @@ use super::mob_spawner::MobSpawnerRenderer;
 use super::sign::SignRenderer;
 use super::{BlockEntityView, piston_piece, view_of};
 use crate::entity::{EntityRenderDispatcher, Frame};
+use crate::light::WorldLight;
 use pc_world::block_entity::BlockEntity;
 use pc_world::entity::Entity;
 use pc_world::level::LevelSource;
@@ -72,9 +73,7 @@ impl BlockEntityRenderDispatcher {
         let yd = y as f64 + 0.5 - self.y_player;
         let zd = z as f64 + 0.5 - self.z_player;
         if xd * xd + yd * yd + zd * zd < 4096.0 {
-            // `// WP16:` `WorldLight.setLight`.
-            let light = frame.level.get_light_color(x, y, z, 0);
-            frame.rs.set_light(light);
+            WorldLight::set_light(frame.rs, frame.level.get_light_color(x, y, z, 0));
             frame.rs.color3(1.0, 1.0, 1.0);
             let (xo, yo, zo) = (x as f64 - self.x_off, y as f64 - self.y_off, z as f64 - self.z_off);
             self.render_at(frame, entities, view, x, y, z, xo, yo, zo, a);

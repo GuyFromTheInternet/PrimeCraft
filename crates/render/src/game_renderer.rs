@@ -6,7 +6,8 @@
 //! Java read the camera's mob, the level and the options from `Minecraft`. Here what it reads of the mob comes as a
 //! [`CameraView`], made from the mob ([`CameraView::of_entity`]) or, with no mob yet, from a place and a way to look
 //! ([`CameraView::still`]). The client runs `renderLevel`'s steps in its order:
-//! 1. [`GameRenderer::begin_frame`] once: the atmosphere for the frame, and the scene target begun;
+//! 1. [`GameRenderer::begin_frame`] once: the atmosphere and the world's light for the frame; given the world
+//!    ([`FrameWorld`]), the light round the camera and the sun's shadow map; and the scene target begun;
 //! 2. for each eye, [`GameRenderer::begin_eye`] (the camera and the sky); the world, its entities, particles and
 //!    weather (LevelRenderer, WP18); [`GameRenderer::render_clouds`]; [`GameRenderer::render_hand`];
 //! 3. [`GameRenderer::finish_frame`]: the picture laid onto the target, with its bloom.
@@ -18,7 +19,8 @@ use crate::entity::{EntityRenderDispatcher, Frame};
 use crate::gpu::frame_profiler::{CLOUDS, HAND, POST, SKY};
 use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget};
 use crate::item_in_hand_renderer::ItemInHandRenderer;
-use crate::light::WorldLight;
+use crate::level_renderer::{LevelRenderer, ShadowCasters};
+use crate::light::{SunShadow, WorldLight};
 use crate::map_drawer::MapView;
 use crate::sky::atmosphere::Atmosphere;
 use crate::sky::cloud_renderer::CloudRenderer;
@@ -259,6 +261,19 @@ impl Default for CameraOptions {
     }
 }
 
+/// The world a frame shows, for what `renderLevel` makes of it before the sky: the light round the camera
+/// (`levelRenderer.lightVolume.update`) and the sun's shadow map (`levelRenderer.sunShadow.render`).
+pub struct FrameWorld<'a> {
+    pub level: &'a Level,
+    pub level_renderer: &'a mut LevelRenderer,
+    pub textures: &'a mut Textures,
+    /// The sun's shadow, if it is drawn. The Java kept it in the level renderer.
+    pub sun_shadow: Option<&'a mut SunShadow>,
+    /// The entities and block entities that cast shadows besides the terrain, if they are drawn. Their light is the
+    /// frame's: the world's light, while there is one.
+    pub casters: Option<ShadowCasters<'a>>,
+}
+
 /// See the module docs.
 pub struct GameRenderer {
     pub atmosphere: Atmosphere,
@@ -496,7 +511,9 @@ impl GameRenderer {
     // ------------------------------------------------------------------------------------------------ the frame
 
     /// The start of `renderLevel`, once a frame: the atmosphere at the partial tick, written into the frame's uniforms
-    /// with the world's light, and the scene target begun. Leaves the scene target bound.
+    /// with the world's light; given the `world`, the light round the camera brought up to date and the sun's shadow
+    /// map drawn; and the scene target begun. Leaves the scene target bound.
+    #[allow(clippy::too_many_arguments)]
     pub fn begin_frame(
         &mut self,
         rs: &mut RenderSystem,
@@ -504,6 +521,7 @@ impl GameRenderer {
         level: &dyn SkyLevel,
         cam: &CameraView,
         light: &dyn WorldLightColor,
+        world: Option<FrameWorld<'_>>,
         a: f32,
         (width, height): (u32, u32),
     ) {
@@ -519,6 +537,30 @@ impl GameRenderer {
             None => light,
         };
         self.atmosphere.write_frame(&mut rs.frame, light);
+        if let Some(world) = world {
+            let FrameWorld { level: world_level, level_renderer, textures, sun_shadow, casters } = world;
+            let [x, y, z] = cam.offset(a);
+            level_renderer.light_volume_mut().update(rs, world_level, x, y, z, a);
+            if let Some(sun_shadow) = sun_shadow {
+                let mut casters = casters.map(|c| ShadowCasters { light, ..c });
+                let sky = !level.dimension().has_ceiling;
+                let drawn = sun_shadow.render(
+                    rs,
+                    level_renderer,
+                    textures,
+                    &self.atmosphere,
+                    sky,
+                    x,
+                    y,
+                    z,
+                    a,
+                    casters.as_mut(),
+                );
+                if let Err(e) = drawn {
+                    tracing::warn!("cannot draw the sun's shadow map: {e}");
+                }
+            }
+        }
         self.world_light = world_light;
         rs.begin_section(SKY);
         scene.begin(rs, width.max(1), height.max(1));
@@ -620,6 +662,13 @@ impl GameRenderer {
         if self.zoom == 1.0 {
             frame.rs.clear(false, true);
             let hand = self.item_in_hand.get_or_insert_with(|| ItemInHandRenderer::new(frame.textures));
+            // The hand and the water over the view take the world's light's colour, while there is one.
+            let light: &dyn WorldLightColor = match &self.world_light {
+                Some(world_light) => world_light,
+                None => frame.light,
+            };
+            let cover = frame.cover;
+            let frame = &mut Frame { light, ..frame.with_cover(cover) };
             let rs = &mut *frame.rs;
             rs.load_identity();
             if anaglyph3d {
@@ -632,13 +681,12 @@ impl GameRenderer {
             }
             let viewing_as_player = cam.is_local_player;
             if viewing_as_player && !options.third_person_view && !cam.sleeping && !options.hide_gui {
-                // WP16: worldLight.turnOn().
-                frame.rs.set_world_lighting(true);
+                WorldLight::turn_on(frame.rs);
+                // Lit by the light where the player's eyes are: the hand reaches into a wall the player stands against.
                 frame.rs.set_light_point(0.0, 0.0, 0.0);
                 hand.render(frame, entities, player, map, a);
                 frame.rs.clear_light_point();
-                // WP16: worldLight.turnOff().
-                frame.rs.set_world_lighting(false);
+                WorldLight::turn_off(frame.rs);
             }
             frame.rs.pop_matrix();
             if viewing_as_player && !options.third_person_view && !cam.sleeping {
@@ -682,7 +730,7 @@ impl GameRenderer {
     ) {
         let cam = CameraView::still(camera, view);
         let fov_override = std::mem::replace(&mut self.fov_override, view.fov);
-        self.begin_frame(rs, scene, level, &cam, light, a, size);
+        self.begin_frame(rs, scene, level, &cam, light, None, a, size);
         let camera_options = CameraOptions::default();
         self.begin_eye(rs, scene, textures, level, None, &cam, &camera_options, options, light, a, None, size);
         self.fov_override = fov_override;

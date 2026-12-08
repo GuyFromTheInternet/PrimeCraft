@@ -136,7 +136,9 @@ impl Scene {
         self.renderer.light_volume_mut().update(rs, &self.level, x, y, z, 0.0);
         let sky = !self.level.dimension.has_ceiling;
         if shadows {
-            self.shadow.render(rs, &mut self.renderer, textures, &self.frame.atmosphere, sky, x, y, z, 0.0).unwrap();
+            self.shadow
+                .render(rs, &mut self.renderer, textures, &self.frame.atmosphere, sky, x, y, z, 0.0, None)
+                .unwrap();
         } else {
             rs.frame.set(FrameUniforms::SHADOW_INFO, 1.0, 0.0, 0.0, 1.0);
         }

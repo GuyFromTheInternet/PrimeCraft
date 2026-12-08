@@ -1,36 +1,70 @@
 //! `client.renderer.MapDrawer`: a map's picture, from its colours, with its markers and its name over it, as the map in
 //! hand draws it.
 //!
-//! What it draws comes as a [`MapView`], a plain colour array and the markers: the saved data of maps is WP06's, and
-//! `// WP06:` its `MapSavedData` hands its `colors`, `markers` and `id` here.
+//! What it draws comes as a [`MapView`] of WP06's `MapSavedData`: its `id`, `colors` and `markers`. The level's map
+//! data is read through `MapItem`, which needs the level mutable, so the frame takes a [`MapPicture`] of the held map
+//! before it draws.
 
 use crate::font::Font;
 use crate::gpu::RenderSystem;
 use crate::tesselator::Tesselator;
 use crate::textures::{TextureId, Textures};
 use pc_assets::RgbaImage;
+use pc_world::ids::item as item_ids;
+use pc_world::item::ItemStack;
+use pc_world::item::map::MapItem;
+use pc_world::item::map_data::MapSavedData;
+use pc_world::level::Level;
 use pc_world::material::material_tint::TINTS;
+
+pub use pc_world::item::map_data::MapMarker;
 
 /// The marker textures, `/textures/map/decorations/<name>.png`, by marker type (`MARKER_TEXTURES`). Other types are
 /// not drawn.
 pub const MARKER_TEXTURES: [&str; 5] = ["player", "frame", "red_marker", "blue_marker", "target_x"];
-
-/// `MapSavedData.MapMarker`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct MapMarker {
-    pub type_: i8,
-    pub x: i8,
-    pub z: i8,
-    pub rotation: i8,
-}
 
 /// What a map shows: `MapSavedData`'s `id`, `colors` (128 by 128, row by row, each a material tint times four plus a
 /// shade) and `markers`.
 #[derive(Copy, Clone, Debug)]
 pub struct MapView<'a> {
     pub id: &'a str,
-    pub colors: &'a [i8],
+    pub colors: &'a [u8],
     pub markers: &'a [MapMarker],
+}
+
+impl<'a> MapView<'a> {
+    pub fn of(data: &'a MapSavedData) -> Self {
+        MapView { id: &data.base.id, colors: &data.colors, markers: &data.markers }
+    }
+}
+
+/// A held map's picture, taken from the level for a frame: what its [`MapView`] borrows.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct MapPicture {
+    pub id: String,
+    pub colors: Vec<u8>,
+    pub markers: Vec<MapMarker>,
+}
+
+impl MapPicture {
+    /// The picture of the map `item` is, if it is one (its aux value is the map's number): `Item.map.getSavedData(item,
+    /// level)` as `ItemInHandRenderer` read it. A level with no data for it gets blank data under the next free number,
+    /// as the client's `MapItem.getSavedData(id, level)` made it.
+    pub fn of_item(level: &mut Level, item: &ItemStack) -> Option<Self> {
+        if item.id != item_ids::MAP {
+            return None;
+        }
+        let id = MapItem::get_saved_data_by_id(item.get_aux_value() as i16, level);
+        MapItem::with_saved_data(level, &id, |data, _| MapPicture {
+            id: data.base.id.clone(),
+            colors: data.colors.clone(),
+            markers: data.markers.clone(),
+        })
+    }
+
+    pub fn view(&self) -> MapView<'_> {
+        MapView { id: &self.id, colors: &self.colors, markers: &self.markers }
+    }
 }
 
 /// See the module docs.
@@ -58,7 +92,8 @@ impl MapDrawer {
         anaglyph3d: bool,
     ) {
         for i in 0..16384usize {
-            let col = data.colors.get(i).copied().unwrap_or(0) as i32;
+            // Java's colours are bytes: signed.
+            let col = data.colors.get(i).copied().unwrap_or(0) as i8 as i32;
             // Java indexed the tints with col / 4 and failed on a colour with no tint; such a colour is left clear
             // here, as nothing was drawn.
             let tint =

@@ -2,8 +2,8 @@
 //! map held in both hands, or the bare arm), swinging and lowered as the held item changes; what covers the view when
 //! the player burns, is stuck in a block or is under water; and items held by mobs ([`render_item`]).
 //!
-//! Java read the player, the level and the textures from `Minecraft`; here the caller passes them. The map's saved
-//! data is WP06's: `// WP06:` the caller hands the held map's colours as a [`MapView`].
+//! Java read the player, the level and the textures from `Minecraft`; here the caller passes them, and the held map's
+//! picture as a [`MapView`] of WP06's `MapSavedData` ([`crate::map_drawer::MapPicture::of_item`]).
 
 use crate::entity::humanoid_mob::is_drawn_as_block;
 use crate::entity::{EntityContext, EntityRenderDispatcher, Frame, icon_rect, item_icon_rect, world_light};

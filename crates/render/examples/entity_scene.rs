@@ -1,5 +1,5 @@
 //! Draws entities, block entities and the hand offscreen into a PNG, in the flat world the Java harness starts in, as
-//! the game's frame draws them; and times frames full of mobs.
+//! the game's frame draws them, in the world's light with the sun's shadows; and times frames full of mobs.
 //!
 //! ```sh
 //! cargo run -p pc-render --example entity_scene -- target/compare/mobs.png --scene mobs
@@ -7,12 +7,13 @@
 //! ```
 //!
 //! Scenes (`--scene`): `mobs` (two rows of mobs), `big` (a ghast and a giant), `items` (stacks on the ground),
-//! `objects` (a minecart, a boat, lit TNT, falling sand, an arrow), `blocks` (a sign and a spawner, drawn from views
-//! made here, as WP05's block entities are not yet in the level), `hand` (an item held in first person; `--hold <item
-//! id>`, the bare arm with `--hold 0`), `map` (a map held, of nothing yet). `--mobs <n>` adds a grid of pigs and zombies
-//! in front of the camera. The camera stands at `--pos x,y,z` (the eyes, 0.5,65.62,-2), looking `--yaw` and `--pitch`
-//! (0, 10) as the Java harness's `camera set` has them; `--time` (6000); `--size WxH` (854x480); `--frames <n>` times
-//! that many frames.
+//! `objects` (a minecart, a boat, lit TNT, falling sand, an arrow), `blocks` (a sign and a spawner, the level's block
+//! entities), `hand` (an item held in first person; `--hold <item id>`, the bare arm with `--hold 0`), `map` (a map
+//! held, of the land round the player). `--mobs <n>` adds a grid of pigs and zombies in front of the camera. The camera
+//! stands at `--pos x,y,z` (the eyes, 0.5,65.62,-2), looking `--yaw` and `--pitch` (0, 10) as the Java harness's
+//! `camera set` has them; `--time` (6000); `--size WxH` (854x480); `--frames <n>` times that many frames.
+//! `--no-shadows` leaves the sun's shadow map out, and `--neutral` lights the frame with the grey stand-in in place of
+//! the world's light.
 //!
 //! The same scenes for the Java harness are in `tools/java-ref/entity_scenes/` (`all.txt`, and `blocks-hand.txt` with
 //! the HUD on for the hand).
@@ -22,23 +23,24 @@
 
 use pc_assets::{Assets, encode_png};
 use pc_core::mth;
-use pc_render::block_entity::{BlockEntityRenderDispatcher, BlockEntityView, MobSpawnerView, SignView};
+use pc_render::block_entity::BlockEntityRenderDispatcher;
 use pc_render::colormap;
 use pc_render::culling::{Culler, Frustum, FrustumCuller};
 use pc_render::entity::{EntityOptions, EntityRenderDispatcher, Frame};
 use pc_render::font::Font;
-use pc_render::game_renderer::{CameraOptions, CameraView, GameRenderer};
+use pc_render::game_renderer::{CameraOptions, CameraView, FrameWorld, GameRenderer};
 use pc_render::gpu::frame_profiler::{self, FrameProfiler};
 use pc_render::gpu::{Gpu, OffscreenTarget, RenderSystem, RenderTarget, SceneTarget};
-use pc_render::level_renderer::{LevelRenderer, TerrainCamera, TerrainOptions};
-use pc_render::light::item_lighting;
-use pc_render::map_drawer::MapView;
+use pc_render::level_renderer::{LevelRenderer, ShadowCasters, TerrainCamera, TerrainOptions};
+use pc_render::light::{SunShadow, WorldLight, item_lighting};
+use pc_render::map_drawer::MapPicture;
 use pc_render::ptexture::AnimationContext;
-use pc_render::sky::{NeutralLight, SkyLevelState, SkyOptions};
+use pc_render::sky::{NeutralLight, SkyLevelState, SkyOptions, WorldLightColor};
 use pc_render::tesselator::Tesselator;
 use pc_render::textures::Textures;
+use pc_world::block_entity::{MobSpawnerBlockEntity, SignBlockEntity};
 use pc_world::chunk::LevelChunk;
-use pc_world::dimension::{Dimension, DimensionKind, flat};
+use pc_world::dimension::{Dimension, flat};
 use pc_world::entity::animal::{Chicken, Cow, Pig, Sheep, Squid, Wolf};
 use pc_world::entity::item::{Boat, FallingBlock, ItemEntity, Minecart, PrimedTnt};
 use pc_world::entity::monster::{Creeper, Ghast, Giant, PigZombie, Skeleton, Slime, Spider, Zombie};
@@ -46,6 +48,7 @@ use pc_world::entity::projectile::Arrow;
 use pc_world::entity::{Entity, EntityKind, Mob, Player, PlayerBase};
 use pc_world::ids::{block as block_ids, item as item_ids};
 use pc_world::item::ItemStack;
+use pc_world::item::map::MapItem;
 use pc_world::level::{Level, LevelInfo};
 use std::path::Path;
 use std::time::Instant;
@@ -202,11 +205,14 @@ fn main() -> Result<(), Error> {
         flag("--pos").unwrap_or("0.5,65.62,-2".into()).split(',').map(str::parse).collect::<Result<_, _>>()?;
     let [x, y, z] = pos[..] else { return Err("--pos takes x,y,z".into()) };
     let (yaw, pitch) = (number("--yaw", 0.0)?, number("--pitch", 10.0)?);
+    let shadows = !args.iter().any(|a| a == "--no-shadows");
+    let neutral = args.iter().any(|a| a == "--neutral");
 
     // The world: the harness's flat world, round the camera.
     let flat = Dimension::flat(flat::DEFAULT_LAYERS, 0).map_err(|e| format!("{e:?}"))?;
     let source = pc_worldgen::level_source_for(&flat, 0);
-    let mut level = Level::new(LevelInfo::new(0, "entities"), DimensionKind::Normal);
+    // PrimeCraft's flat world is one plains biome, whose grass colour the terrain takes.
+    let mut level = Level::new(LevelInfo::new(0, "entities"), flat.kind.clone());
     let radius = 8;
     let positions: Vec<pc_core::pos::ChunkPos> =
         (-radius..=radius).flat_map(|x| (-radius..=radius).map(move |z| pc_core::pos::ChunkPos { x, z })).collect();
@@ -218,6 +224,15 @@ fn main() -> Result<(), Error> {
     if scene_name == "blocks" {
         level.set_tile_and_data_raw(-2, 64, 4, block_ids::SIGN, 8);
         level.set_tile_and_data_raw(2, 64, 4, block_ids::MOB_SPAWNER, 0);
+        let mut sign = SignBlockEntity::new();
+        sign.messages = ["Hello", "from the", "port", ""].map(String::from);
+        level.set_tile_entity(-2, 64, 4, Box::new(sign));
+        // Turned as the harness's spawner stands when the picture is taken.
+        let mut spawner = MobSpawnerBlockEntity::new();
+        spawner.entity_id = "Pig".into();
+        spawner.spin = 40.0;
+        spawner.o_spin = 40.0;
+        level.set_tile_entity(2, 64, 4, Box::new(spawner));
         level.recalc_heightmap(-1, 0);
         level.recalc_heightmap(0, 0);
     }
@@ -232,8 +247,11 @@ fn main() -> Result<(), Error> {
         "map" => item_ids::MAP,
         _ => 0,
     };
+    // A map's data is made as the server makes it for a new map, and drawn as a held map draws the land round it.
+    let mut held_stack = ItemStack::new(held, 1, 0);
+    let map_id = (held == item_ids::MAP).then(|| MapItem::get_saved_data(&mut held_stack, &mut level));
     if held > 0 {
-        player.player.inventory.set_item(0, Some(ItemStack::new(held, 1, 0)));
+        player.player.inventory.set_item(0, Some(held_stack.clone()));
     }
     // `move_to` puts a player's place its height above the feet it is given.
     let feet = y - player.player.height_offset as f64;
@@ -241,6 +259,18 @@ fn main() -> Result<(), Error> {
     let mut player = player;
     player.base_mut().x_rot = pitch;
     player.base_mut().x_rot_o = pitch;
+    if let Some(id) = &map_id {
+        // Sixteen ticks of the map held (`MapItem.inventoryTick`): the land round the player, and its marker.
+        MapItem::with_saved_data(&mut level, id, |data, level| {
+            for _ in 0..16 {
+                if let Some(p) = player.as_player() {
+                    data.update_viewers(p, &held_stack, level);
+                }
+                MapItem::draw_surroundings(level, player.as_ref(), data);
+            }
+        });
+    }
+    let map = MapPicture::of_item(&mut level, &held_stack);
 
     // The renderer.
     let gpu = Gpu::headless()?;
@@ -249,6 +279,10 @@ fn main() -> Result<(), Error> {
     let mut scene = SceneTarget::new(&gpu, &assets)?;
     let mut textures = Textures::new(&rs, assets.clone());
     let mut game = GameRenderer::new(&mut rs, &assets)?;
+    if !neutral {
+        game.world_light = Some(WorldLight::new());
+    }
+    let mut sun_shadow = SunShadow::new(&rs, &assets)?;
     let options = TerrainOptions { chunk_fade: 0.0, ..TerrainOptions::default() };
     let mut renderer = LevelRenderer::new(&mut textures, options);
     let mut entities = EntityRenderDispatcher::new(&mut textures);
@@ -278,13 +312,10 @@ fn main() -> Result<(), Error> {
         rs.end_frame();
         std::thread::sleep(std::time::Duration::from_micros(200));
     }
-    let sign_text = ["Hello".to_string(), "from the".to_string(), "port".to_string(), String::new()];
     game.item_in_hand.get_or_insert_with(|| pc_render::item_in_hand_renderer::ItemInHandRenderer::new(&mut textures));
     if let Some(hand) = game.item_in_hand.as_mut() {
         hand.settle(player.as_ref());
     }
-    let map_colors = vec![0i8; 16384];
-    let map = MapView { id: "map_0", colors: &map_colors, markers: &[] };
 
     let out = OffscreenTarget::new(&gpu, width, height);
     let outer = RenderTarget::new((out.view.clone(), OffscreenTarget::FORMAT), None, None, width, height);
@@ -297,7 +328,24 @@ fn main() -> Result<(), Error> {
         rs.bind_target(&outer);
         rs.viewport(0, 0, width, height);
         renderer.prepare_frame(rs, &textures, &level, &terrain_camera);
-        game.begin_frame(rs, &mut scene, &sky_level, &cam, &NeutralLight, a, size);
+        let casters = ShadowCasters {
+            t: &mut t,
+            level: &level,
+            font: &font,
+            light: &NeutralLight,
+            entities: &mut entities,
+            block_entities: &mut block_entities,
+            camera: player.as_ref(),
+            options: entity_options,
+        };
+        let world = FrameWorld {
+            level: &level,
+            level_renderer: &mut renderer,
+            textures: &mut textures,
+            sun_shadow: shadows.then_some(&mut sun_shadow),
+            casters: Some(casters),
+        };
+        game.begin_frame(rs, &mut scene, &sky_level, &cam, &NeutralLight, Some(world), a, size);
         game.begin_eye(
             rs,
             &mut scene,
@@ -319,13 +367,17 @@ fn main() -> Result<(), Error> {
         rs.set_smooth_light(true);
         item_lighting::turn_on(rs);
         {
+            let light: &dyn WorldLightColor = match &game.world_light {
+                Some(world_light) => world_light,
+                None => &NeutralLight,
+            };
             let mut frame = Frame {
                 rs: &mut *rs,
                 textures: &mut textures,
                 t: &mut t,
                 level: &level,
                 font: &font,
-                light: &NeutralLight,
+                light,
                 cover: None,
             };
             renderer.render_entities(
@@ -337,20 +389,11 @@ fn main() -> Result<(), Error> {
                 &culler as &dyn Culler,
                 a,
             );
-            if scene_name == "blocks" {
-                let sign = BlockEntityView::Sign(SignView { messages: &sign_text, selected_line: -1 });
-                block_entities.render_view(&mut frame, &mut entities, &sign, -2, 64, 4, a);
-                let spawner =
-                    BlockEntityView::MobSpawner(MobSpawnerView { entity_id: "Pig", spin: 40.0, o_spin: 40.0 });
-                block_entities.render_view(&mut frame, &mut entities, &spawner, 2, 64, 4, a);
-            }
         }
         item_lighting::turn_off(rs);
         rs.set_smooth_light(false);
         rs.end_section(frame_profiler::ENTITIES);
         renderer.render_translucent(rs, &mut textures, &terrain_camera, 0)?;
-        // `worldLight.turnOff()` before the crack and the outline: what follows is not lit by the world.
-        rs.set_world_lighting(false);
         game.render_clouds(rs, &mut textures, &sky_level, &cam, &sky_options, a, true);
         if held > 0 || scene_name == "hand" {
             let mut frame = Frame {
@@ -362,7 +405,8 @@ fn main() -> Result<(), Error> {
                 light: &NeutralLight,
                 cover: None,
             };
-            let map = (held == item_ids::MAP).then_some(&map);
+            let map = map.as_ref().map(MapPicture::view);
+            let map = map.as_ref();
             game.render_hand(&mut frame, &mut entities, player.as_ref(), map, &cam, &camera_options, false, a, 0);
         }
         game.finish_frame(rs, &mut scene, &sky_options, true);

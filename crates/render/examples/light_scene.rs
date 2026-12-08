@@ -179,7 +179,7 @@ fn main() -> Result<(), Error> {
         // go up again with them.
         renderer.light_volume_mut().update(rs, level, x, y, z, 0.0);
         if shadows {
-            shadow.render(rs, renderer, &mut textures, &frame.atmosphere, sky, x, y, z, 0.0)?;
+            shadow.render(rs, renderer, &mut textures, &frame.atmosphere, sky, x, y, z, 0.0, None)?;
         }
         rs.upload_frame();
         let drawn = renderer.render_level(rs, &mut scene, &mut textures, level, &camera, 0)?;
