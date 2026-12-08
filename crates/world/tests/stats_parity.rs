@@ -10,9 +10,11 @@
 //! CP="D:/Downoloads/MinecraftMod/minecraft/bin;D:/Downoloads/MinecraftMod/jars/minecraft.jar"
 //! US=(-Duser.language=en -Duser.country=US)
 //! RU=(-Duser.language=ru -Duser.country=RU)
-//! "$JAVA" "${US[@]}" -cp "$CP" tools/java-ref/StatsRef.java registry | gzip -9n > crates/world/tests/data/stats_registry.txt.gz.new
-//! "$JAVA" "${US[@]}" -cp "$CP" tools/java-ref/StatsRef.java formats | gzip -9n > crates/world/tests/data/stats_formats_en.txt.gz.new
-//! "$JAVA" "${RU[@]}" -cp "$CP" tools/java-ref/StatsRef.java formats | gzip -9n > crates/world/tests/data/stats_formats_ru.txt.gz.new
+//! RUN=(-cp "$CP" tools/java-ref/StatsRef.java)
+//! DATA=crates/world/tests/data
+//! "$JAVA" "${US[@]}" "${RUN[@]}" registry | gzip -9n > $DATA/stats_registry.txt.gz.new
+//! "$JAVA" "${US[@]}" "${RUN[@]}" formats | gzip -9n > $DATA/stats_formats_en.txt.gz.new
+//! "$JAVA" "${RU[@]}" "${RUN[@]}" formats | gzip -9n > $DATA/stats_formats_ru.txt.gz.new
 //! ```
 //!
 //! then rename each `.new` file over the old one. Java's text went through a language in which every key reads

@@ -54,6 +54,8 @@ RENAMES = {
     "WeaponRecipies": "WeaponRecipes",
     "EntityIO": "EntityIo",
     "SaltedMD5": "SaltedMd5",
+    "GeneralStat": "StatKind::General",
+    "ItemStat": "StatKind::Item",
     "AABB": "Aabb",
     "Snbt": "Snbt",
 }
@@ -97,7 +99,8 @@ RULES = [
      "winit in place of GLFW; key codes keep GLFW's numbers"),
 
     # --- dropped or replaced by Rust's own ---
-    (r"argo/.*", "-", "-", None, "drop", "WP22", "a JSON library; PlayerStats uses serde_json instead"),
+    (r"argo/.*", "-", "-", None, "drop", "WP22",
+     "a JSON library; the stats files are read by pc_client::stats::json, a port of the part they need"),
     (r"net/minecraft/isom/\w+", "-", "-", None, "drop", "-", "the isometric preview applet, not part of the game"),
     (r"util/(IntHashMap|LongHashMap)", "-", "-", None, "replace", "WP02",
      "std HashMap with a fast hasher, or pc_world::chunk::ChunkMap for chunks"),
@@ -218,6 +221,10 @@ RULES = [
     # --- stats (WP22) ---
     (r"net/minecraft/stats/(PlayerStats|StatsSyncher|SaltedMD5)", "pc-client", "pc_client::stats", None, "faithful",
      "WP22", "stats files stay compatible"),
+    (r"net/minecraft/stats/(GeneralStat|ItemStat)", "pc-world", "!pc_world::stats::stat", None, "faithful", "WP22",
+     ""),
+    (r"net/minecraft/stats/DescriptionFormatter", "pc-world", "!pc_world::stats::achievement", None, "faithful",
+     "WP22", ""),
     (r"net/minecraft/stats/\w+", "pc-world", "pc_world::stats", None, "faithful", "WP22", ""),
 
     # --- language (WP19) ---
