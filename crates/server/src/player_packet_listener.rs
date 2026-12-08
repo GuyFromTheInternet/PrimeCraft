@@ -56,6 +56,7 @@ fn with_player<R>(
 ) -> Option<R> {
     let (id, dimension) = (server.connections[i].id, server.connections[i].dimension);
     let li = server.level_index(dimension);
+    server.share_with(li);
     let sl = &mut server.levels[li];
     let mut e = sl.level.entities.take(id)?;
     let r = e.downcast_mut::<ServerPlayer>().map(|sp| f(sp, sl));
@@ -72,7 +73,13 @@ fn handle(server: &mut MinecraftServer, i: usize, packet: ServerboundPacket) {
             server.player_left(i, "disconnect.quitting");
         }
         ServerboundPacket::Chat { message } => handle_chat(server, i, &message),
-        ServerboundPacket::MovePlayer { pos, rot, on_ground } => handle_move_player(server, i, pos, rot, on_ground),
+        ServerboundPacket::MovePlayer { pos, rot, on_ground } => {
+            handle_move_player(server, i, pos, rot, on_ground);
+            // The portal's `toggleDimension`, which Java called from inside the player's tick.
+            if with_player(server, i, |sp, _| std::mem::take(&mut sp.toggle_dimension_due)) == Some(true) {
+                server.toggle_dimension(i);
+            }
+        }
         ServerboundPacket::Input { xa, ya, jumping, sneaking, x_rot, y_rot } => {
             with_player(server, i, |sp, _| {
                 // `setInput`.

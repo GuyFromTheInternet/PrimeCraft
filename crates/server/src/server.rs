@@ -27,11 +27,13 @@ use pc_core::pos::BlockPos;
 use pc_core::pos::ChunkPos;
 use pc_protocol::packet::{ClientboundPacket, LevelNotice};
 use pc_protocol::{ServerLink, WorldSettings};
-use pc_storage::level_info::level_info;
+use pc_storage::level_info::{level_info, store_level_info};
 use pc_storage::{LevelData, LevelStorage, McRegionLevelStorage, PlayerIo, SavedDataStorage};
 use pc_world::dimension::DimensionKind;
-use pc_world::level::Level;
+use pc_world::entity::Entity;
 use pc_world::level::mob_spawner::MobSpawner;
+use pc_world::level::portal_forcer::PortalForcer;
+use pc_world::level::{EntityArena, Level};
 use pc_worldgen::population::LevelGenerator;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -143,6 +145,10 @@ pub struct MinecraftServer {
     stats: Arc<Stats>,
     /// `MobSpawner`'s static set, one for all the levels, kept as long as the server runs.
     spawner: MobSpawner,
+    /// The level that holds what Java kept once for all its levels ([`MinecraftServer::share_with`]).
+    shared_at: usize,
+    /// Singleplayer: the level the player is in, the one that runs. b1.7.3's single-player game had one level at a time.
+    active: usize,
 }
 
 impl MinecraftServer {
@@ -173,6 +179,7 @@ impl MinecraftServer {
             }
         };
         level_data.set_level_name(options.settings.name.clone());
+        let level_data_dimension = level_data.get_dimension();
 
         let mut level = Level::new(level_info(&level_data), options.overworld.clone());
         level.is_new = is_new;
@@ -189,7 +196,7 @@ impl MinecraftServer {
         if is_new {
             overworld.set_initial_spawn();
         }
-        // WP11b: the Nether (`LinkedServerLevel`), sharing the overworld's saved data, with `allow-nether`.
+        let start_dimension = if options.kind == ServerKind::Integrated { level_data_dimension } else { 0 };
 
         let mut server = MinecraftServer {
             options,
@@ -206,16 +213,91 @@ impl MinecraftServer {
             paused: false,
             stats,
             spawner: MobSpawner::new(),
+            shared_at: 0,
+            active: 0,
         };
+        if server.options.kind == ServerKind::Dedicated || start_dimension == -1 {
+            server.add_nether();
+        }
+        server.active = server.level_index(start_dimension);
         server.prepare_levels();
         Ok(server)
+    }
+
+    /// The Nether: b1.7.3's server made it next to the overworld (`LinkedServerLevel`), reading level.dat again for
+    /// it, so a new world's Nether finds a spawn of its own; it shares the overworld's saved data, and Java's statics
+    /// (the entity counter, the blocks' state, `Item.random`) were one for both. Singleplayer made it on the way in, a
+    /// copy of the overworld's level data (`new Level(level, dimension)`).
+    fn add_nether(&mut self) {
+        if self.levels.len() > 1 {
+            return;
+        }
+        let integrated = self.is_integrated();
+        let (data, is_new) = if integrated {
+            let overworld = &self.levels[0];
+            let mut data = overworld
+                .level_data
+                .clone()
+                .unwrap_or_else(|| LevelData::new(self.options.settings.seed, self.options.settings.name.clone()));
+            store_level_info(&mut data, &overworld.level.info);
+            (data, false)
+        } else {
+            match self.storage.as_mut().and_then(|s| s.prepare_level()) {
+                Some(mut data) => {
+                    data.set_level_name(self.options.settings.name.clone());
+                    (data, false)
+                }
+                None => (LevelData::new(self.options.settings.seed, self.options.settings.name.clone()), true),
+            }
+        };
+        let mut level = Level::new(level_info(&data), DimensionKind::Hell);
+        level.entities = EntityArena::with_id_counter(self.levels[0].level.entities.id_counter());
+        let chunk_storage = self.storage.as_mut().and_then(|s| s.create_chunk_storage(&level.dimension.kind));
+        let generator = LevelGenerator::new(&level.dimension, level.info.seed);
+        let kind = if integrated { CacheKind::Integrated } else { CacheKind::Dedicated };
+        let cache = ServerChunkCache::new(generator, chunk_storage, kind, self.options.background);
+        let mut nether = ServerLevel::new(level, cache, self.storage.is_some().then_some(data), self.hub.clone());
+        nether.level.difficulty = self.levels[0].level.difficulty;
+        nether.level.spawn_enemies = self.levels[0].level.spawn_enemies;
+        nether.level.spawn_friendlies = self.levels[0].level.spawn_friendlies;
+        if is_new {
+            nether.set_initial_spawn();
+        }
+        self.levels.push(nether);
+    }
+
+    /// Moves what Java kept once for all its levels into level `li`, the one about to be worked on: the saved data
+    /// (`LinkedServerLevel` shared the overworld's), the blocks' state (static fields) and `Item.random`. The other
+    /// levels hold stand-ins meanwhile, which nothing reads.
+    pub fn share_with(&mut self, li: usize) {
+        let from = self.shared_at;
+        if from == li || li >= self.levels.len() {
+            return;
+        }
+        let (a, b) = self.levels.split_at_mut(from.max(li));
+        let (x, y) = (&mut a[from.min(li)].level, &mut b[0].level);
+        std::mem::swap(&mut x.saved_data, &mut y.saved_data);
+        std::mem::swap(&mut x.block_runtime, &mut y.block_runtime);
+        std::mem::swap(&mut x.item_random, &mut y.item_random);
+        self.shared_at = li;
+    }
+
+    /// Whether level `li` runs this tick: singleplayer's one level, or the server's overworld and, with
+    /// `allow-nether`, its Nether.
+    fn runs(&self, li: usize) -> bool {
+        if self.is_integrated() { li == self.active } else { li == 0 || self.options.rules.allow_nether }
     }
 
     /// The start area of each level.
     fn prepare_levels(&mut self) {
         let started = Instant::now();
-        for (i, level) in self.levels.iter_mut().enumerate() {
+        for i in 0..self.levels.len() {
             tracing::info!("Preparing start region for level {i}");
+            if !self.runs(i) {
+                continue;
+            }
+            self.share_with(i);
+            let level = &mut self.levels[i];
             let mut last = Instant::now();
             level.prepare_spawn_area(&mut |percent| {
                 if last.elapsed() > Duration::from_secs(1) {
@@ -310,7 +392,12 @@ impl MinecraftServer {
     /// `saveLevels()`: every level, its `level.dat` and chunks.
     pub fn save_levels(&mut self, force: bool) {
         tracing::info!("Saving chunks");
-        for level in &mut self.levels {
+        for i in 0..self.levels.len() {
+            // Singleplayer saved the level it had when it left the other.
+            if self.is_integrated() && i != self.active {
+                continue;
+            }
+            let level = &mut self.levels[i];
             level.save(force, self.storage.as_deref_mut());
             level.cache.flush();
         }
@@ -321,7 +408,10 @@ impl MinecraftServer {
         self.tick_count += 1;
         if !(self.is_integrated() && self.paused) {
             for i in 0..self.levels.len() {
-                self.tick_level(i);
+                if self.runs(i) {
+                    self.share_with(i);
+                    self.tick_level(i);
+                }
             }
         }
         self.tick_connections();
@@ -465,6 +555,7 @@ impl MinecraftServer {
         }
         let dimension = player.dimension;
         let li = self.level_index(dimension);
+        self.share_with(li);
         tracing::info!(
             "{username} logged in with entity id {} at ({}, {}, {})",
             player.id.0,
@@ -591,6 +682,7 @@ impl MinecraftServer {
     /// view map makes none (b1.7.3's single-player game had none).
     pub fn do_chunk_work(&mut self, li: usize, work: ChunkWork) {
         let exact_integrated = self.is_integrated() && !self.options.background;
+        self.share_with(li);
         let level = &mut self.levels[li];
         for pos in work.create {
             if exact_integrated {
@@ -650,6 +742,7 @@ impl MinecraftServer {
         };
         tracing::info!("{name} lost connection: {reason}");
         let li = self.level_index(dimension);
+        self.share_with(li);
         if self.is_integrated() {
             // Singleplayer's quit: the world is saved with the player in it, and its tag kept for later saves.
             self.levels[li].keep_player_tag(id);
@@ -709,6 +802,18 @@ impl MinecraftServer {
         let Some(old) = old.downcast_ref::<ServerPlayer>() else { return };
         let respawn_pos = old.respawn_position;
         let li = self.level_index(dimension);
+        if self.is_integrated() && old_li != li {
+            // Singleplayer's death in the Nether went home first (`toggleDimension`): the Nether is saved, and its
+            // level data comes along.
+            self.levels[old_li].save(true, self.storage.as_deref_mut());
+            let info = self.levels[old_li].level.info.clone();
+            self.levels[li].level.info = info;
+            self.levels[li].reset_weather();
+        }
+        self.share_with(li);
+        if self.is_integrated() {
+            self.active = li;
+        }
         let level = &mut self.levels[li];
         if self.options.kind == ServerKind::Integrated {
             // `Minecraft.respawn`: singleplayer's level checked its spawn first.
@@ -769,6 +874,118 @@ impl MinecraftServer {
         });
         self.do_chunk_work(li, work);
         self.send_near_chunks(li, id);
+    }
+}
+
+impl MinecraftServer {
+    /// `ServerPlayers.toggleDimension(player)`: through a portal, from the overworld to the Nether or back, at an
+    /// eighth or eight times the place, into a portal the forcer finds or builds there.
+    ///
+    /// Singleplayer's (`Minecraft.toggleDimension`) saved the level it left, which stops while the player is away,
+    /// and took the level data with it; it prepared the area round the player as on arriving in a world.
+    pub fn toggle_dimension(&mut self, i: usize) {
+        let integrated = self.is_integrated();
+        if integrated {
+            self.add_nether();
+        }
+        let (id, old_dim) = (self.connections[i].id, self.connections[i].dimension);
+        let new_dim = if old_dim == -1 { 0 } else { -1 };
+        let (old_li, new_li) = (self.level_index(old_dim), self.level_index(new_dim));
+        if old_li == new_li {
+            return;
+        }
+        self.share_with(old_li);
+        let Some(mut e) = self.levels[old_li].level.remove_entity_immediately(id) else { return };
+        let Some(player) = e.downcast_mut::<ServerPlayer>() else {
+            self.levels[old_li].level.add_entity(e);
+            return;
+        };
+        player.dimension = new_dim;
+        player.send(ClientboundPacket::Respawn { dimension: new_dim });
+        player.removed = false;
+        let scale = 8.0;
+        let (x, z) =
+            if new_dim == -1 { (player.x / scale, player.z / scale) } else { (player.x * scale, player.z * scale) };
+        let (y, y_rot, x_rot) = (player.y, player.y_rot, player.x_rot);
+        player.move_to(x, y, z, y_rot, x_rot);
+        if player.is_alive() {
+            // `level.tick(player, false)` in the level it left: the old place becomes this one. (Java's also filed
+            // the player in that level's chunk there; this level holds no player to file.)
+            let b = player.base_mut();
+            (b.x_old, b.y_old, b.z_old) = (b.x, b.y, b.z);
+            (b.y_rot_o, b.x_rot_o) = (b.y_rot, b.x_rot);
+        }
+        let alive = player.is_alive();
+        if integrated {
+            // `setLevel`: the level left is saved, and the new one takes its level data.
+            self.levels[old_li].save(true, self.storage.as_deref_mut());
+            let info = self.levels[old_li].level.info.clone();
+            let new_level = &mut self.levels[new_li];
+            new_level.level.info = info;
+            new_level.reset_weather();
+            self.active = new_li;
+        }
+        self.connections[i].dimension = new_dim;
+        let (mut work, mut old_work) = (ChunkWork::default(), ChunkWork::default());
+        {
+            let mut hub = self.hub.lock();
+            let hub = &mut *hub;
+            if let Some(p) = hub.players.iter_mut().find(|p| p.id == id) {
+                p.dimension = new_dim;
+                (p.x, p.y, p.z) = (x, y, z);
+                // `updateViewMap`: off both view maps, onto the new one.
+                hub.view_maps[0].remove_player(p, &mut old_work);
+                hub.view_maps[1].remove_player(p, &mut old_work);
+            }
+        }
+        // The chunks the player no longer sees in the level it left are let go there.
+        self.do_chunk_work(old_li, old_work);
+        self.share_with(new_li);
+        if integrated {
+            // `prepareLevel`, round where the player now stands.
+            self.levels[new_li].prepare_area(x as i32, z as i32, &mut |_| {});
+        }
+        // A dead player went into no level in Java, to come back on respawning; here it waits in the new one.
+        let level = &mut self.levels[new_li];
+        level.level.add_entity(e);
+        if alive {
+            level.level.with_entity(id, |e, _| e.base_mut().move_to(x, y, z, y_rot, x_rot));
+            level.level.tick_entity(id, false);
+            // `createMissing` while the forcer looks: the chunks it reads are made, in the order it reads them.
+            let (x0, z0, x1, z1) = PortalForcer::chunks_read(x, z);
+            for cx in x0..=x1 {
+                for cz in z0..=z1 {
+                    ensure_at(&mut level.level, &mut level.cache, cx * 16, cz * 16);
+                }
+            }
+            level.level.with_entity(id, |e, level| PortalForcer::new().force(level, e.base_mut()));
+        }
+        {
+            let mut hub = self.hub.lock();
+            let hub = &mut *hub;
+            if let Some(p) = hub.players.iter_mut().find(|p| p.id == id) {
+                hub.view_maps[dim_index(new_dim)].add_player(p, &mut work);
+            }
+            if let Some(viewer) = hub.players.iter().find(|p| p.id == id) {
+                hub.trackers[dim_index(new_dim)].show_all_to(&mut level.level, viewer);
+            }
+        }
+        let (px, pz) = level.level.entities.get(id).map_or((x, z), |e| (e.base().x, e.base().z));
+        ensure_at(&mut level.level, &mut level.cache, px as i32, pz as i32);
+        let weather = level.weather_packet();
+        level.level.with_entity(id, |e, level| {
+            if let Some(sp) = e.downcast_mut::<ServerPlayer>() {
+                sp.set_position_here();
+                send_level_state(&sp.link, level);
+                let _ = sp.link.send(weather);
+                // `refresh`: the inventory again, and the health.
+                let items = sp.inventory_menu.as_ref().map(|m| m.get_items(&*sp, level)).unwrap_or_default();
+                sp.refresh_container(0, &items);
+                sp.reset_sent_health();
+            }
+        });
+        self.do_chunk_work(new_li, work);
+        self.send_near_chunks(new_li, id);
     }
 }
 

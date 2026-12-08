@@ -55,15 +55,30 @@ impl ServerLevel {
         }
         let dimension = level.dimension.id;
         level.add_listener(Box::new(ServerLevelListener::new(hub.clone(), dimension)));
-        // The rest of `new Level(...)`: `updateSkyBrightness()`, then `initWeather()`.
-        level.sky_darken = sky_darken(&level, 1.0);
+        let mut sl = ServerLevel {
+            level,
+            cache,
+            level_data,
+            hub,
+            chunks_to_poll: JavaHashSet::new(),
+            sent_weather: (-1.0, -1.0),
+        };
+        sl.reset_weather();
+        sl
+    }
+
+    /// The rest of `new Level(...)`, for the level's data as it now is: `updateSkyBrightness()`, then
+    /// `initWeather()`.
+    pub fn reset_weather(&mut self) {
+        let level = &mut self.level;
+        level.sky_darken = sky_darken(level, 1.0);
+        (level.rain_level, level.thunder_level) = (0.0, 0.0);
         if level.info.raining {
             level.rain_level = 1.0;
             if level.info.thundering {
                 level.thunder_level = 1.0;
             }
         }
-        ServerLevel { level, cache, level_data, hub, chunks_to_poll: JavaHashSet::new(), sent_weather: (-1.0, -1.0) }
     }
 
     /// The dimension's id: 0 the overworld, -1 the Nether.
