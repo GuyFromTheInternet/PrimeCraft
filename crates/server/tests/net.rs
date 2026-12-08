@@ -4,11 +4,14 @@
 use pc_protocol::codec::{WireWrite, encode_to_vec};
 use pc_protocol::tcp::{self, TcpConfig};
 use pc_protocol::{ClientLink, ClientboundPacket, LinkError, PROTOCOL_VERSION, ServerboundPacket, WorldSettings};
-use pc_server::MinecraftServer;
 use pc_server::net::{AcceptorConfig, ConnectionAcceptor, LoginRequest, LoginVerdict};
 use pc_server::stats::Stats;
+use pc_server::{MinecraftServer, ServerOptions};
+use pc_world::dimension::DimensionKind;
+use pc_world::dimension::flat::FlatLayers;
 use std::io::Write;
 use std::net::{SocketAddr, TcpStream};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
@@ -33,7 +36,16 @@ impl TestServer {
         let acceptor = ConnectionAcceptor::bind("127.0.0.1:0", config, incoming_tx).unwrap();
         let stats = Arc::new(Stats::default());
         let settings = WorldSettings { name: "net".into(), seed: SEED, username: String::new(), start_time: 1000 };
-        let mut server = MinecraftServer::new(settings, incoming, stats.clone());
+        // A flat world in memory: these tests are about the network, not the terrain.
+        let options = ServerOptions {
+            world_dir: None,
+            overworld: DimensionKind::Flat(FlatLayers::parse("7,2*3,2").unwrap()),
+            view_distance: 3,
+            // b1.7.3's default is 20; these tests log in more at once.
+            max_players: 64,
+            ..ServerOptions::dedicated(settings, PathBuf::new())
+        };
+        let mut server = MinecraftServer::new(options, incoming, stats.clone()).unwrap();
         configure(&mut server);
         let stop = Arc::new(AtomicBool::new(false));
         let thread_stop = stop.clone();
@@ -79,6 +91,16 @@ fn next(link: &ClientLink) -> Result<ClientboundPacket, LinkError> {
     }
 }
 
+/// The next time packet, past the spawn, the chunks, the inventory and whatever else a player is sent.
+fn next_time(link: &ClientLink) -> ClientboundPacket {
+    loop {
+        let packet = next(link).unwrap();
+        if let ClientboundPacket::SetTime { .. } = packet {
+            return packet;
+        }
+    }
+}
+
 fn hello(link: &ClientLink, username: &str) {
     link.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: username.into() }).unwrap();
 }
@@ -116,8 +138,8 @@ fn hello_welcome_time_keep_alive_and_goodbye() {
     let mut server = TestServer::plain();
     let client = server.connect();
     log_in(&client, "Alice");
-    // The clock right after the welcome, then once a second.
-    let time = match next(&client).unwrap() {
+    // The clock with the level's state after the welcome, then once a second.
+    let time = match next_time(&client) {
         ClientboundPacket::SetTime { time, tick_time, day_time_speed, fixed_day_time } => {
             assert_eq!((tick_time, day_time_speed, fixed_day_time), (time, 1, None));
             time
@@ -129,8 +151,8 @@ fn hello_welcome_time_keep_alive_and_goodbye() {
     let id = loop {
         match client.try_recv().unwrap() {
             Some(ClientboundPacket::KeepAlive { id }) => break id,
-            Some(ClientboundPacket::SetTime { time: later, .. }) => assert!(later > time),
-            Some(other) => panic!("unexpected {other:?}"),
+            Some(ClientboundPacket::SetTime { time: later, .. }) => assert!(later >= time),
+            Some(_) => {}
             None => {
                 assert!(Instant::now() < deadline);
                 std::thread::sleep(Duration::from_millis(2));
@@ -138,7 +160,7 @@ fn hello_welcome_time_keep_alive_and_goodbye() {
         }
     };
     client.send(ServerboundPacket::KeepAlive { id }).unwrap();
-    match next(&client).unwrap() {
+    match next_time(&client) {
         ClientboundPacket::SetTime { time: later, .. } => assert!(later >= time + 20),
         other => panic!("expected the time, got {other:?}"),
     }
@@ -254,8 +276,8 @@ fn many_clients_at_once() {
             std::thread::spawn(move || {
                 let client = tcp::connect(address).unwrap();
                 let entity = log_in(&client, &format!("Player{i}"));
-                assert!(matches!(next(&client).unwrap(), ClientboundPacket::SetTime { .. }));
-                assert!(matches!(next(&client).unwrap(), ClientboundPacket::SetTime { .. }));
+                next_time(&client);
+                next_time(&client);
                 entity
             })
         })
@@ -299,7 +321,7 @@ fn a_client_that_stops_reading_stalls_nobody() {
     let mut sink = Vec::new();
     let _ = std::io::Read::read_to_end(&mut stuck, &mut sink);
     // Alice is still on.
-    assert!(matches!(next(&alice).unwrap(), ClientboundPacket::SetTime { .. }));
+    next_time(&alice);
 }
 
 #[test]

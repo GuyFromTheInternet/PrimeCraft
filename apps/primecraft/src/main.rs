@@ -92,8 +92,12 @@ fn main() -> Result<()> {
     pc_core::randoms::set_exact(args.exact || std::env::var_os("PRIMECRAFT_EXACT").is_some());
     pc_core::mth::init();
 
-    let launcher: ServerLauncher = Box::new(|settings| {
-        let (server, link) = pc_server::start_integrated(settings).map_err(|e| e.to_string())?;
+    // The world's folder is `<game dir>/saves/<world>`; with no game folder (an offscreen run) the world lives in
+    // memory only.
+    let saves = args.config.game_dir.as_ref().map(|dir| dir.join("saves"));
+    let launcher: ServerLauncher = Box::new(move |settings| {
+        let world_dir = saves.as_ref().map(|saves| saves.join(&settings.name));
+        let (server, link) = pc_server::start_integrated(settings, world_dir).map_err(|e| e.to_string())?;
         Ok((Box::new(server) as Box<dyn LocalServer>, link))
     });
 

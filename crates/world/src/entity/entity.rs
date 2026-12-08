@@ -597,6 +597,12 @@ pub trait Entity: Any + Send + Sync {
         b.zd += za;
     }
 
+    /// `checkFallDamage(ya, onGround)`, called by `move`: counts the fall, and hurts on landing. The server's player
+    /// does nothing here; it takes its falls from its client's moves (WP11).
+    fn check_fall_damage(&mut self, level: &mut Level, ya: f64, on_ground: bool) {
+        entity_check_fall_damage(self.as_entity_mut(), level, ya, on_ground);
+    }
+
     /// `hurt(source, damage)`: whether it took the damage.
     fn hurt(&mut self, level: &mut Level, source: Source<'_>, damage: i32) -> bool {
         if let Some(p) = self.as_player_mut() {
@@ -1268,7 +1274,7 @@ fn entity_move_with(
     b.on_ground = ya_org != ya && ya_org < 0.0;
     b.collision = b.horizontal_collision || b.vertical_collision;
     let on_ground = b.on_ground;
-    entity_check_fall_damage(e, level, ya, on_ground);
+    e.check_fall_damage(level, ya, on_ground);
     let b = e.base_mut();
     if xa_org != xa {
         b.xd = 0.0;

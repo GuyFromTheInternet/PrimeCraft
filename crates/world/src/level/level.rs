@@ -126,6 +126,9 @@ pub struct Level {
     /// integrated server), false on a dedicated server's level, as `ServerLevel.explode` passed (WP11 sets it). It
     /// decides whether the explosion draws its smoke's numbers from the level's random.
     pub explosion_particles: bool,
+    /// The server's level (`ServerLevel.tick(e, actual)`): an entity a player rides ticks when that player's move
+    /// comes in, not in the level's pass; and with `spawn_friendlies` off, animals go as they tick.
+    pub server_tick_rules: bool,
 }
 
 /// A place [`Level::no_update_log`] noted: what it held before a change.
@@ -199,6 +202,7 @@ impl Level {
             no_update_log: None,
             entities_everywhere: false,
             explosion_particles: true,
+            server_tick_rules: false,
         };
         level.init_weather();
         level
@@ -1365,9 +1369,9 @@ impl Level {
     }
 
     fn entity_added(&mut self, id: EntityId) {
-        if let Some(e) = self.entities.get(id) {
+        if let Some(e) = self.entities.get_mut(id) {
             for l in &mut self.listeners {
-                l.entity_added(e);
+                l.entity_added_mut(e);
             }
         }
     }
@@ -1423,6 +1427,25 @@ impl Level {
                 self.entities.bury(e);
             }
         }
+    }
+
+    /// `removeEntityImmediately(e)` (the server's respawn): the entity leaves the level now, from the arena or its
+    /// grave: removed, out of the player list, its chunk and the tick order, the listeners told. Returns it.
+    pub fn remove_entity_immediately(&mut self, id: EntityId) -> Option<Box<dyn Entity>> {
+        let mut e = self.entities.take(id)?;
+        e.remove(self);
+        if e.is_player() {
+            self.players.retain(|&p| p != id);
+            self.update_sleeping_player_list(None);
+        }
+        let b = e.base();
+        if b.in_chunk && self.has_chunk(b.x_chunk, b.z_chunk) {
+            let (xc, zc, yc) = (b.x_chunk, b.z_chunk, b.y_chunk);
+            self.with_chunk(xc, zc, |c| c.remove_entity(id, yc));
+        }
+        self.entities.order.retain(|&o| o != id);
+        self.entity_removed(&*e);
+        Some(e)
     }
 
     /// `tickEntities`: the level entities, then dropping the entities of unloaded chunks, then every entity in order
@@ -1492,6 +1515,23 @@ impl Level {
     /// `tick(Entity e, boolean actual)`: one entity's tick, out of the arena, if the chunks within 32 blocks are
     /// loaded; then the NaN guards, its move between chunk sections, and its rider's tick.
     pub fn tick_entity(&mut self, id: EntityId, actual: bool) {
+        if self.server_tick_rules {
+            let Some(e) = self.entities.get(id) else { return };
+            let kind = e.kind();
+            if !self.spawn_friendlies && (kind.is_animal() || kind.is_water_animal()) {
+                self.with_entity(id, |e, level| e.remove(level));
+            }
+            let ridden_by_player =
+                self.entities.get(id).and_then(|e| e.base().rider).is_some_and(|r| self.players.contains(&r));
+            if ridden_by_player {
+                return;
+            }
+        }
+        self.tick_entity_always(id, actual);
+    }
+
+    /// `tickAlways(e, actual)` (the server's): [`Self::tick_entity`] without the server's rules.
+    pub fn tick_entity_always(&mut self, id: EntityId, actual: bool) {
         let Some(mut e) = self.entities.take(id) else { return };
         let xc = mth::floor_f64(e.base().x);
         let zc = mth::floor_f64(e.base().z);
@@ -1752,6 +1792,10 @@ impl Level {
             if let Some(block) = blocks().get(t) {
                 block.trigger_event(self, x, y, z, b0, b1);
             }
+        }
+        // ServerLevel.tileEvent: then the players near it hear of it.
+        for l in &mut self.listeners {
+            l.tile_event(x, y, z, b0, b1);
         }
     }
 
