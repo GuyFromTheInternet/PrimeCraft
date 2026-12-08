@@ -15,9 +15,12 @@ use crate::level::{Level, LevelSource};
 use crate::material::{self, Material};
 use std::cell::Cell;
 
+// Java's `result` field of each flowing liquid block, by block id: what its last `getSpread` answered, west, east,
+// north and south as the four low bits.
 thread_local! {
-    /// Java's `result` field of each flowing liquid block, by block id: what its last `getSpread` answered.
-    static SPREAD_RESULT: [Cell<[bool; 4]>; 256] = const { [const { Cell::new([false; 4]) }; 256] };
+    // The initializer is const already; the lint misreads the macro, as elsewhere in this crate.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static SPREAD_RESULT: [Cell<u8>; 256] = const { [const { Cell::new(0) }; 256] };
 }
 
 pub struct LiquidBlockDynamic {
@@ -105,13 +108,18 @@ impl LiquidBlockDynamic {
                 lowest = v;
             }
         }
-        let result = dist.map(|v| v == lowest);
+        let mut result = 0;
+        for (d, &v) in dist.iter().enumerate() {
+            if v == lowest {
+                result |= 1 << d;
+            }
+        }
         SPREAD_RESULT.with(|r| r[self.props.id as usize].set(result));
     }
 
     /// `result[d]` as it stands now: the last answer of `getSpread` for this block on this thread.
     fn spreads(&self, d: usize) -> bool {
-        SPREAD_RESULT.with(|r| r[self.props.id as usize].get()[d])
+        SPREAD_RESULT.with(|r| r[self.props.id as usize].get() >> d & 1 != 0)
     }
 
     /// `isWaterBlocking`: doors, signs, ladders and sugar cane hold liquids back, as does anything that stops
