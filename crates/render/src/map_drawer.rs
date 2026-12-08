@@ -62,6 +62,20 @@ impl MapPicture {
         })
     }
 
+    /// The picture of a held map as the client has it: the map the server sent under the stack's aux value
+    /// (`map_<aux>`), or none yet. Unlike [`Self::of_item`] it files no new map for one the client has not been sent.
+    pub fn of_held(level: &mut Level, item: &ItemStack) -> Option<Self> {
+        if item.id != item_ids::MAP {
+            return None;
+        }
+        let id = format!("map_{}", item.get_aux_value());
+        MapItem::with_saved_data(level, &id, |data, _| MapPicture {
+            id: data.base.id.clone(),
+            colors: data.colors.clone(),
+            markers: data.markers.clone(),
+        })
+    }
+
     pub fn view(&self) -> MapView<'_> {
         MapView { id: &self.id, colors: &self.colors, markers: &self.markers }
     }

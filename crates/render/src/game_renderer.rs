@@ -5,29 +5,40 @@
 //!
 //! Java read the camera's mob, the level and the options from `Minecraft`. Here what it reads of the mob comes as a
 //! [`CameraView`], made from the mob ([`CameraView::of_entity`]) or, with no mob yet, from a place and a way to look
-//! ([`CameraView::still`]). The client runs `renderLevel`'s steps in its order:
+//! ([`CameraView::still`]); what it read of the rest of `Minecraft` (the level and its renderer, the entities'
+//! renderers, the particles, the weather, the hit result) comes as a [`LevelScene`].
+//!
+//! [`GameRenderer::render_level`] is `renderLevel`, the game's frame. Its steps are public for scenes that draw part
+//! of one:
 //! 1. [`GameRenderer::begin_frame`] once: the atmosphere and the world's light for the frame; given the world
 //!    ([`FrameWorld`]), the light round the camera and the sun's shadow map; and the scene target begun;
 //! 2. for each eye, [`GameRenderer::begin_eye`] (the camera and the sky); the world, its entities, particles and
-//!    weather (LevelRenderer, WP18); [`GameRenderer::render_clouds`]; [`GameRenderer::render_hand`];
+//!    weather (LevelRenderer); [`GameRenderer::render_clouds`]; [`GameRenderer::render_hand`];
 //! 3. [`GameRenderer::finish_frame`]: the picture laid onto the target, with its bloom.
 //!
 //! What the mouse does to the camera, picking what is looked at (`pick`), and the frame rate's limits are the
 //! client's, with the player (WP13).
 
-use crate::entity::{EntityRenderDispatcher, Frame};
-use crate::gpu::frame_profiler::{CLOUDS, HAND, POST, SKY};
+use crate::block_entity::BlockEntityRenderDispatcher;
+use crate::culling::{Culler, Frustum, FrustumCuller};
+use crate::entity::{EntityOptions, EntityRenderDispatcher, Frame};
+use crate::font::Font;
+use crate::gpu::frame_profiler::{CLOUDS, ENTITIES, HAND, OVERLAY, POST, SKY};
 use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget};
 use crate::item_in_hand_renderer::ItemInHandRenderer;
-use crate::level_renderer::{LevelRenderer, ShadowCasters};
-use crate::light::{SunShadow, WorldLight};
+use crate::level_renderer::{LevelRenderer, ShadowCasters, TerrainCamera};
+use crate::light::{SunShadow, WorldLight, item_lighting};
 use crate::map_drawer::MapView;
+use crate::particle::{EntityPainter, ParticleLayers};
 use crate::sky::atmosphere::Atmosphere;
 use crate::sky::cloud_renderer::CloudRenderer;
 use crate::sky::sky_renderer::{SkyRenderer, anaglyph_color};
 use crate::sky::{SkyCamera, SkyLevel, SkyOptions, WorldLightColor};
+use crate::tesselator::Tesselator;
 use crate::textures::Textures;
+use crate::weather::weather_renderer::{WeatherCamera, WeatherRenderer};
 use pc_assets::Assets;
+use pc_core::phys::HitResult;
 use pc_core::{Vec3, mth};
 use pc_world::entity::Entity;
 use pc_world::entity::entity::entity_is_under_liquid;
@@ -272,6 +283,45 @@ pub struct FrameWorld<'a> {
     /// The entities and block entities that cast shadows besides the terrain, if they are drawn. Their light is the
     /// frame's: the world's light, while there is one.
     pub casters: Option<ShadowCasters<'a>>,
+}
+
+/// What `renderLevel` draws of the world besides the sky, as Java read it from `Minecraft`: the level and its renderer,
+/// the entities' renderers, the particles and the weather, the mob the camera follows and what it looks at.
+pub struct LevelScene<'a> {
+    pub level: &'a Level,
+    pub level_renderer: &'a mut LevelRenderer,
+    pub textures: &'a mut Textures,
+    pub t: &'a mut Tesselator,
+    pub font: &'a Font,
+    pub entities: &'a mut EntityRenderDispatcher,
+    pub block_entities: &'a mut BlockEntityRenderDispatcher,
+    /// The sun's shadow, if it is drawn. The Java kept it in the level renderer.
+    pub sun_shadow: Option<&'a mut SunShadow>,
+    /// The particle engine's frame (`mc.particleEngine`).
+    pub particles: &'a mut dyn ParticleLayers,
+    /// The rain and the snow, and the ticks the rain's streaks scroll by (`GameRenderer.tick`), if they are drawn.
+    pub weather: Option<(&'a mut WeatherRenderer, i32)>,
+    /// `cameraTargetPlayer`: the mob the camera follows, which [`CameraView`] was made from.
+    pub camera: &'a dyn Entity,
+    /// The local player, whose hand is drawn; none, and no hand is.
+    pub player: Option<&'a dyn Entity>,
+    /// `mc.hitResult`: what the crosshair is on. A block is outlined, with its cracks.
+    pub hit_result: Option<HitResult>,
+    /// The map in the hand, if one is held.
+    pub map: Option<MapView<'a>>,
+    /// The clock the cracks pulse by (`System.currentTimeMillis()`).
+    pub now_ms: i64,
+}
+
+/// The options a frame of the world reads (`mc.options`).
+#[derive(Clone, Copy)]
+pub struct FrameOptions {
+    pub camera: CameraOptions,
+    pub sky: SkyOptions,
+    pub entities: EntityOptions,
+    /// Whether the clouds are drawn.
+    pub clouds: bool,
+    pub bloom: bool,
 }
 
 /// What the camera's eyes are in, for a camera standing still: water or lava fill the view with their murk.
@@ -723,6 +773,227 @@ impl GameRenderer {
             rs.color_mask(true, true, true, false);
         }
         rs.end_section(POST);
+    }
+
+    /// `renderLevel(a)`: a frame of the world seen by `cam`, the view of `scene.camera`, drawn into the scene target
+    /// and laid onto the target bound now. In Java's order: the world's light, the light round the camera and the sun's
+    /// shadow; then for each eye the sky, the terrain, the entities with the particles drawn as they are, the
+    /// particles, the water with the soft particles over it, the cracks and the outline, the rain and the snow, the
+    /// clouds, and the hand. `sky_level` is what the sky reads of the level; `light` lights the frame while there is
+    /// no world's light ([`Self::world_light`]).
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_level(
+        &mut self,
+        rs: &mut RenderSystem,
+        target: &mut SceneTarget,
+        scene: LevelScene<'_>,
+        sky_level: &dyn SkyLevel,
+        cam: &CameraView,
+        light: &dyn WorldLightColor,
+        options: &FrameOptions,
+        a: f32,
+        size: (u32, u32),
+    ) {
+        let LevelScene {
+            level,
+            level_renderer,
+            textures,
+            t,
+            font,
+            entities,
+            block_entities,
+            sun_shadow,
+            particles,
+            mut weather,
+            camera,
+            player,
+            hit_result,
+            map,
+            now_ms,
+        } = scene;
+        let [x, y, z] = cam.offset(a);
+        let terrain_camera = TerrainCamera { pos: [cam.x, cam.y, cam.z], at: [x, y, z] };
+        // The sections follow the camera, and fade in, before the shadow map draws them.
+        level_renderer.prepare_frame(rs, textures, level, &terrain_camera);
+        let casters = ShadowCasters {
+            t: &mut *t,
+            level,
+            font,
+            light,
+            entities: &mut *entities,
+            block_entities: &mut *block_entities,
+            camera,
+            options: options.entities,
+        };
+        let world = FrameWorld {
+            level,
+            level_renderer: &mut *level_renderer,
+            textures: &mut *textures,
+            sun_shadow,
+            casters: Some(casters),
+        };
+        self.begin_frame(rs, target, sky_level, cam, light, Some(world), a, size);
+        // The cracks and the outline mark what a player looks at.
+        let hit = hit_result.as_ref().filter(|_| camera.as_player().is_some());
+        let eyes = if options.sky.anaglyph3d { 2 } else { 1 };
+        for eye in 0..eyes {
+            let (camera_options, sky) = (&options.camera, &options.sky);
+            self.begin_eye(
+                rs,
+                target,
+                textures,
+                sky_level,
+                Some(level),
+                cam,
+                camera_options,
+                sky,
+                light,
+                a,
+                Some(eye),
+                size,
+            );
+            if let Err(e) = level_renderer.render_solid(rs, target, textures, level, &terrain_camera, eye) {
+                tracing::warn!("cannot draw the terrain: {e}");
+            }
+            // Whatever moves is lit by the light round each of its corners; the world's blocks carry theirs already.
+            rs.begin_section(ENTITIES);
+            let mut culler = FrustumCuller::new(Frustum::of(rs));
+            culler.prepare(x, y, z);
+            rs.set_smooth_light(true);
+            item_lighting::turn_on(rs);
+            let world_light = self.world_light.take();
+            let frame_light: &dyn WorldLightColor = match &world_light {
+                Some(world_light) => world_light,
+                None => light,
+            };
+            {
+                let frame = &mut Frame {
+                    rs: &mut *rs,
+                    textures: &mut *textures,
+                    t: &mut *t,
+                    level,
+                    font,
+                    light: frame_light,
+                    cover: None,
+                };
+                level_renderer.render_entities(
+                    frame,
+                    entities,
+                    block_entities,
+                    camera,
+                    options.entities,
+                    &culler as &dyn Culler,
+                    a,
+                );
+            }
+            let painter = &mut EntityPainter { entities: &mut *entities, font, light: frame_light };
+            if let Err(e) = particles.render_lit_with(rs, textures, level, painter) {
+                tracing::warn!("cannot draw the particles: {e}");
+            }
+            item_lighting::turn_off(rs);
+            rs.end_section(ENTITIES);
+            self.setup_fog(rs, 0, sky_level, cam, sky);
+            if let Err(e) = level_renderer.render_particles(rs, textures, level, particles) {
+                tracing::warn!("cannot draw the particles: {e}");
+            }
+            if let Some(hit) = hit
+                && cam.under_water
+            {
+                rs.disable_alpha_test();
+                WorldLight::turn_off(rs);
+                rs.glow_mask(false);
+                let frame = &mut Frame {
+                    rs: &mut *rs,
+                    textures: &mut *textures,
+                    t: &mut *t,
+                    level,
+                    font,
+                    light: frame_light,
+                    cover: None,
+                };
+                level_renderer.render_hit(frame, camera, hit, now_ms, a);
+                level_renderer.render_hit_outline(frame, camera, hit, a);
+                rs.glow_mask(true);
+                WorldLight::turn_on(rs);
+                rs.enable_alpha_test();
+            }
+            rs.set_smooth_light(false);
+            self.setup_fog(rs, 0, sky_level, cam, sky);
+            if let Err(e) = level_renderer.render_translucent(rs, textures, level, &terrain_camera, eye, particles) {
+                tracing::warn!("cannot draw the water: {e}");
+            }
+            // The crack and the outline are drawn over the world as they are, not lit (render_translucent turned the
+            // world's light off), and leave the glow under them.
+            rs.begin_section(OVERLAY);
+            rs.glow_mask(false);
+            if let Some(hit) = hit
+                && self.zoom == 1.0
+                && !cam.under_water
+            {
+                rs.disable_alpha_test();
+                let frame = &mut Frame {
+                    rs: &mut *rs,
+                    textures: &mut *textures,
+                    t: &mut *t,
+                    level,
+                    font,
+                    light: frame_light,
+                    cover: None,
+                };
+                level_renderer.render_hit(frame, camera, hit, now_ms, a);
+                level_renderer.render_hit_outline(frame, camera, hit, a);
+                rs.enable_alpha_test();
+            }
+            rs.glow_mask(true);
+            rs.end_section(OVERLAY);
+            self.world_light = world_light;
+            rs.set_smooth_light(true);
+            if let Some((weather, tick)) = &mut weather {
+                let b = camera.base();
+                let weather_camera =
+                    WeatherCamera { x: b.x, y: b.y, z: b.z, x_old: b.x_old, y_old: b.y_old, z_old: b.z_old };
+                let drawn = weather.render_weather(
+                    rs,
+                    textures,
+                    level,
+                    &self.atmosphere,
+                    &weather_camera,
+                    *tick,
+                    a,
+                    sky.fancy_graphics,
+                );
+                if let Err(e) = drawn {
+                    tracing::warn!("cannot draw the weather: {e}");
+                }
+            }
+            self.render_clouds(rs, textures, sky_level, cam, sky, a, options.clouds);
+            match player {
+                Some(player) => {
+                    let frame = &mut Frame {
+                        rs: &mut *rs,
+                        textures: &mut *textures,
+                        t: &mut *t,
+                        level,
+                        font,
+                        light,
+                        cover: None,
+                    };
+                    self.render_hand(
+                        frame,
+                        entities,
+                        player,
+                        map.as_ref(),
+                        cam,
+                        camera_options,
+                        sky.anaglyph3d,
+                        a,
+                        eye,
+                    );
+                }
+                None => rs.set_smooth_light(false),
+            }
+        }
+        self.finish_frame(rs, target, &options.sky, options.bloom);
     }
 
     /// A frame's start for a camera standing still, through one eye: [`GameRenderer::begin_frame`] and

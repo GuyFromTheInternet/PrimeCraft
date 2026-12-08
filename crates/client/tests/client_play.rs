@@ -23,7 +23,7 @@
 mod common;
 
 use common::{V, java_double, java_float, read_gz, send_line, terrain_chunk};
-use pc_client::game::play::Play;
+use pc_client::game::play::{NoFrame, Play};
 use pc_client::player::local_player::LocalPlayer;
 use pc_client::user::User;
 use pc_core::pos::BlockPos;
@@ -239,7 +239,7 @@ fn client_follows_the_server_as_b173() {
                 if !rust_left.is_empty() {
                     m.note(format!("tick {tick}: rust's level also has {rust_left:?}"));
                 }
-                play.tick(None);
+                play.tick(None, &mut NoFrame);
                 tick += 1;
                 while let Ok(Some(p)) = server.try_recv() {
                     sent.push_back(p);

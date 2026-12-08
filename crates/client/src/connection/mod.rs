@@ -637,17 +637,19 @@ impl ClientConnection {
         });
     }
 
-    /// `handleTakeItemEntity`: the pick-up's pop where the item was, and the item gone. WP18: the item flies to its
-    /// taker (`TakeAnimationParticle`, from the item to the taker, or the local player when the taker is unknown).
+    /// `handleTakeItemEntity`: the pick-up's pop where the item was, the item flying to its taker (or to the local
+    /// player when the taker is unknown), and the item gone.
     fn handle_take_item_entity(&mut self, play: &mut Play, item: EntityId, player: EntityId) {
         if !play.has_entity(item) {
             return;
         }
-        let _taker =
+        let taker =
             if play.entity_ref(player).is_some_and(|e| e.as_mob().is_some()) { Some(player) } else { play.player };
         let pitch = ((self.random.next_float() - self.random.next_float()) * 0.7 + 1.0) * 2.0;
         let Some(cl) = &mut play.level else { return };
         cl.level.with_entity(item, |e, level| level.play_sound_at(e, "random.pop", 0.2, pitch));
+        play.take_animation(item, taker);
+        let Some(cl) = &mut play.level else { return };
         cl.remove_entity_by_id(item);
     }
 
