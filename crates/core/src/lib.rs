@@ -15,6 +15,7 @@ pub mod java;
 mod java_digits;
 mod java_math;
 mod java_num;
+mod java_text;
 pub mod mth;
 pub mod phys;
 pub mod pos;

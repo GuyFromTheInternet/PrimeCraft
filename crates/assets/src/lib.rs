@@ -6,6 +6,9 @@
 //! A texture's name is its path in the Java game's resources, without the leading `/` and `.png`:
 //! `textures/blocks/stone` for PrimeCraft's split textures, `mob/pig` or `font/default` for b1.7.3's own. A texture is
 //! looked for, in order:
+//! 0. in the selected texture pack, a zip in the game folder's `texturepacks/` ([`texture_pack`]), when one is set
+//!    ([`Assets::set_texture_pack`]). Only the textures' lookup has it set: the font, the sky's data and the clock's
+//!    and compass's faces are read from the game's own files, as the Java game read them from its class path;
 //! 1. in the Java PrimeCraft itself, when `PRIMECRAFT_REFERENCE_TEXTURES` names its folder ([`reference`]). This is
 //!    temporary, for comparing pictures with the Java game;
 //! 2. in the player's own pack, unzipped into `pack/` in the asset folder (`pack/textures/blocks/stone.png`);
@@ -14,9 +17,11 @@
 //! The folder is found in this order: `$PRIMECRAFT_ASSETS`; `assets/` beside the executable; `assets/` in the
 //! current directory or any parent; the source tree's `assets/` (for `cargo run`).
 
+pub mod image_io;
 mod placeholder;
 pub mod reference;
 pub mod shader_source;
+pub mod texture_pack;
 
 pub use placeholder::placeholder;
 pub use reference::ReferenceTextures;
@@ -46,11 +51,12 @@ pub struct RgbaImage {
     pub pixels: Vec<u8>,
 }
 
-/// The asset folder, and the reference textures if they are switched on.
+/// The asset folder, the reference textures if they are switched on, and the selected texture pack's files if set.
 #[derive(Clone, Debug)]
 pub struct Assets {
     root: PathBuf,
     reference: Option<Arc<ReferenceTextures>>,
+    texture_pack: Option<Arc<texture_pack::ZipFile>>,
 }
 
 impl Assets {
@@ -77,7 +83,7 @@ impl Assets {
 
     /// The asset folder at `root`, without searching, and without reference textures.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), reference: None }
+        Self { root: root.into(), reference: None, texture_pack: None }
     }
 
     /// Draws with the Java PrimeCraft's textures if `PRIMECRAFT_REFERENCE_TEXTURES` asks for them ([`reference`]).
@@ -90,6 +96,18 @@ impl Assets {
     pub fn with_reference(mut self, textures: ReferenceTextures) -> Self {
         self.reference = Some(Arc::new(textures));
         self
+    }
+
+    /// Reads textures from the selected texture pack's files first, or from the game's own alone with `None` (Java:
+    /// `skins.selected.getResource`). The textures' lookup sets it from
+    /// [`TexturePackRepository::selected`](texture_pack::TexturePackRepository::selected) before reading them all again.
+    pub fn set_texture_pack(&mut self, files: Option<Arc<texture_pack::ZipFile>>) {
+        self.texture_pack = files;
+    }
+
+    /// The selected texture pack's files, when set.
+    pub fn texture_pack(&self) -> Option<&Arc<texture_pack::ZipFile>> {
+        self.texture_pack.as_ref()
     }
 
     /// The reference textures, when switched on.
@@ -138,6 +156,18 @@ impl Assets {
     /// A texture by name if a file holds it, and where that file is: never a placeholder. For what is only drawn
     /// when it is there, such as an emission map.
     pub fn find_texture(&self, name: &str) -> Option<(RgbaImage, TextureOrigin)> {
+        if let Some(pack) = &self.texture_pack {
+            let entry = format!("{name}.png");
+            match pack.read(&entry) {
+                Ok(Some(bytes)) => match decode_png(name, &bytes) {
+                    Ok(image) => return Some((image, TextureOrigin::Pack)),
+                    // Java's textures crashed on an image ImageIO could not read; this falls back on the game's.
+                    Err(e) => tracing::warn!("{e} (texture pack)"),
+                },
+                Ok(None) => {}
+                Err(e) => tracing::warn!("cannot read {entry} from the texture pack: {e}"),
+            }
+        }
         if let Some(bytes) = self.reference.as_ref().and_then(|r| r.read(name)) {
             match decode_png(name, &bytes) {
                 Ok(image) => return Some((image, TextureOrigin::Reference)),
@@ -157,7 +187,9 @@ impl Assets {
 
     /// Where the texture `name` would be read from, without reading it; `None` if it would be a placeholder.
     pub fn texture_origin(&self, name: &str) -> Option<TextureOrigin> {
-        if self.reference.as_ref().is_some_and(|r| r.contains(name)) {
+        if self.texture_pack.as_ref().is_some_and(|pack| pack.contains(&format!("{name}.png"))) {
+            Some(TextureOrigin::Pack)
+        } else if self.reference.as_ref().is_some_and(|r| r.contains(name)) {
             Some(TextureOrigin::Reference)
         } else if self.exists(&format!("pack/{name}.png")) {
             Some(TextureOrigin::Pack)
@@ -172,27 +204,14 @@ impl Assets {
 pub enum TextureOrigin {
     /// The Java PrimeCraft's own ([`reference`]): the game's textures, as its default texture pack has them.
     Reference,
-    /// The player's own pack, in `pack/` in the asset folder: in place of the game's, as a Java texture pack is.
+    /// A pack's own: the selected texture pack's, or the player's unpacked one in `pack/` in the asset folder. Either is
+    /// in place of the game's, as a Java texture pack's files are.
     Pack,
 }
 
-/// Decodes a PNG of any colour type into RGBA.
+/// Decodes a PNG of any colour type into RGBA, with the pixels Java's `ImageIO.read` and `getRGB` give ([`image_io`]).
 pub fn decode_png(name: &str, bytes: &[u8]) -> Result<RgbaImage, AssetError> {
-    let fail = |reason: String| AssetError::Image { path: name.to_owned(), reason };
-    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
-    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
-    let mut reader = decoder.read_info().map_err(|e| fail(e.to_string()))?;
-    let mut buf = vec![0; reader.output_buffer_size()];
-    let info = reader.next_frame(&mut buf).map_err(|e| fail(e.to_string()))?;
-    buf.truncate(info.buffer_size());
-    let pixels = match info.color_type {
-        png::ColorType::Rgba => buf,
-        png::ColorType::Rgb => buf.chunks_exact(3).flat_map(|p| [p[0], p[1], p[2], 255]).collect(),
-        png::ColorType::GrayscaleAlpha => buf.chunks_exact(2).flat_map(|p| [p[0], p[0], p[0], p[1]]).collect(),
-        png::ColorType::Grayscale => buf.iter().flat_map(|&g| [g, g, g, 255]).collect(),
-        png::ColorType::Indexed => return Err(fail("indexed colour left after expansion".into())),
-    };
-    Ok(RgbaImage { width: info.width, height: info.height, pixels })
+    image_io::read_png(bytes).map_err(|reason| AssetError::Image { path: name.to_owned(), reason })
 }
 
 /// Encodes RGBA pixels as a PNG, for screenshots.
