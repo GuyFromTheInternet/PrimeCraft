@@ -22,8 +22,7 @@
 //! under the server's container id; the slots, the furnace's progress and the answers to clicks fill it after. The
 //! clicks go through [`crate::gamemode::MultiPlayerGameMode::handle_inventory_mouse_click`].
 //!
-//! What waits for other packages is marked: the explosion (WP11), particles (WP18), statistics (WP22), screens and
-//! the chat (WP19).
+//! What waits for other packages is marked: the explosion (WP11), screens and the chat (WP19).
 
 use crate::game::play::{Play, Screen};
 use crate::level::ClientLevel;
@@ -664,17 +663,19 @@ impl ClientConnection {
         });
     }
 
-    /// `handleTakeItemEntity`: the pick-up's pop where the item was, and the item gone. WP18: the item flies to its
-    /// taker (`TakeAnimationParticle`, from the item to the taker, or the local player when the taker is unknown).
+    /// `handleTakeItemEntity`: the pick-up's pop where the item was, the item flying to its taker (or to the local
+    /// player when the taker is unknown), and the item gone.
     fn handle_take_item_entity(&mut self, play: &mut Play, item: EntityId, player: EntityId) {
         if !play.has_entity(item) {
             return;
         }
-        let _taker =
+        let taker =
             if play.entity_ref(player).is_some_and(|e| e.as_mob().is_some()) { Some(player) } else { play.player };
         let pitch = ((self.random.next_float() - self.random.next_float()) * 0.7 + 1.0) * 2.0;
         let Some(cl) = &mut play.level else { return };
         cl.level.with_entity(item, |e, level| level.play_sound_at(e, "random.pop", 0.2, pitch));
+        play.take_animation(item, taker);
+        let Some(cl) = &mut play.level else { return };
         cl.remove_entity_by_id(item);
     }
 
@@ -804,7 +805,7 @@ fn with_inventory_menu<R>(
 
 /// `Explosion.addParticles(true)` on the client: the bang, each blown block's smoke from last to first, and the
 /// block gone (put back unless the server confirms it). WP11: this is the body of `Explosion::add_particles` for the
-/// client, until `pc_world::level::explosion` has it; WP18 draws the particles.
+/// client, until `pc_world::level::explosion` has it. Its particles go through the level's listener to the engine.
 fn explode(level: &mut Level, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {
     let pitch = (1.0 + (level.random.next_float() - level.random.next_float()) * 0.2) * 0.7;
     level.play_sound(x, y, z, "random.explode", 4.0, pitch);

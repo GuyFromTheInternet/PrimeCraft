@@ -6,10 +6,21 @@
 
 pub mod particle_sprites;
 
+use crate::entity::EntityRenderDispatcher;
+use crate::font::Font;
 use crate::gpu::RenderSystem;
+use crate::sky::WorldLightColor;
 use crate::texture::stitcher::StitcherError;
 use crate::textures::Textures;
 use pc_world::level::Level;
+
+/// What the particles drawn as entities draw with (Java's `EntityRenderDispatcher.instance`): the entities' renderers,
+/// and the font and the world's light of the frame.
+pub struct EntityPainter<'a> {
+    pub entities: &'a mut EntityRenderDispatcher,
+    pub font: &'a Font,
+    pub light: &'a dyn WorldLightColor,
+}
 
 /// What draws a frame's particles, at their three places in `GameRenderer.renderLevel`.
 pub trait ParticleLayers {
@@ -21,6 +32,19 @@ pub trait ParticleLayers {
         textures: &mut Textures,
         level: &Level,
     ) -> Result<(), StitcherError>;
+
+    /// [`ParticleLayers::render_lit`] in the game's frame, which has the entities' renderers: the particles drawn as
+    /// entities (an item flying to whoever picked it up) draw through them. Without them those draw nothing.
+    fn render_lit_with(
+        &mut self,
+        rs: &mut RenderSystem,
+        textures: &mut Textures,
+        level: &Level,
+        painter: &mut EntityPainter<'_>,
+    ) -> Result<(), StitcherError> {
+        let _ = painter;
+        self.render_lit(rs, textures, level)
+    }
 
     /// `render`: the particles that face the camera, before the water.
     fn render(&mut self, rs: &mut RenderSystem, textures: &mut Textures, level: &Level) -> Result<(), StitcherError>;

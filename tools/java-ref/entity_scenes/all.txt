@@ -1,0 +1,63 @@
+# WP17: the scenes of crates/render/examples/entity_scene.rs, for the Java harness, one screenshot each. The flat
+# world, at noon, held still; the player out of the way behind the free camera, except where its hand is drawn.
+freeze on
+time set noon
+hud off
+tp 0.5 64 -12
+spawn Pig -4.5 64 5.5 180 0 frozen as=m1
+spawn Sheep -2.5 64 5.5 180 0 frozen as=m2
+spawn Cow -0.5 64 5.5 180 0 frozen as=m3
+spawn Chicken 1.5 64 5.5 180 0 frozen as=m4
+spawn Wolf 3.5 64 5.5 180 0 frozen as=m5
+spawn Squid 5.5 64 5.5 180 0 frozen as=m6
+spawn Zombie -4.5 64 9.5 180 0 frozen as=m7
+spawn Skeleton -2.5 64 9.5 180 0 frozen as=m8
+spawn Creeper -0.5 64 9.5 180 0 frozen as=m9
+spawn Spider 1.5 64 9.5 180 0 frozen as=m10
+spawn Slime 3.5 64 9.5 180 0 frozen as=m11
+spawn PigZombie 5.5 64 9.5 180 0 frozen as=m12
+camera set 0.5 65.62 -2 0 10
+settle
+screenshot mobs nohud
+killall
+spawn Ghast -4.5 66 14.5 200 0 frozen
+spawn Giant 5.5 64 20.5 160 0 frozen
+settle
+screenshot big nohud
+killall
+spawn Item -3.5 64 3.5 0 0 item=stone count=1 frozen
+spawn Item -2.5 64 3.5 0 0 item=stone count=5 frozen
+spawn Item -1.5 64 3.5 0 0 item=stone count=20 frozen
+spawn Item -0.5 64 3.5 0 0 item=stone count=64 frozen
+spawn Item 0.5 64 3.5 0 0 item=emerald count=1 frozen
+spawn Item 1.5 64 3.5 0 0 item=emerald count=64 frozen
+spawn Item 2.5 64 3.5 0 0 item=torch count=1 frozen
+spawn Item 3.5 64 3.5 0 0 item=apple count=3 frozen
+settle
+screenshot items nohud
+killall
+spawn Minecart -3.5 64 5.5 0 0 frozen
+spawn Boat -1 64 5.5 30 0 frozen
+spawn PrimedTnt 1.5 64 5.5 0 0 frozen
+spawn FallingSand 3.5 64 5.5 0 0 block=sand frozen
+spawn Arrow 0.5 65 3.5 45 0 frozen
+settle
+screenshot objects nohud
+killall
+setblock -2 64 4 sign:8
+tileentity -2 64 4 {Text1:"Hello",Text2:"from the",Text3:"port",Text4:""}
+setblock 2 64 4 mobSpawner
+tileentity 2 64 4 {EntityId:"Pig",Delay:20s}
+settle
+screenshot blocks nohud
+setblock -2 64 4 air
+setblock 2 64 4 air
+tp 0.5 64 -2
+camera player
+look 0 10
+hold swordIron
+settle
+screenshot hand nohud
+hold none
+settle
+screenshot arm nohud

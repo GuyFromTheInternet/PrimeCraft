@@ -31,7 +31,7 @@ use crate::culling::Culler;
 use crate::gpu::draw_list::RenderTarget;
 use crate::gpu::frame_profiler::SHADOW;
 use crate::gpu::{FrameUniforms, MatrixMode, RenderSystem, matrix};
-use crate::level_renderer::LevelRenderer;
+use crate::level_renderer::{LevelRenderer, ShadowCasters};
 use crate::sky::atmosphere::Atmosphere;
 use crate::texture::stitcher::StitcherError;
 use crate::textures::Textures;
@@ -232,9 +232,8 @@ impl SunShadow {
     /// upload); with no sky over the world (the Nether), tells them there are no shadows (`render`). Puts back the
     /// target that was bound, the matrices and the state as they were. Times itself as the profiler's shadow section.
     ///
-    /// The terrain is drawn by [`LevelRenderer::render_shadow_casters`]; entities and block entities are WP17's, at its
-    /// mark there. The Java handed that the reach and the partial tick as well, for the entities: they are
-    /// [`ShadowFit::reach`] and `a` here.
+    /// [`LevelRenderer::render_shadow_casters`] draws what casts shadows: the terrain, and given `casters` the entities
+    /// within [`ShadowFit::reach`] and the block entities, at partial tick `a`.
     #[allow(clippy::too_many_arguments)]
     pub fn render(
         &mut self,
@@ -247,8 +246,8 @@ impl SunShadow {
         y: f64,
         z: f64,
         a: f32,
+        casters: Option<&mut ShadowCasters<'_>>,
     ) -> Result<usize, StitcherError> {
-        let _ = a;
         rs.begin_section(SHADOW);
         let start = Instant::now();
         self.read_gpu_time(rs);
@@ -281,7 +280,7 @@ impl SunShadow {
         rs.load_identity();
         rs.rotate(turn(), 0.0, 0.0, 1.0);
         rs.rotate(fit.angle, 1.0, 0.0, 0.0);
-        let drawn = renderer.render_shadow_casters(rs, textures, &b, x, y, z);
+        let drawn = renderer.render_shadow_casters(rs, textures, &b, x, y, z, fit.reach, a, casters);
         rs.matrix_mode(MatrixMode::Projection);
         rs.pop_matrix();
         rs.matrix_mode(MatrixMode::ModelView);

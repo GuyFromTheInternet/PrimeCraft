@@ -5,11 +5,18 @@
 //! state that changes per draw goes in uniforms. docs/ARCHITECTURE.md ("Rendering") has the plan; the GLSL in the
 //! Java sources is the reference for each WGSL shader.
 
+pub mod block_entity;
 pub mod colormap;
 pub mod culling;
+pub mod entity;
+pub mod font;
+pub mod game_renderer;
 pub mod gpu;
+pub mod item_in_hand_renderer;
 pub mod level_renderer;
 pub mod light;
+pub mod map_drawer;
+pub mod model;
 pub mod particle;
 pub mod ptexture;
 pub mod sky;

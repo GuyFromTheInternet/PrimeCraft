@@ -48,6 +48,7 @@ impl Particle for FootstepParticle {
         t: &mut Tesselator,
         view: &ParticleView<'_>,
         a: f32,
+        _painter: Option<&mut pc_render::particle::EntityPainter<'_>>,
     ) {
         let mut time = (self.step_age as f32 + a) / self.step_lifetime as f32;
         time *= time;
