@@ -1209,7 +1209,7 @@ impl Play {
                     }
                     LevelChange::StreamingMusic { name, x, y, z } => {
                         if let Some(name) = &name {
-                            self.gui.set_now_playing(&format!("C418 - {name}"));
+                            self.gui.set_now_playing(&self.i18n, &format!("C418 - {name}"));
                         }
                         self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
                     }
@@ -1313,7 +1313,7 @@ impl Play {
                 PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 PlayerEvent::ClientMessage(id) => {
                     let font = self.font.clone();
-                    self.gui.display_client_message(&font, &id);
+                    self.gui.display_client_message(&font, &self.i18n, &id);
                 }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),

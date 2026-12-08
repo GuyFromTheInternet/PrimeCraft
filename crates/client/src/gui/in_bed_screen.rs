@@ -1,10 +1,10 @@
 //! `InBedScreen`: the chat line with a "Leave bed" button while the player sleeps (Java:
 //! `net.minecraft.client.gui.InBedScreen`, which extends `ChatScreen`).
 
+use super::GuiGraphics;
 use super::button::Button;
 use super::chat_screen::{ChatScreen, java_trim};
 use super::screen::{Screen, ScreenBase};
-use super::{GuiGraphics, tr};
 use crate::game::play::{self, Play, WindowRequest};
 use pc_platform::keys;
 use pc_protocol::ServerboundPacket;
@@ -49,7 +49,7 @@ impl Screen for InBedScreen {
     fn init(&mut self, mc: &mut Play) {
         mc.window_requests.push(WindowRequest::KeyRepeat(true));
         let (w, h) = (self.chat.base.width, self.chat.base.height);
-        self.chat.base.buttons.push(Button::new(1, w / 2 - 100, h - 40, tr("multiplayer.stopSleeping")));
+        self.chat.base.buttons.push(Button::new(1, w / 2 - 100, h - 40, mc.i18n.get("multiplayer.stopSleeping")));
     }
 
     fn removed(&mut self, mc: &mut Play) {

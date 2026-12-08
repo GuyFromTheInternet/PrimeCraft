@@ -61,6 +61,11 @@ each one when the second package merges. Open now:
 - **WP19b + WP22:** `Translator` on the game's language, and the decimal separator in the statistics (WP22's open
   question).
 
+Closed at WP11b's merge:
+- **WP11b + WP22:** WP22's award data (`stats_awards.txt.gz`) was made before WP11b's scenes, in which players are
+  hurt and killed by explosions and the fight's creepers really explode. It is regenerated from the merged reference
+  programs (`tools/java-ref/AwardsRef.java`); the JVM's new counts are exactly what the port already counted.
+
 Closed at WP17's merge:
 - **WP13 + WP17 + WP18:** the client draws its frame through `GameRenderer::render_level`, Java's `renderLevel`: the
   terrain, the entities, the particles, the water, the cracks and outline, the rain and snow, the clouds and the hand.
@@ -195,8 +200,8 @@ Closed at WP02's merge:
 | WP16 | world light and shadows | done |
 | WP17 | entity, item and hand rendering | done (with the client's whole frame) |
 | WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
-| WP19 | screens and HUD | in progress (started at WP17's merge; framework, HUD and in-game screens on main; menus, settings, languages and packs split off as WP19b) |
-| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge; languages and options on main) |
+| WP19 | screens and HUD | in progress (started at WP17's merge; framework, HUD, in-game and container screens on main; menus, settings, languages and packs split off as WP19b) |
+| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge; languages, options, texture packs, screenshots and crash reports on main) |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | done (its three screens come with WP19) |

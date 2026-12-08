@@ -153,6 +153,12 @@ impl Textures {
         &self.assets
     }
 
+    /// The lookup the textures are read through, to set the selected texture pack on before
+    /// [`Textures::reload_all`] (WP19b).
+    pub fn assets_mut(&mut self) -> &mut Assets {
+        &mut self.assets
+    }
+
     fn stitched(&self, kind: AtlasKind) -> &Stitched {
         match kind {
             AtlasKind::Blocks => &self.block_atlas,
