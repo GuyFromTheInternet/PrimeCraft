@@ -9,12 +9,12 @@ use super::gui_component::GuiComponent;
 use super::gui_graphics::GuiGraphics;
 use super::gui_message::GuiMessage;
 use super::screen_size_calculator::ScreenSizeCalculator;
-use super::tr_with;
 use crate::game::play::{self, Play};
 use pc_core::{JavaRandom, mth};
 use pc_render::font::Font;
 use pc_world::entity::entity::entity_is_under_liquid;
 use pc_world::ids::block as tile;
+use pc_world::locale::I18n;
 
 /// What the HUD reads of the frame's side.
 #[derive(Clone, Debug, Default)]
@@ -364,15 +364,15 @@ impl Gui {
     }
 
     /// `setNowPlaying(string)`: "Now playing: ..." over the hotbar for three seconds, in shifting colours.
-    pub fn set_now_playing(&mut self, string: &str) {
-        self.now_playing_string = tr_with("record.nowPlaying", &[string]);
+    pub fn set_now_playing(&mut self, i18n: &I18n, string: &str) {
+        self.now_playing_string = i18n.get_with("record.nowPlaying", &[string]);
         self.now_playing_time = 60;
         self.animate_overlay_message_color = true;
     }
 
     /// `displayClientMessage(messageId)`: a line of chat in the language.
-    pub fn display_client_message(&mut self, font: &Font, message_id: &str) {
-        self.add_message(font, &super::tr(message_id));
+    pub fn display_client_message(&mut self, font: &Font, i18n: &I18n, message_id: &str) {
+        self.add_message(font, i18n.get(message_id));
     }
 
     /// The chat's lines, newest first.

@@ -13,7 +13,7 @@
 //! The game ([`crate::game::play::Play`]) holds the open screen, the HUD and the popup; the client's frame draws them
 //! over the level ([`crate::game`]).
 //!
-//! Text goes through [`tr`] and [`tr_with`], which stand for `I18n.get` until WP19b's languages come.
+//! Text is looked up in the game's language, [`crate::game::play::Play::i18n`] (WP19b's `I18n`).
 
 pub mod button;
 pub mod chat_screen;
@@ -39,23 +39,6 @@ pub use gui_graphics::{GuiCall, GuiGpu, GuiGraphics};
 pub use screen::{Screen, ScreenBase};
 
 use crate::game::play;
-
-/// `I18n.get(key)`. WP19b: the language's text for the key; until then, the key itself, as `I18n` gave a key it did
-/// not know.
-pub fn tr(key: &str) -> String {
-    key.to_string()
-}
-
-/// `I18n.get(key, args...)`: the key's text with `String.format`'s `%s` and `%1$s` filled in. WP19b: the language's
-/// text; until then the key, followed by the arguments.
-pub fn tr_with(key: &str, args: &[&str]) -> String {
-    let mut s = tr(key);
-    for a in args {
-        s.push(' ');
-        s.push_str(a);
-    }
-    s
-}
 
 /// The screen play asks for by name ([`play::Screen`]), made new.
 pub fn screen_for(kind: play::Screen) -> Box<dyn Screen> {
@@ -84,15 +67,15 @@ pub const OPTIONS_SCREEN: Option<screen::MakeWithParent> = None;
 
 /// `new AchievementScreen(stats)`.
 pub fn achievement_screen() -> Box<dyn Screen> {
-    Box::new(PlaceholderScreen::new(None, tr("gui.achievements"), None))
+    Box::new(PlaceholderScreen::new(None, "gui.achievements".into(), None))
 }
 
 /// `new StatisticsScreen(parent, stats)`.
 pub fn statistics_screen(parent: Box<dyn Screen>) -> Box<dyn Screen> {
-    Box::new(PlaceholderScreen::new(None, tr("gui.stats"), Some(parent)))
+    Box::new(PlaceholderScreen::new(None, "gui.stats".into(), Some(parent)))
 }
 
-/// A screen not drawn yet: its name, and Escape goes back.
+/// A screen not drawn yet: its name (a language key), and Escape goes back.
 struct PlaceholderScreen {
     base: ScreenBase,
     kind: Option<play::Screen>,
@@ -115,7 +98,8 @@ impl Screen for PlaceholderScreen {
 
     fn render(&mut self, mc: &mut play::Play, g: &mut GuiGraphics<'_>, xm: i32, ym: i32, _a: f32) {
         screen::render_background(&self.base, mc, g, 0);
-        self.base.gc.draw_centered_string(g, &self.title, self.base.width / 2, self.base.height / 2, 16777215);
+        let title = mc.i18n.get(&self.title);
+        self.base.gc.draw_centered_string(g, title, self.base.width / 2, self.base.height / 2, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }
 

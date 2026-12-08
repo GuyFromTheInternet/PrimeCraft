@@ -50,6 +50,7 @@ use pc_world::item::ItemStack;
 use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
+use pc_world::locale::I18n;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -265,6 +266,8 @@ pub struct Play {
     screen_requests: Vec<ScreenRequest>,
     /// `gui`: the HUD.
     pub gui: Gui,
+    /// `I18n`: the game's text in the chosen language (WP19b's).
+    pub i18n: I18n,
     /// The font the interface lays text out with: the client's, or the placeholder glyphs (with b1.7.3's widths)
     /// without one.
     pub font: Arc<Font>,
@@ -326,6 +329,7 @@ impl Play {
             screen_busy: 0,
             screen_requests: Vec::new(),
             gui: Gui::default(),
+            i18n: I18n::new(),
             font: Arc::new(Font::placeholder(false)),
             width: 854,
             height: 480,
@@ -1231,7 +1235,7 @@ impl Play {
                     }
                     LevelChange::StreamingMusic { name, x, y, z } => {
                         if let Some(name) = &name {
-                            self.gui.set_now_playing(&format!("C418 - {name}"));
+                            self.gui.set_now_playing(&self.i18n, &format!("C418 - {name}"));
                         }
                         self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
                     }
@@ -1335,7 +1339,7 @@ impl Play {
                 PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 PlayerEvent::ClientMessage(id) => {
                     let font = self.font.clone();
-                    self.gui.display_client_message(&font, &id);
+                    self.gui.display_client_message(&font, &self.i18n, &id);
                 }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),
