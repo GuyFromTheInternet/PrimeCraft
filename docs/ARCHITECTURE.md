@@ -160,7 +160,8 @@ It never holds Mojang's textures, sounds or fonts.
 
   Each texture is looked for in turn (`pc_assets::Assets::texture`):
   1. the Java PrimeCraft itself, when `PRIMECRAFT_REFERENCE_TEXTURES` names its folder. This is temporary, so that
-     pictures can be compared pixel for pixel with the Java game. Nothing is copied.
+     pictures can be compared pixel for pixel with the Java game. Nothing is copied. It stays until the user has
+     compared the pictures themselves and says to remove it.
   2. the player's own pack, unzipped into `assets/pack/`;
   3. a placeholder generated from the name, so the game runs complete without any.
 - **The font** is the user's font texture if present. Otherwise it is a built-in placeholder with the same metrics

@@ -2,26 +2,32 @@
 //! ([`crate::app`]). Each frame runs the body of b1.7.3's `Minecraft.run()` loop: advance the timer, run the ticks that
 //! are due, draw at the partial tick.
 //!
-//! It joins its integrated server, follows the server's clock, and draws the sky over the spawn point through the
-//! render system ([`pc_render::game_renderer::GameRenderer`]). The rest of `Minecraft` (screens, the level, the player, the
-//! level's renderer) arrives with the work packages.
+//! It joins its integrated server (or another server) and plays through [`play::Play`], the play half of
+//! `Minecraft`: the client's level, the local player and the game mode. It draws the level the way WP14 and WP16 laid
+//! out ([`Drawing::draw`]), and the sky over the spawn point until the server lets the player in. The screens, the
+//! options and the GUI (WP19) and `GameRenderer` (WP17) arrive with their packages.
+
+pub mod play;
 
 use crate::config::ClientConfig;
+use crate::level::LevelChange;
 use crate::timer::Timer;
+use crate::user::User;
 use pc_assets::{AssetError, Assets, RgbaImage};
 use pc_audio::{SoundEngine, SoundOptions};
-use pc_core::EntityId;
 use pc_platform::Window;
-use pc_platform::keys;
-use pc_protocol::{
-    ClientLink, ClientboundPacket, LinkError, LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket,
-};
-use pc_render::game_renderer::{GameRenderer, SkyView};
+use pc_protocol::{LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket};
 use pc_render::gpu::{RenderSystem, RenderTarget, SceneTarget};
-use pc_render::sky::{NeutralLight, SkyCamera, SkyLevelState, SkyOptions};
+use pc_render::level_renderer::{LevelRenderer, TerrainCamera, TerrainOptions};
+use pc_render::light::{LightView, SunShadow};
+use pc_render::ptexture::AnimationContext;
+use pc_render::sky::frame::{CameraMedium, SkyFrame, SkyView};
+use pc_render::sky::{NeutralLight, SkyCamera, SkyLevel, SkyLevelState, SkyOptions};
 use pc_render::textures::Textures;
-use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface};
+use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface, colormap};
 use pc_world::dimension::Dimension;
+use play::{Play, PlayInput, Screen, SoundCall, WindowRequest};
+use std::sync::Arc;
 use std::time::Instant;
 use winit::event::{DeviceEvent, WindowEvent};
 use winit::event_loop::ActiveEventLoop;
@@ -51,19 +57,22 @@ enum Output {
     Offscreen { target: OffscreenTarget, frame: RenderTarget },
 }
 
-/// What draws the frame: the render system, the scene's picture, the textures and the game's renderer. (b1.7.3: the
-/// parts of `Minecraft` that `GameRenderer` and `LevelRenderer` drew with.)
+/// What draws the frame: the render system, the scene's picture, the textures, the level's renderer, the sun's shadow
+/// and the sky. (b1.7.3: the parts of `Minecraft` that `GameRenderer` and `LevelRenderer` drew with.)
 struct Drawing {
     rs: RenderSystem,
     scene: SceneTarget,
     textures: Textures,
-    game_renderer: GameRenderer,
-    /// What the sky reads of the level. WP13: the client's level fills it (time, weather, dimension, light).
-    level: SkyLevelState,
-    /// Where the sky is seen from. WP13: the camera entity, once the player is ported.
-    camera: SkyCamera,
-    view: SkyView,
+    renderer: LevelRenderer,
+    shadow: SunShadow,
+    sky: SkyFrame,
+    /// What the sky reads before there is a level: the world's seed and the server's clock, over the spawn point.
+    waiting_sky: SkyLevelState,
+    /// Where the sky is seen from before there is a player.
+    waiting_camera: SkyCamera,
     options: SkyOptions,
+    /// `options.gamma`. WP19: the Brightness option.
+    gamma: f32,
 }
 
 pub struct Client {
@@ -72,10 +81,8 @@ pub struct Client {
     gpu: Gpu,
     drawing: Drawing,
     server: Option<Box<dyn LocalServer>>,
-    connection: Option<ClientLink>,
-    player: Option<EntityId>,
-    /// The level's clock as this client knows it: set by the server every second, counted on in between.
-    level_time: i64,
+    /// The play half of `Minecraft`: the level, the player, the game mode and the connection.
+    pub play: Play,
     running: bool,
     vsync: bool,
     frames: u32,
@@ -119,24 +126,32 @@ impl Client {
         let assets = Assets::locate()?;
         let mut rs = RenderSystem::new(&gpu, &assets)?;
         let scene = SceneTarget::new(&gpu, &assets)?;
-        let textures = Textures::new(&rs, assets.clone());
-        let mut game_renderer = GameRenderer::new(&mut rs, &assets)?;
-        // WP16: the world's light lights the frame, in NeutralLight's place. WP13: its view (the Brightness option, the
-        // camera under water or lava) from the options and the player.
-        game_renderer.world_light = Some(pc_render::light::WorldLight::new());
+        let mut textures = Textures::new(&rs, assets.clone());
+        let mut sky = SkyFrame::new(&mut rs, &assets)?;
+        // WP16: the world's light lights the frame, in NeutralLight's place.
+        sky.world_light = Some(pc_render::light::WorldLight::new());
+        let shadow = SunShadow::new(&rs, &assets)?;
+        // The level's renderer registers its block textures before the atlas is made; the colour maps come after.
+        let renderer = LevelRenderer::new(&mut textures, TerrainOptions::default());
+        textures.reload_atlases().map_err(|e| ClientError::Other(format!("the block atlas: {e}")))?;
+        textures.add_game_animations();
+        textures.reset_animations(0, &AnimationContext::default());
+        colormap::load(&mut textures);
         let dimension =
             Dimension::get_new(0, config.world.seed).ok_or_else(|| ClientError::Other("no overworld".into()))?;
-        let mut level = SkyLevelState::new(dimension, config.world.seed);
-        level.time = config.world.start_time;
+        let mut waiting_sky = SkyLevelState::new(dimension, config.world.seed);
+        waiting_sky.time = config.world.start_time;
         let drawing = Drawing {
             rs,
             scene,
             textures,
-            game_renderer,
-            level,
-            camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
-            view: SkyView::default(),
+            renderer,
+            shadow,
+            sky,
+            waiting_sky,
+            waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             options: SkyOptions::default(),
+            gamma: 0.0,
         };
         let mut sound = SoundEngine::new();
         if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
@@ -149,15 +164,15 @@ impl Client {
         connection
             .send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: config.world.username.clone() })
             .map_err(|e| ClientError::Server(e.to_string()))?;
+        let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
+        play.connect(Arc::new(connection));
         Ok(Self {
             timer: Timer::new(20.0),
             output,
             gpu,
             drawing,
             server: Some(server),
-            connection: Some(connection),
-            player: None,
-            level_time: config.world.start_time,
+            play,
             running: true,
             vsync: config.vsync,
             frames: 0,
@@ -174,14 +189,15 @@ impl Client {
 
     /// Whether the server has let the player in.
     pub fn is_joined(&self) -> bool {
-        self.player.is_some()
+        self.play.player.is_some()
     }
 
     pub fn stop(&mut self) {
         self.running = false;
     }
 
-    /// One pass of b1.7.3's `Minecraft.run()` loop.
+    /// One pass of b1.7.3's `Minecraft.run()` loop: the ticks that are due, the sound's listener, the level's light,
+    /// the camera turned by the mouse, and the frame.
     pub fn frame(&mut self) {
         if let Output::Window { window, .. } = &self.output {
             if window.should_close() {
@@ -189,111 +205,96 @@ impl Client {
                 return;
             }
         }
+        self.play.update_pause();
         self.timer.advance_time();
         for _ in 0..self.timer.ticks {
             self.tick();
         }
-        self.render(self.timer.a);
+        let a = self.timer.a;
+        self.sound.update(self.play.listener_pose().as_ref(), a);
+        if let Some(cl) = &mut self.play.level {
+            cl.level.update_lights();
+        }
+        self.play.take_level_changes();
+        let mouse = match &mut self.output {
+            Output::Window { window, .. } => Some(&mut window.mouse),
+            Output::Offscreen { .. } => None,
+        };
+        self.play.turn(mouse);
+        self.render(a);
         self.count_frame();
     }
 
-    /// One client tick: input, then what the server sent, then the client's own clock.
+    /// One client tick: the play half (input, the level, the server's packets), then the frame's parts of the tick.
     pub fn tick(&mut self) {
-        self.handle_input();
-        self.handle_packets();
-        if self.player.is_some() {
+        let input = match &mut self.output {
+            Output::Window { window, .. } => {
+                self.play.window_focused = window.is_focused();
+                Some(PlayInput { keyboard: &mut window.keyboard, mouse: &mut window.mouse })
+            }
+            Output::Offscreen { .. } => None,
+        };
+        self.play.tick(input);
+        if !self.play.pause {
+            // `textures.tick()`: the water, lava, fire, portal, clock and compass.
+            let context = AnimationContext { world: self.play.animation_world() };
+            self.drawing.textures.tick(&context);
+            // `gameRenderer.tick()`'s atmosphere.
             self.tick_sky();
-            // WP13: the local player, for the hand.
-            self.drawing.game_renderer.tick(None, true);
-            // b1.7.3's MultiPlayerLevel counts its clock on between the server's time packets.
-            self.level_time += 1;
-            // b1.7.3's game mode ticks the music while a level is open.
-            self.sound.play_music_tick();
+        }
+        self.apply_play_requests();
+        if let Some(Screen::Disconnected { title, reason, detail }) = &self.play.screen {
+            // WP19: the disconnected screen, and the title screen after it.
+            tracing::warn!("{title}: {reason} {detail}");
+            self.running = false;
         }
     }
 
-    /// Placeholder controls until screens and play are ported: click to grab the mouse, Escape to free it (or quit
-    /// when it is free), F11 for fullscreen.
-    fn handle_input(&mut self) {
-        let Output::Window { window, .. } = &mut self.output else { return };
-        while let Some(event) = window.keyboard.next_event() {
-            if event.state != pc_platform::KeyState::Press {
-                continue;
+    /// The sounds and the window changes play asked for.
+    fn apply_play_requests(&mut self) {
+        for s in self.play.sounds.drain(..) {
+            match s {
+                SoundCall::Play { name, x, y, z, volume, pitch } => self.sound.play(&name, x, y, z, volume, pitch),
+                SoundCall::Ui { name, volume, pitch } => self.sound.play_ui(&name, volume, pitch),
+                SoundCall::Streaming { name, x, y, z } => self.sound.play_streaming(name.as_deref(), x, y, z, 1.0, 1.0),
+                SoundCall::MusicTick => self.sound.play_music_tick(),
             }
-            match event.key {
-                keys::KEY_ESCAPE if window.mouse.is_grabbed() => window.set_mouse_grabbed(false),
-                keys::KEY_ESCAPE => self.running = false,
-                keys::KEY_F11 => {
+        }
+        for request in self.play.window_requests.drain(..) {
+            let Output::Window { window, .. } = &mut self.output else { continue };
+            match request {
+                WindowRequest::GrabMouse => window.set_mouse_grabbed(true),
+                WindowRequest::ReleaseMouse => window.set_mouse_grabbed(false),
+                WindowRequest::ToggleFullscreen => {
                     let fullscreen = !window.is_fullscreen();
                     window.set_fullscreen(fullscreen);
                 }
-                _ => {}
+                // WP20: the sound engine started again.
+                WindowRequest::ReloadSound => {}
             }
         }
-        while window.mouse.next() {
-            if window.mouse.event_button() == 0 && window.mouse.event_button_state() && !window.mouse.is_grabbed() {
-                window.set_mouse_grabbed(true);
-            }
-        }
-        // Turning the camera comes with the player port; take the movement so it does not pile up.
-        let _ = (window.mouse.get_dx(), window.mouse.get_dy());
     }
 
     /// The sky's tick (`GameRenderer.tick`'s `atmosphere.tick()`), and the thunder it makes played where it is heard
     /// (`LevelRenderer.playSound`).
     fn tick_sky(&mut self) {
         let d = &mut self.drawing;
-        d.level.time = self.level_time;
-        d.game_renderer.atmosphere.tick(&d.level, &d.camera, &d.options);
-        for s in d.game_renderer.atmosphere.take_sounds() {
-            let (dx, dy, dz) = (s.x - d.camera.x, s.y - d.camera.y, s.z - d.camera.z);
+        let (level, camera): (&dyn SkyLevel, SkyCamera) = match (&self.play.level, self.play.camera(1.0)) {
+            (Some(cl), Some(pose)) => (cl, sky_camera(&pose)),
+            _ => (&d.waiting_sky, d.waiting_camera),
+        };
+        d.sky.atmosphere.tick(level, &camera, &d.options);
+        for s in d.sky.atmosphere.take_sounds() {
+            let (dx, dy, dz) = (s.x - camera.x, s.y - camera.y, s.z - camera.z);
             if pc_audio::in_hearing_range(dx * dx + dy * dy + dz * dz, s.volume) {
                 self.sound.play(s.name, s.x as f32, s.y as f32, s.z as f32, s.volume, s.pitch);
             }
         }
     }
 
-    fn handle_packets(&mut self) {
-        let Some(connection) = &self.connection else { return };
-        loop {
-            let packet = match connection.try_recv() {
-                Ok(Some(packet)) => packet,
-                Ok(None) => break,
-                Err(LinkError::Closed) => {
-                    tracing::warn!("lost the connection to the server");
-                    self.connection = None;
-                    self.running = false;
-                    break;
-                }
-            };
-            match packet {
-                ClientboundPacket::Welcome { entity, level_time, spawn, .. } => {
-                    tracing::info!("joined as entity {} at {:?}", entity.0, spawn);
-                    self.player = Some(entity);
-                    self.level_time = level_time;
-                    // The sky is seen from the spawn point, at a player's eyes, until the player is ported (WP13).
-                    let (x, y, z) = (spawn.x as f64 + 0.5, spawn.y as f64 + 1.62, spawn.z as f64 + 0.5);
-                    self.drawing.camera = SkyCamera::at(x, y, z, 1.62);
-                }
-                ClientboundPacket::KeepAlive { id } => {
-                    let _ = connection.send(ServerboundPacket::KeepAlive { id });
-                }
-                ClientboundPacket::SetTime { time, .. } => self.level_time = time,
-                ClientboundPacket::Disconnect { reason } => {
-                    tracing::warn!("disconnected: {reason}");
-                    self.connection = None;
-                    self.running = false;
-                    break;
-                }
-                // The level, its entities and the player's own state are WP13's to handle.
-                other => tracing::trace!("not handled yet: {}", pc_protocol::PacketInfo::name(&other)),
-            }
-        }
-    }
-
     /// Draws a frame at partial tick `a`.
     pub fn render(&mut self, a: f32) {
-        self.drawing.level.time = self.level_time;
+        self.drawing.sync_with(&mut self.play);
         match &mut self.output {
             Output::Window { window, surface } => {
                 if window.is_iconified() {
@@ -307,11 +308,11 @@ impl Client {
                 let view = frame.texture.create_view(&wgpu::TextureViewDescriptor::default());
                 let (width, height) = surface.size();
                 let target = RenderTarget::new((view, surface.format()), None, None, width, height);
-                self.drawing.draw(&target, a);
+                self.drawing.draw(&target, a, &self.play);
                 window.handle().pre_present_notify();
                 self.gpu.queue.present(frame);
             }
-            Output::Offscreen { frame, .. } => self.drawing.draw(frame, a),
+            Output::Offscreen { frame, .. } => self.drawing.draw(frame, a, &self.play),
         }
     }
 
@@ -331,9 +332,10 @@ impl Client {
             self.second_started = Instant::now();
             if let Output::Window { window, .. } = &self.output {
                 let status = self.server.as_ref().map(|s| s.status()).unwrap_or_default();
+                let time = self.play.level.as_ref().map_or(0, |cl| cl.level.get_time());
                 window.set_title(&format!(
                     "{} | {} fps | server {:.1} tps, {:.2} ms/tick | time {}",
-                    self.title, self.fps, status.tps, status.mspt, self.level_time
+                    self.title, self.fps, status.tps, status.mspt, time
                 ));
             }
         }
@@ -359,9 +361,9 @@ impl Client {
 
     /// Leaves the server and stops it. Safe to call more than once.
     pub fn shutdown(&mut self) {
-        if let Some(connection) = self.connection.take() {
-            let _ = connection.send(ServerboundPacket::Disconnect { reason: "Quitting".into() });
-            connection.close_after_flush();
+        if let Some(mut connection) = self.play.connection.take() {
+            // `MultiPlayerLevel.disconnect`.
+            connection.send_and_quit(ServerboundPacket::Disconnect { reason: "Quitting".into() });
         }
         if let Some(server) = self.server.take() {
             server.stop();
@@ -371,26 +373,107 @@ impl Client {
     }
 }
 
+/// The sky's camera: the player's place this tick and the tick before, and its eyes' height.
+fn sky_camera(pose: &play::CameraPose) -> SkyCamera {
+    SkyCamera {
+        x: pose.x,
+        y: pose.y,
+        z: pose.z,
+        xo: pose.x_old,
+        zo: pose.z_old,
+        y_old: pose.y_old,
+        head_height: pose.head_height,
+    }
+}
+
 impl Drawing {
-    /// Draws the level's frame onto `target` (`GameRenderer.renderLevel`): the sky, the world, the clouds, and the
-    /// scene laid onto the target.
-    fn draw(&mut self, target: &RenderTarget, a: f32) {
+    /// Brings the level's renderer up to date with play: a new level, the options, and the level's block changes.
+    fn sync_with(&mut self, play: &mut Play) {
+        if play.options_changed {
+            play.options_changed = false;
+            let options = TerrainOptions { view_distance: play.options.view_distance, ..self.renderer.options() };
+            self.renderer.set_options(options);
+            self.options.view_distance = play.options.view_distance;
+        }
+        if play.level_replaced {
+            play.level_replaced = false;
+            let level = play.level.as_ref().map(|cl| &cl.level);
+            let at = play.camera(1.0).map(|pose| [pose.x, pose.y, pose.z]);
+            self.renderer.set_level(&self.rs, &self.textures, level, at);
+        }
+        let Some(cl) = &play.level else {
+            play.render_changes.clear();
+            return;
+        };
+        for change in play.render_changes.drain(..) {
+            match change {
+                LevelChange::TileChanged { x, y, z } => self.renderer.tile_changed(x, y, z),
+                LevelChange::TilesDirty { x0, y0, z0, x1, y1, z1 } => {
+                    self.renderer.set_tiles_dirty(x0, y0, z0, x1, y1, z1)
+                }
+                LevelChange::FallingBlockMoved { x, y, z } => self.renderer.falling_block_moved(&cl.level, x, y, z),
+                _ => {}
+            }
+        }
+    }
+
+    /// Draws the frame onto `target`: with a level, the steps WP14 and WP16 set out (docs/WORK_PACKAGES.md, WP13):
+    /// the world's light from the player, the terrain prepared, the sky, the light volume, the sun's shadow, the
+    /// terrain, the clouds. Without one, the sky over the spawn point. WP17's `GameRenderer` takes this over, with the
+    /// light volume and the shadow before the sky, as the Java had them.
+    fn draw(&mut self, target: &RenderTarget, a: f32, play: &Play) {
         let rs = &mut self.rs;
         rs.begin_frame();
         rs.bind_target(target);
         rs.viewport(0, 0, target.width, target.height);
         let size = (target.width, target.height);
-        let (scene, textures, level, camera) = (&mut self.scene, &mut self.textures, &self.level, &self.camera);
-        let renderer = &mut self.game_renderer;
-        renderer.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
-        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers). The world's light
-        // (GameRenderer::world_light) already takes NeutralLight's place above.
-        // WP13: the client's level and player give the sky its level, camera and view, and the options their values.
-        // The frame is then GameRenderer's, for the player's CameraView, as crates/render/examples/entity_scene.rs
-        // draws it: begin_frame, given a FrameWorld (the light volume, and the sun's shadow with the entities as
-        // ShadowCasters); begin_eye; LevelRenderer's render_solid, render_entities and render_translucent; the cracks
-        // and the outline; render_clouds; render_hand; finish_frame.
-        renderer.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
+        let (scene, textures) = (&mut self.scene, &mut self.textures);
+        let (Some(cl), Some(pose)) = (&play.level, play.camera(a)) else {
+            self.sky.camera_in = CameraMedium::Air;
+            let (level, camera) = (&self.waiting_sky, &self.waiting_camera);
+            let view = SkyView::default();
+            self.sky.begin(rs, scene, textures, level, camera, &view, &self.options, &NeutralLight, a, size);
+            self.sky.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
+            rs.end_frame();
+            return;
+        };
+        let level = &cl.level;
+        // 1. The world's light seen from the player: the Brightness option, and the eyes under water or lava.
+        if let Some(world_light) = &mut self.sky.world_light {
+            world_light.view =
+                LightView { gamma: self.gamma, under_water: pose.under_water, under_lava: pose.under_lava };
+        }
+        self.sky.camera_in = match (pose.under_water, pose.under_lava) {
+            (true, _) => CameraMedium::Water,
+            (_, true) => CameraMedium::Lava,
+            _ => CameraMedium::Air,
+        };
+        let [x, y, z] = pose.at(a);
+        let terrain_camera = TerrainCamera { pos: [pose.x, pose.y, pose.z], at: [x, y, z] };
+        let camera = sky_camera(&pose);
+        let view = SkyView { y_rot: pose.y_rot, x_rot: pose.x_rot, fov: pose.fov };
+        // 2. The terrain's sections follow the camera.
+        self.renderer.prepare_frame(rs, textures, level, &terrain_camera);
+        // 3. The sky.
+        self.sky.begin(rs, scene, textures, cl, &camera, &view, &self.options, &NeutralLight, a, size);
+        // 4. The light round the camera; 5. the sun's shadow; 6. the frame's uniforms sent.
+        self.renderer.light_volume_mut().update(rs, level, x, y, z, a);
+        let sky = !level.dimension.has_ceiling;
+        if let Err(e) =
+            self.shadow.render(rs, &mut self.renderer, textures, &self.sky.atmosphere, sky, x, y, z, a, None)
+        {
+            tracing::warn!("the sun's shadow: {e}");
+        }
+        rs.upload_frame();
+        // 7. The terrain.
+        if let Err(e) = self.renderer.render_level(rs, scene, textures, level, &terrain_camera, 0) {
+            tracing::warn!("the terrain: {e}");
+        }
+        // WP17: the entities, the particles, the rain, the block outline and the item in hand.
+        // WP18: the particles through `render_level_with(.., &mut particles.frame(camera, a))`, then the rain and the
+        // snow (`WeatherRenderer::render_weather`) before `finish`. docs/reports/WP18.md has the ticks' calls.
+        // 8. The clouds, and the picture laid onto the target.
+        self.sky.finish(rs, scene, textures, cl, &camera, &self.options, a, true, true);
         rs.end_frame();
     }
 }

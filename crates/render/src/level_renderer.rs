@@ -1,6 +1,7 @@
 //! `client.renderer.LevelRenderer`, its terrain half: the world's blocks in a frame, in the order
-//! `GameRenderer.renderLevel` draws them. WP17 adds the entities, the block entities, the selection and the cracks, and
-//! WP18 the particles, where the `// WP17:` and `// WP18:` marks say.
+//! `GameRenderer.renderLevel` draws them, and the particles at their places (WP18, through
+//! [`LevelRenderer::render_level_with`]). WP17 adds the entities, the block entities, the selection and the cracks,
+//! where the `// WP17:` marks say.
 //!
 //! Java's renderer listened to its level (`LevelListener`) and read the camera entity and the options from the game.
 //! Here the level is passed to each call that reads it, the camera comes as a [`TerrainCamera`], and the options as
@@ -15,10 +16,11 @@
 //! The entities, the block entities, the cracks and the outline are in [`entities`] (WP17).
 
 use crate::culling::{Culler, Frustum, FrustumCuller};
-use crate::gpu::frame_profiler::{CHUNK_UPDATE, CULL, TERRAIN, TRANSLUCENT};
+use crate::gpu::frame_profiler::{CHUNK_UPDATE, CULL, PARTICLES, TERRAIN, TRANSLUCENT};
 use crate::gpu::state::BlendFunc;
 use crate::gpu::{RenderSystem, SceneTarget};
-use crate::light::{LightVolume, WorldLight};
+use crate::light::{LightVolume, WorldLight, item_lighting};
+use crate::particle::{NoParticles, ParticleLayers};
 use crate::terrain::block_icons::{self, BlockIcons};
 use crate::terrain::block_renderer::MeshSettings;
 use crate::terrain::terrain_renderer::TerrainRenderer;
@@ -229,13 +231,37 @@ impl LevelRenderer {
         camera: &TerrainCamera,
         eye: usize,
     ) -> Result<usize, StitcherError> {
+        self.render_level_with(rs, scene, textures, level, camera, eye, &mut NoParticles)
+    }
+
+    /// [`LevelRenderer::render_level`] with the frame's particles (WP18), drawn at their places: the lit ones where the
+    /// entities go, the rest before the water, and the soft ones over it. No entities: the game's frame is
+    /// [`crate::game_renderer::GameRenderer`]'s, which draws them between the same steps.
+    #[allow(clippy::too_many_arguments)]
+    pub fn render_level_with(
+        &mut self,
+        rs: &mut RenderSystem,
+        scene: &mut SceneTarget,
+        textures: &mut Textures,
+        level: &Level,
+        camera: &TerrainCamera,
+        eye: usize,
+        particles: &mut dyn ParticleLayers,
+    ) -> Result<usize, StitcherError> {
         let drawn = self.render_solid(rs, scene, textures, level, camera, eye)?;
-        self.render_translucent(rs, textures, camera, eye)?;
+        rs.set_smooth_light(true);
+        item_lighting::turn_on(rs);
+        particles.render_lit(rs, textures, level)?;
+        item_lighting::turn_off(rs);
+        self.render_particles(rs, textures, level, particles)?;
+        rs.set_smooth_light(false);
+        self.render_translucent(rs, textures, level, camera, eye, particles)?;
         Ok(drawn)
     }
 
-    /// The first half of [`LevelRenderer::render_level`]: the sections in view, the frame's building and the solid
-    /// blocks. The entities go between it and [`LevelRenderer::render_translucent`].
+    /// The first part of [`LevelRenderer::render_level`]: the sections in view, the frame's building and the solid
+    /// blocks. The entities and the lit particles go after it, with the item lights on and smooth light
+    /// (`renderEntities`, `particleEngine.renderLit`), then [`LevelRenderer::render_particles`].
     #[allow(clippy::too_many_arguments)]
     pub fn render_solid(
         &mut self,
@@ -278,20 +304,40 @@ impl LevelRenderer {
         Ok(drawn)
     }
 
-    /// The second half of [`LevelRenderer::render_level`]: the water and ice, blended.
-    pub fn render_translucent(
+    /// The particles that face the camera, after the entities and before the water (`particleEngine.render`). Under
+    /// water the cracks and the outline come next, then smooth light off.
+    pub fn render_particles(
         &mut self,
         rs: &mut RenderSystem,
         textures: &mut Textures,
-        camera: &TerrainCamera,
-        eye: usize,
+        level: &Level,
+        particles: &mut dyn ParticleLayers,
     ) -> Result<(), StitcherError> {
         if !self.has_level || !self.terrain.has_grid() {
             return Ok(());
         }
-        // The entities and block entities (`render_entities`), lit by the light round them, are drawn by the
-        // caller between the two layers (GameRenderer). WP18: the lit particles, the particles, and under water the
-        // cracks and the outline.
+        rs.begin_section(PARTICLES);
+        // setupFog(0): what has no normal of its own is lit from all round.
+        rs.normal(0.0, 0.0, 0.0);
+        rs.color(1.0, 1.0, 1.0, 1.0);
+        particles.render(rs, textures, level)?;
+        rs.end_section(PARTICLES);
+        Ok(())
+    }
+
+    /// The last part of [`LevelRenderer::render_level`]: the water and ice, blended, and the soft particles over them.
+    pub fn render_translucent(
+        &mut self,
+        rs: &mut RenderSystem,
+        textures: &mut Textures,
+        level: &Level,
+        camera: &TerrainCamera,
+        eye: usize,
+        particles: &mut dyn ParticleLayers,
+    ) -> Result<(), StitcherError> {
+        if !self.has_level || !self.terrain.has_grid() {
+            return Ok(());
+        }
 
         rs.begin_section(TRANSLUCENT);
         rs.blend_func(BlendFunc::ALPHA);
@@ -317,7 +363,10 @@ impl LevelRenderer {
         } else {
             self.render(rs, 1, camera);
         }
-        // WP18: the soft particles, over the water.
+        // The soft particles, the smoke and the dust and the falling leaves that thin away as they go, over the water.
+        rs.set_smooth_light(true);
+        particles.render_soft(rs, textures, level)?;
+        rs.set_smooth_light(false);
         rs.depth_mask(true);
         rs.enable_cull();
         rs.disable_blend();

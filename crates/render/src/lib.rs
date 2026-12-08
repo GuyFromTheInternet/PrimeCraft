@@ -17,11 +17,13 @@ pub mod level_renderer;
 pub mod light;
 pub mod map_drawer;
 pub mod model;
+pub mod particle;
 pub mod ptexture;
 pub mod sky;
 pub mod terrain;
 pub mod tesselator;
 pub mod texture;
 pub mod textures;
+pub mod weather;
 
 pub use gpu::{Gpu, GpuError, OffscreenTarget, WindowSurface};

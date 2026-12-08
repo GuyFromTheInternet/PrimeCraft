@@ -28,6 +28,7 @@ pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("shadow.wgsl", &["TERRAIN"]),
     ("shadow/moments.wgsl", &[]),
     ("shadow/blur.wgsl", &[]),
+    ("weather/snow.wgsl", &[]),
 ];
 
 /// Compiles `shaders/<file>` (with its includes, and the lines `flags` select) into a shader module. A compile error

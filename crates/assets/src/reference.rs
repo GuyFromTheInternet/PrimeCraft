@@ -1,5 +1,6 @@
 //! The Java PrimeCraft's textures, read where they lie, so that pictures from this port can be compared pixel for
-//! pixel with the Java game's. **Temporary**: it goes once the port's pictures have been checked.
+//! pixel with the Java game's. **Temporary**: it stays until the user has compared the port's pictures with the Java
+//! game themselves and says to remove it.
 //!
 //! `PRIMECRAFT_REFERENCE_TEXTURES` names the Java project's folder (`D:/Downoloads/MinecraftMod`). A texture is then
 //! found where the Java game finds it on its class path:

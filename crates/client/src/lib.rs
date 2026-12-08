@@ -6,8 +6,16 @@
 
 pub mod app;
 pub mod config;
+pub mod connection;
 pub mod game;
+pub mod gamemode;
+pub mod level;
+pub mod mouse_handler;
+pub mod particle;
+pub mod player;
 pub mod timer;
+pub mod user;
+pub mod weather;
 
 pub use app::{run_offscreen, run_windowed};
 pub use config::ClientConfig;

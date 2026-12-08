@@ -1565,7 +1565,9 @@ dependencies = [
 name = "pc-client"
 version = "0.1.0"
 dependencies = [
+ "bytemuck",
  "crossbeam-channel",
+ "flate2",
  "pc-assets",
  "pc-audio",
  "pc-core",
@@ -1573,6 +1575,8 @@ dependencies = [
  "pc-protocol",
  "pc-render",
  "pc-world",
+ "pc-worldgen",
+ "pollster",
  "thiserror 2.0.21",
  "tracing",
  "wgpu",

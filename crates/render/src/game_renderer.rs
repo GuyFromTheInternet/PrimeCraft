@@ -274,6 +274,15 @@ pub struct FrameWorld<'a> {
     pub casters: Option<ShadowCasters<'a>>,
 }
 
+/// What the camera's eyes are in, for a camera standing still: water or lava fill the view with their murk.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CameraMedium {
+    #[default]
+    Air,
+    Water,
+    Lava,
+}
+
 /// See the module docs.
 pub struct GameRenderer {
     pub atmosphere: Atmosphere,
@@ -284,6 +293,9 @@ pub struct GameRenderer {
     /// `worldLight` (WP16's). While it is set, [`Self::begin_frame`] brings it up to date with the atmosphere, and the
     /// frame is lit and fogged by it in place of the light passed in.
     pub world_light: Option<WorldLight>,
+    /// What the eyes of a camera standing still are in ([`Self::begin`]). A camera that follows a mob reads it from the
+    /// mob ([`CameraView::of_entity`]).
+    pub camera_in: CameraMedium,
     /// `fr`, `fg` and `fb`: the fog's colour this frame, after the anaglyph's mixing.
     fog: [f32; 3],
     tick: i32,
@@ -312,6 +324,7 @@ impl GameRenderer {
             clouds: CloudRenderer::new(),
             item_in_hand: None,
             world_light: None,
+            camera_in: CameraMedium::Air,
             fog: [0.0; 3],
             tick: 0,
             third_distance: 4.0,
@@ -728,7 +741,11 @@ impl GameRenderer {
         a: f32,
         size: (u32, u32),
     ) {
-        let cam = CameraView::still(camera, view);
+        let cam = CameraView {
+            under_water: self.camera_in == CameraMedium::Water,
+            under_lava: self.camera_in == CameraMedium::Lava,
+            ..CameraView::still(camera, view)
+        };
         let fov_override = std::mem::replace(&mut self.fov_override, view.fov);
         self.begin_frame(rs, scene, level, &cam, light, None, a, size);
         let camera_options = CameraOptions::default();

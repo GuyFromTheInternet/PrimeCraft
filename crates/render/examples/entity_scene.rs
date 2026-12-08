@@ -34,6 +34,7 @@ use pc_render::gpu::{Gpu, OffscreenTarget, RenderSystem, RenderTarget, SceneTarg
 use pc_render::level_renderer::{LevelRenderer, ShadowCasters, TerrainCamera, TerrainOptions};
 use pc_render::light::{SunShadow, WorldLight, item_lighting};
 use pc_render::map_drawer::MapPicture;
+use pc_render::particle::NoParticles;
 use pc_render::ptexture::AnimationContext;
 use pc_render::sky::{NeutralLight, SkyLevelState, SkyOptions, WorldLightColor};
 use pc_render::tesselator::Tesselator;
@@ -393,7 +394,7 @@ fn main() -> Result<(), Error> {
         item_lighting::turn_off(rs);
         rs.set_smooth_light(false);
         rs.end_section(frame_profiler::ENTITIES);
-        renderer.render_translucent(rs, &mut textures, &terrain_camera, 0)?;
+        renderer.render_translucent(rs, &mut textures, &level, &terrain_camera, 0, &mut NoParticles)?;
         game.render_clouds(rs, &mut textures, &sky_level, &cam, &sky_options, a, true);
         if held > 0 || scene_name == "hand" {
             let mut frame = Frame {
