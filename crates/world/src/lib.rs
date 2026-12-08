@@ -20,6 +20,7 @@ pub mod inventory;
 pub mod item;
 pub mod level;
 pub mod light;
+pub mod locale;
 pub mod material;
 pub mod pathfinder;
 pub mod progress;
