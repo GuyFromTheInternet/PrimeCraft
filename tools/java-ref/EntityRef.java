@@ -7,6 +7,7 @@ import java.util.Map;
 import java.util.Random;
 import com.mojang.nbt.CompoundTag;
 import com.mojang.nbt.NbtIo;
+import net.minecraft.Pos;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityIO;
 import net.minecraft.world.entity.Mob;
@@ -38,6 +39,7 @@ import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
+import net.minecraft.world.level.MobSpawner;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -58,6 +60,7 @@ import net.minecraft.world.level.tile.Tile;
  *   "${RUN[@]}" scene | gzip -9n > crates/world/tests/data/entity_scene.txt.gz
  *   "${RUN[@]}" fight | gzip -9n > crates/world/tests/data/entity_fight.txt.gz
  *   "${RUN[@]}" math | gzip -9n > crates/world/tests/data/entity_math.txt.gz
+ *   "${RUN[@]}" spawner | gzip -9n > crates/world/tests/data/mob_spawner.txt.gz
  *   "${RUN[@]}" bench [mobs] [ticks]
  *
  * Keep this file ASCII. Floats are raw bits in hex; doubles are Java's shortest decimal, which reads back exactly.
@@ -72,6 +75,10 @@ import net.minecraft.world.level.tile.Tile;
  * fight: the same, without the paths, for monsters round a player who stands still: they see it, chase it, hit it,
  * shoot at it and swell next to it, for 600 ticks. Creepers go off as src's Level.explode does in an exact run
  * (RefLevel.explode).
+ *
+ * spawner: natural spawning (MobSpawner.tick) on the same terrain in levels of several seeds, by day and night, in the
+ * overworld and the nether, round one or two players: each tick's count, the mobs added (with their turn, rider and
+ * colour) and the level random's next long; then a player in bed and MobSpawner.spawnNearSleepers (spawner_parity.rs).
  *
  * math: Math.atan2, Math.atan, Math.sin and Math.cos on edge cases and random arguments.
  */
@@ -147,7 +154,11 @@ public class EntityRef {
         MapSource source;
 
         RefLevel(long seed) {
-            super(new MemoryLevelStorage(), "ref", Dimension.getNew(0), seed);
+            this(seed, 0);
+        }
+
+        RefLevel(long seed, int dimension) {
+            super(new MemoryLevelStorage(), "ref", Dimension.getNew(dimension), seed);
         }
 
         protected ChunkSource createChunkSource() {
@@ -562,6 +573,100 @@ public class EntityRef {
         }
     }
 
+    // ---- Natural spawning (WP11b) ------------------------------------------------------------------------------------
+
+    /** The terrain in a level of this seed and dimension (0 the overworld, -1 the nether), as buildLevel makes it. */
+    static RefLevel buildLevel(long seed, int dimension) {
+        makeObstacles();
+        nextSource = new MapSource();
+        RefLevel level = new RefLevel(seed, dimension);
+        for (int cx = -3; cx <= 3; cx++) {
+            for (int cz = -3; cz <= 3; cz++) {
+                LevelChunk c = new LevelChunk(level, terrain(cx, cz), cx, cz);
+                level.put(c);
+                c.recalcHeightmap();
+            }
+        }
+        level.difficulty = 2;
+        level.random.setSeed(4242L);
+        return level;
+    }
+
+    /** Prints the entities added since the first `seen`; gives how many there are now. */
+    static int added(Level level, int seen) {
+        List<Entity> entities = level.entities;
+        for (int i = seen; i < entities.size(); i++) {
+            Entity e = entities.get(i);
+            out.append("m ").append(e.entityId).append(' ').append(EntityIO.getEncodeId(e)).append(' ').append(d(e.x))
+                .append(' ').append(d(e.y)).append(' ').append(d(e.z)).append(' ').append(f(e.yRot)).append(' ')
+                .append(e.riding == null ? -1 : e.riding.entityId).append(' ')
+                .append(e instanceof Sheep s ? Integer.toString(s.getColor()) : "-").append('\n');
+        }
+        return entities.size();
+    }
+
+    /**
+     * One spawning scene: the terrain in a level of `seed` and `dimension`, its random seeded with `randomSeed`, the
+     * sky as dark as `skyDarken`, the world spawn at `spawn`, players standing at `players`; MobSpawner.tick `ticks`
+     * times; then, with `bed` (x, y, z of its foot, facing +z), a bed there, the first player sleeping in it and
+     * MobSpawner.spawnNearSleepers four times.
+     */
+    static void spawnerScene(long seed, int dimension, long randomSeed, int skyDarken, int[] spawn, double[][] players,
+        int ticks, int[] bed) throws Exception {
+        RefLevel level = buildLevel(seed, dimension);
+        level.random.setSeed(randomSeed);
+        level.skyDarken = skyDarken;
+        level.setSpawnPos(new Pos(spawn[0], spawn[1], spawn[2]));
+        out.append("level ").append(seed).append(' ').append(dimension).append(' ').append(randomSeed).append(' ')
+            .append(skyDarken).append(' ').append(spawn[0]).append(' ').append(spawn[1]).append(' ').append(spawn[2])
+            .append('\n');
+        resetRandoms();
+        for (double[] p : players) {
+            RefPlayer player = new RefPlayer(level);
+            player.moveTo(p[0], p[1], p[2], 0.0F, 0.0F);
+            level.addEntity(player);
+            out.append("player ").append(d(p[0])).append(' ').append(d(p[1])).append(' ').append(d(p[2])).append('\n');
+        }
+        int seen = level.entities.size();
+        for (int t = 0; t < ticks; t++) {
+            out.append("tick ").append(MobSpawner.tick(level, true, true)).append('\n');
+            seen = added(level, seen);
+            out.append("rand ").append(level.random.nextLong()).append('\n');
+        }
+        if (bed != null) {
+            int x = bed[0];
+            int y = bed[1];
+            int z = bed[2];
+            level.setTileAndDataNoUpdate(x, y, z, Tile.bed.id, 0);
+            level.setTileAndDataNoUpdate(x, y, z + 1, Tile.bed.id, 8);
+            out.append("bed ").append(x).append(' ').append(y).append(' ').append(z).append('\n');
+            for (int i = 0; i < 4; i++) {
+                Player sleeper = level.players.get(0);
+                out.append("sleep ").append(sleeper.startSleepInBed(x, y, z + 1).ordinal()).append('\n');
+                out.append("sleepers ").append(b(MobSpawner.spawnNearSleepers(level, level.players))).append('\n');
+                seen = added(level, seen);
+                for (Player p : level.players) {
+                    out.append("p ").append(p.entityId).append(' ').append(d(p.x)).append(' ').append(d(p.y)).append(' ')
+                        .append(d(p.z)).append(' ').append(b(p.isSleeping())).append('\n');
+                }
+                out.append("rand ").append(level.random.nextLong()).append('\n');
+            }
+        }
+    }
+
+    /** The spawning scenes, in one run: MobSpawner's set of chunks is static, and carries its table from one to the next. */
+    static void spawner() throws Exception {
+        spawnerScene(42L, 0, 4242L, 0, new int[]{0, 64, 0}, new double[][]{{0.5, 64.0, 0.5}}, 40, new int[]{1, 64, 0});
+        spawnerScene(42L, 0, 4242L, 11, new int[]{1000, 64, 1000}, new double[][]{{20.5, 64.0, -20.5}}, 100,
+            new int[]{20, 64, -22});
+        spawnerScene(7L, 0, 4242L, 11, new int[]{-30, 64, 30}, new double[][]{{-30.5, 64.0, -30.5}, {30.5, 64.0, 30.5}},
+            60, new int[]{-31, 64, -32});
+        spawnerScene(123456789L, 0, 4242L, 11, new int[]{0, 64, 0}, new double[][]{{0.5, 64.0, 40.5}}, 60, null);
+        spawnerScene(42L, -1, 4242L, 0, new int[]{0, 64, 0}, new double[][]{{0.5, 64.0, 0.5}}, 80, null);
+        // A spider jockey: this random gives one within 120 ticks.
+        spawnerScene(99L, 0, 4244L, 11, new int[]{1000, 64, 1000}, new double[][]{{0.5, 64.0, 0.5}}, 120, null);
+    }
+
     // ---- Benchmark ---------------------------------------------------------------------------------------------------
 
     /** Ticks `mobs` mobs (a mix of animals and monsters) on the test terrain, and prints the time per entity tick. */
@@ -610,8 +715,9 @@ public class EntityRef {
             case "scene" -> scene(SPAWNS, 300, true);
             case "fight" -> scene(FIGHT, 600, false);
             case "math" -> math();
+            case "spawner" -> spawner();
             case "bench" -> bench(args.length > 1 ? Integer.parseInt(args[1]) : 1000, args.length > 2 ? Integer.parseInt(args[2]) : 200);
-            default -> throw new IllegalArgumentException("mode: scene, fight, math or bench");
+            default -> throw new IllegalArgumentException("mode: scene, fight, math, spawner or bench");
         }
         System.out.print(out);
     }
