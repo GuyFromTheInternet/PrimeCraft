@@ -1566,6 +1566,7 @@ name = "pc-client"
 version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
+ "flate2",
  "pc-assets",
  "pc-audio",
  "pc-core",
