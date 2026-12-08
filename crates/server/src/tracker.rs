@@ -142,7 +142,7 @@ impl ViewedEntity {
         }
     }
 
-    fn player<'a>(players: &'a [HubPlayer], id: EntityId) -> Option<&'a HubPlayer> {
+    fn player(players: &[HubPlayer], id: EntityId) -> Option<&HubPlayer> {
         players.iter().find(|p| p.id == id)
     }
 

@@ -326,8 +326,7 @@ impl ServerChunkCache {
         }
         // In, in order.
         let mut count = 0;
-        loop {
-            let Some(pipeline) = &mut self.pipeline else { break };
+        while let Some(pipeline) = &mut self.pipeline {
             let Some(&pos) = pipeline.queue.front() else { break };
             let ready = match pipeline.slots.get(&pos) {
                 None => {

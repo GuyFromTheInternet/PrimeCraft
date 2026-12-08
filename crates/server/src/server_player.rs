@@ -19,6 +19,7 @@ use crate::hub::{HubRef, dim_index};
 use crate::player_view_map::tile_entity_packets_in;
 use crate::server_game_mode::ServerGameMode;
 use parking_lot::Mutex;
+use pc_core::pos::ChunkPos;
 use pc_core::{EntityId, mth};
 use pc_nbt::CompoundTag;
 use pc_protocol::packet::{Animation, ClientboundPacket, ContainerKind, NetItem, PlayerPosition, Rotation};
@@ -46,6 +47,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 /// b1.7.3's eye height, `1.62F`, as the server added it.
 pub const EYE_HEIGHT: f64 = 1.62f32 as f64;
+
+/// How many chunks the integrated server sends a player each tick, at most: a view of 21 by 21 chunks in a second
+/// and a half.
+pub const INTEGRATED_CHUNKS_PER_TICK: usize = 16;
 
 /// What the server's settings say about players.
 #[derive(Clone, Copy, Debug)]
@@ -244,9 +249,15 @@ impl ServerPlayer {
             self.set_inventory_slot(slot, Some(item));
         }
 
-        // b1.7.3 sent `unsentChunks[0]`: its view map made every chunk the moment it was seen. Here a chunk may still
-        // be on its way from the background, so the first one that is there goes, and the others wait their turn.
-        if send_chunks && self.link.delayed_count() < 4 {
+        // b1.7.3 sent `unsentChunks[0]`, one a tick while fewer than 4 slow packets waited: its view map made every
+        // chunk the moment it was seen. Here a chunk may still be on its way from the background, so the first one
+        // that is there goes, and the others wait their turn. Singleplayer's world was all there at once: the
+        // integrated server sends up to `INTEGRATED_CHUNKS_PER_TICK` a tick, while the client keeps up.
+        let (per_tick, waiting) = if self.rules.integrated { (INTEGRATED_CHUNKS_PER_TICK, 16) } else { (1, 4) };
+        for _ in 0..per_tick {
+            if !send_chunks || self.link.delayed_count() >= waiting {
+                break;
+            }
             let next = {
                 let mut hub = self.hub.lock();
                 hub.player_mut(self.id).and_then(|p| {
@@ -254,13 +265,8 @@ impl ServerPlayer {
                     Some(p.unsent_chunks.remove(i))
                 })
             };
-            if let Some(pos) = next {
-                let (x, z) = (pos.x * 16, pos.z * 16);
-                self.send(ClientboundPacket::BlockRegion(Arc::new(BlockRegion::capture(level, x, 0, z, 16, 128, 16))));
-                for packet in tile_entity_packets_in(level, x, 0, z, x + 16, 128, z + 16) {
-                    self.send(packet);
-                }
-            }
+            let Some(pos) = next else { break };
+            send_chunk(&self.link, level, pos);
         }
 
         if self.is_inside_portal {
@@ -524,6 +530,15 @@ impl ServerPlayer {
         self.yo = y;
         self.y_old = y;
         self.set_pos(x, y, z);
+    }
+}
+
+/// A chunk's blocks, then its block entities, to one client.
+pub fn send_chunk(link: &ServerLink, level: &mut Level, pos: ChunkPos) {
+    let (x, z) = (pos.x * 16, pos.z * 16);
+    let _ = link.send(ClientboundPacket::BlockRegion(Arc::new(BlockRegion::capture(level, x, 0, z, 16, 128, 16))));
+    for packet in tile_entity_packets_in(level, x, 0, z, x + 16, 128, z + 16) {
+        let _ = link.send(packet);
     }
 }
 

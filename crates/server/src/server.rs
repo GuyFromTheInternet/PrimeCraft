@@ -19,7 +19,7 @@ use crate::hub::{Hub, HubPlayer, HubRef, dim_index};
 use crate::net::{AcceptAll, LoggedIn, LoginCheck, PendingConnection};
 use crate::player_view_map::ChunkWork;
 use crate::server_level::ServerLevel;
-use crate::server_player::{PlayerRules, ServerPlayer};
+use crate::server_player::{PlayerRules, ServerPlayer, send_chunk};
 use crate::stats::Stats;
 use crossbeam_channel::Receiver;
 use pc_core::EntityId;
@@ -496,6 +496,7 @@ impl MinecraftServer {
             op: self.is_integrated(),
         });
         self.player_joined(li, player);
+        self.send_near_chunks(li, id);
         let level = &mut self.levels[li];
         level.level.with_entity(id, |e, level| {
             if let Some(sp) = e.downcast_mut::<ServerPlayer>() {
@@ -508,6 +509,35 @@ impl MinecraftServer {
             // `if (level.isNew) level.forceSave()`.
             self.levels[li].level.is_new = false;
             self.levels[li].save(true, self.storage.as_deref_mut());
+        }
+    }
+
+    /// Integrated only: the chunks round a player that has just come into a level go at once, before the client's
+    /// next tick. b1.7.3's single-player game read them from the level the moment the player stood there; the
+    /// client over a link ticks its player on the empty chunks it was told of (as b1.7.3's multiplayer client did),
+    /// and would fall into the ground for the few ticks the first chunk takes to come.
+    fn send_near_chunks(&mut self, li: usize, id: EntityId) {
+        if !self.is_integrated() {
+            return;
+        }
+        let level = &mut self.levels[li].level;
+        let hub = self.hub.lock();
+        let Some(p) = hub.players.iter().find(|p| p.id == id) else { return };
+        let (xc, zc) = ((p.x as i32) >> 4, (p.z as i32) >> 4);
+        let link = p.link.clone();
+        drop(hub);
+        let mut near = Vec::new();
+        if let Some(p) = self.hub.lock().player_mut(id) {
+            p.unsent_chunks.retain(|c| {
+                let close = (c.x - xc).abs() <= 1 && (c.z - zc).abs() <= 1 && level.has_chunk(c.x, c.z);
+                if close {
+                    near.push(*c);
+                }
+                !close
+            });
+        }
+        for pos in near {
+            send_chunk(&link, level, pos);
         }
     }
 
@@ -612,7 +642,8 @@ impl MinecraftServer {
         tracing::info!("{name} lost connection: {reason}");
         let li = self.level_index(dimension);
         if self.is_integrated() {
-            // Singleplayer's quit: the world is saved with the player in it.
+            // Singleplayer's quit: the world is saved with the player in it, and its tag kept for later saves.
+            self.levels[li].keep_player_tag(id);
             self.levels[li].save(true, self.storage.as_deref_mut());
         } else {
             self.hub.lock().send_to_all(ClientboundPacket::Chat { message: format!("§e{name} left the game.") });
@@ -714,6 +745,7 @@ impl MinecraftServer {
             }
         });
         self.do_chunk_work(li, work);
+        self.send_near_chunks(li, id);
     }
 }
 

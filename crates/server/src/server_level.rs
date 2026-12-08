@@ -303,14 +303,31 @@ impl ServerLevel {
             return;
         }
         let first = self.first_player_tag();
+        let integrated = self.is_integrated();
         if let Some(data) = &mut self.level_data {
             store_level_info(data, &self.level.info);
+            // With no player on, singleplayer's `createTag()` wrote the tag it had kept: the player who left.
+            let first = first.or_else(|| integrated.then(|| data.get_loaded_player_tag().cloned())?);
             storage.save_level_data_with_players(data, first);
         }
         self.level.saved_data.save_all();
         match self.cache.save(&mut self.level, force) {
             Ok(_) => {}
             Err(e) => tracing::error!("Couldn't save the chunks: {e}"),
+        }
+    }
+
+    /// Keeps the player's tag for the saves after it has left (b1.7.3's single-player game saved last with the player
+    /// in; the integrated server saves again when it stops).
+    pub fn keep_player_tag(&mut self, id: EntityId) {
+        let tag = self
+            .level
+            .entities
+            .get(id)
+            .and_then(|e| e.downcast_ref::<ServerPlayer>())
+            .map(|sp| sp.save_for_level_dat());
+        if let (Some(data), Some(tag)) = (&mut self.level_data, tag) {
+            data.set_loaded_player_tag(Some(tag));
         }
     }
 
