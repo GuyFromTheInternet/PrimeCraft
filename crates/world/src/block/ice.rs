@@ -30,8 +30,7 @@ impl Block for IceBlock {
 
     /// Water takes its place when the block below stops movement or is a liquid.
     fn player_destroy(&self, level: &mut Level, player: &mut dyn Entity, x: i32, y: i32, z: i32, data: i32) {
-        // WP22: player.awardStat(Stats.blockMined[id], 1) goes first.
-        let _ = player;
+        crate::stats::award(player, crate::stats::PlayerStat::BlockMined(self.props().id), 1);
         self.spawn_resources(level, x, y, z, data);
         let below = level.get_material(x, y - 1, z);
         if below.blocks_motion() || below.is_liquid() {

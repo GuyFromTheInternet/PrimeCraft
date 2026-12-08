@@ -3,8 +3,8 @@
 //!
 //! [`PlayerBase`] holds the fields and [`Player`] what the subclasses (the client's local and remote players, the
 //! server's player) override. The `player_*` functions are `Player`'s bodies. The menus (`inventoryMenu`,
-//! `containerMenu`, `openContainer` and the rest) are WP06's; stats are counted through [`Player::award_stat`], which
-//! WP22 fills in.
+//! `containerMenu`, `openContainer` and the rest) are WP06's; stats are counted through [`Player::award_stat`]
+//! ([`crate::stats`]).
 
 use super::{BedSleepingResult, Inventory};
 use crate::block::bed::BedBlock;
@@ -19,64 +19,12 @@ use crate::inventory::{AbstractContainerMenu, ContainerRef, InventoryMenu};
 use crate::item::ItemStack;
 use crate::level::Level;
 use crate::material;
+pub use crate::stats::PlayerStat;
 use pc_core::pos::BlockPos;
 use pc_core::{Aabb, EntityId, mth};
 use pc_nbt::CompoundTag;
 use std::f32::consts::PI;
 use std::ops::{Deref, DerefMut};
-
-/// The stats `Player` counts (Java: fields of `Stats` and `Achievements`). WP22 maps them to its stat ids.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub enum PlayerStat {
-    PlayOneMinute,
-    Deaths,
-    PlayerKills,
-    MobKills,
-    Drop,
-    DamageTaken,
-    DamageDealt,
-    Jump,
-    DiveOneCm,
-    SwimOneCm,
-    ClimbOneCm,
-    WalkOneCm,
-    FlyOneCm,
-    MinecartOneCm,
-    BoatOneCm,
-    PigOneCm,
-    FallOneCm,
-    FishCaught,
-    /// `Achievements.onARail`.
-    OnARail,
-    /// `Achievements.killEnemy`.
-    KillEnemy,
-    /// `Achievements.flyPig`.
-    FlyPig,
-    /// `Achievements.mineWood`.
-    MineWood,
-    /// `Achievements.killCow`.
-    KillCow,
-    /// `Achievements.buildWorkBench`.
-    BuildWorkBench,
-    /// `Achievements.buildPickaxe`.
-    BuildPickaxe,
-    /// `Achievements.buildFurnace`.
-    BuildFurnace,
-    /// `Achievements.buildHoe`.
-    BuildHoe,
-    /// `Achievements.makeBread`.
-    MakeBread,
-    /// `Achievements.bakeCake`.
-    BakeCake,
-    /// `Achievements.buildBetterPickaxe`.
-    BuildBetterPickaxe,
-    /// `Achievements.buildSword`.
-    BuildSword,
-    /// `Achievements.acquireIron`.
-    AcquireIron,
-    /// `Achievements.cookFish`.
-    CookFish,
-}
 
 /// `Player`'s fields.
 #[derive(Debug)]
@@ -340,7 +288,8 @@ pub trait Player: Mob {
         let _ = message_id;
     }
 
-    /// `awardStat(stat, count)`. WP22 counts them.
+    /// `awardStat(stat, count)`. `Player` counts nothing; the server's player sends what its server counts
+    /// (`pc_world::stats::increase_stat_for`), and the client's counts the rest (`pc_client::stats::PlayerStats`).
     fn award_stat(&mut self, stat: PlayerStat, count: i32) {
         let _ = (stat, count);
     }
@@ -814,7 +763,7 @@ fn inventory_hurt_armor(p: &mut dyn Player, i: i32) {
         }
         let mut stack = p.player_mut().inventory.armor[j].take().expect("checked above");
         stack.hurt(i, Some(p.as_entity_mut()));
-        // WP22: `snap(player)` counts the broken item.
+        // Java's `snap(player)` here does nothing; `hurt` counted the broken item.
         if stack.count != 0 {
             p.player_mut().inventory.armor[j] = Some(stack);
         }
@@ -835,7 +784,7 @@ pub fn player_interact(p: &mut dyn Player, level: &mut Level, target: &mut dyn E
     }
     let Some(mut item) = p.player_mut().inventory.items[selected as usize].take() else { return };
     item.interact_enemy(target);
-    // WP22: `snap(player)` when it is used up.
+    // Java's `snap(this)` on a used-up stack does nothing.
     if item.count > 0 {
         p.player_mut().inventory.items[selected as usize] = Some(item);
     }
@@ -855,7 +804,7 @@ pub fn player_attack(p: &mut dyn Player, level: &mut Level, target: &mut dyn Ent
     if target.as_mob().is_some() && (0..9).contains(&selected) {
         if let Some(mut item) = p.player_mut().inventory.items[selected as usize].take() {
             item.hurt_enemy(target, p.as_entity_mut());
-            // WP22: `snap(player)` when it breaks.
+            // Java's `snap(this)` on a broken stack does nothing.
             if item.count > 0 {
                 p.player_mut().inventory.items[selected as usize] = Some(item);
             }

@@ -32,6 +32,9 @@
 //!
 //! The randoms are process-wide, so clicks, uses and maps run in one test, one after the other, each from a fresh
 //! exact start, as ItemRef does.
+//!
+//! After the clicks and after the uses, the stats the player was awarded are compared with Java's
+//! (`stats_awards.txt.gz`, from tools/java-ref/AwardsRef.java).
 
 mod common;
 #[path = "common/entity_terrain.rs"]
@@ -61,6 +64,9 @@ use std::collections::VecDeque;
 
 // ---- Shared -----------------------------------------------------------------------------------------------------------
 
+/// What the reference players were awarded.
+static AWARDS: Awards = Awards::new();
+
 /// `EntityRef.RefPlayer`: a player that only stands there, with no input.
 struct RefPlayer {
     player: PlayerBase,
@@ -87,6 +93,10 @@ impl Player for RefPlayer {
     }
 
     fn prepare_for_tick(&mut self, _level: &mut Level) {}
+
+    fn award_stat(&mut self, stat: pc_world::stats::PlayerStat, count: i32) {
+        AWARDS.record(stat, count);
+    }
 }
 
 fn ref_player(level: &Level) -> RefPlayer {
@@ -223,6 +233,7 @@ fn run_clicks(m: &mut Mismatches) {
     let (mut name, mut ctx) = (String::new(), String::new());
     let mut drops = VecDeque::new();
     let mut diverged = false;
+    AWARDS.take();
     for line in read_gz("item_clicks.txt.gz").lines() {
         let t: Vec<&str> = line.split(' ').collect();
         let before = m.count;
@@ -288,6 +299,7 @@ fn run_clicks(m: &mut Mismatches) {
             diverged = true;
         }
     }
+    m.whole("the stats awarded in the clicks", &[&java_awards("ItemRef clicks")], &[s(AWARDS.take())]);
 }
 
 // ---- Uses -------------------------------------------------------------------------------------------------------------
@@ -477,6 +489,7 @@ fn run_uses(m: &mut Mismatches) {
     let mut p = ref_player(&level);
     p.base_mut().move_to(0.5, 64.0, 0.5, 0.0, 0.0);
     let mut target = None;
+    AWARDS.take();
     let data = read_gz("item_uses.txt.gz");
     let mut expected: Vec<Expected> = Vec::new();
     for line in data.lines() {
@@ -516,6 +529,7 @@ fn run_uses(m: &mut Mismatches) {
     if !left.is_empty() {
         eprintln!("left to other packages, {} actions differ:\n{}", left.len(), left.join("\n"));
     }
+    m.whole("the stats awarded in the uses", &[&java_awards("ItemRef uses")], &[s(AWARDS.take())]);
 }
 
 // ---- Maps -------------------------------------------------------------------------------------------------------------

@@ -24,6 +24,7 @@ use crate::gamemode::{Ctx, MultiPlayerGameMode};
 use crate::level::{ClientLevel, LevelChange};
 use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
 use crate::player::{KeyboardInput, LocalPlayer, MovementKeys, PlayerEvent};
+use crate::stats::PlayStats;
 use crate::user::User;
 use pc_audio::{ListenerPose, in_hearing_range};
 use pc_core::phys::{HitResult, Vec3};
@@ -212,6 +213,8 @@ pub struct Play {
     pub options_changed: bool,
     pub sounds: Vec<SoundCall>,
     pub window_requests: Vec<WindowRequest>,
+    /// `stats`: the player's stats, and the achievements for the popup.
+    pub stats: PlayStats,
 }
 
 impl Play {
@@ -243,6 +246,7 @@ impl Play {
             options_changed: false,
             sounds: Vec::new(),
             window_requests: Vec::new(),
+            stats: PlayStats::default(),
         }
     }
 
@@ -323,7 +327,8 @@ impl Play {
         player_id: Option<EntityId>,
         link: Option<Arc<ClientLink>>,
     ) {
-        // WP22: `stats.beforeSave(); stats.saveNow()`. WP19: the progress screen.
+        self.stats.save_now();
+        // WP19: the progress screen.
         self.sounds.push(SoundCall::Streaming { name: None, x: 0.0, y: 0.0, z: 0.0 });
         let mut old = self.level.take();
         self.level_replaced = true;
@@ -433,7 +438,8 @@ impl Play {
     /// `setScreen(screen)`: with no screen and no level the title screen (WP19), with a dead player the death screen.
     /// A screen frees the mouse; no screen grabs it.
     pub fn set_screen(&mut self, screen: Option<Screen>) {
-        // WP22: `stats.saveNow()`. WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
+        self.stats.save_now();
+        // WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
         let dead = self.player_ref().is_some_and(|p| p.health <= 0);
         let screen = match screen {
             None if self.level.is_some() && dead => Some(Screen::Death),
@@ -493,7 +499,8 @@ impl Play {
     /// ([`Play::animation_world`], skipped while paused) and the sky (`gameRenderer.tick`).
     pub fn tick(&mut self, mut input: Option<PlayInput<'_>>) {
         self.ticks += 1;
-        // WP22: `stats.tick()`. WP19: `gui.tick()`.
+        self.stats.tick();
+        // WP19: `gui.tick()`.
         self.pick(1.0);
         if !self.pause && self.level.is_some() {
             self.with_game_mode(|gm, ctx| gm.tick(ctx));
@@ -993,6 +1000,9 @@ impl Play {
                 PlayerEvent::ClientMessage(id) => self.chat.push(id),
                 // WP18: `TakeAnimationParticle` flies the item to the player.
                 PlayerEvent::Took { .. } => {}
+                // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).
+                PlayerEvent::AwardStat(stat, count) => self.stats.award_from_player(stat, count),
+                PlayerEvent::InventoryHint => self.stats.inventory_hint(),
             }
         }
         if let Some(gm) = &mut self.game_mode {

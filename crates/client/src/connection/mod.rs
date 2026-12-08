@@ -159,10 +159,8 @@ impl ClientConnection {
                     }
                 });
             }
-            // WP22: `awardServerStat(Stats.getStat(stat), amount)`.
-            P::IncreaseStat { stat, amount } => {
-                let _ = (stat, amount);
-            }
+            // `awardServerStat(Stats.getStat(stat), amount)`.
+            P::IncreaseStat { stat, amount } => play.stats.award_from_server(stat, amount),
             P::ChunkVisibility { x, z, visible } => {
                 if let Some(cl) = &mut play.level {
                     cl.set_chunk_visible(x, z, visible);
@@ -308,7 +306,8 @@ impl ClientConnection {
     /// for the world.
     fn handle_login(&mut self, play: &mut Play, entity: EntityId, seed: i64, dimension: i32) {
         play.game_mode = Some(crate::gamemode::MultiPlayerGameMode::new(play.creative));
-        // WP22: `stats.award(Stats.joinMultiplayer, 1)`.
+        // `stats.award(Stats.joinMultiplayer, 1)`, or singleplayer's world and game (`PlayStats::joined`).
+        play.stats.joined(play.singleplayer);
         let Some(level) = ClientLevel::new(seed, dimension) else {
             tracing::warn!("the server sent dimension {dimension}, which does not exist");
             return;

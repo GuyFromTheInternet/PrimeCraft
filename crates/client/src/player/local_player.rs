@@ -35,6 +35,10 @@ pub enum PlayerEvent {
     ClientMessage(String),
     /// `take(e, count)`: the player picked `item` up. WP18: `TakeAnimationParticle` flies it to the player.
     Took { item: EntityId },
+    /// `awardStat(stat, count)`: play counts it in its stats (`PlayStats::award_from_player`).
+    AwardStat(PlayerStat, i32),
+    /// `aiStep`'s look at "Taking Inventory": play shows how to open the inventory while it is not taken.
+    InventoryHint,
 }
 
 /// See the module docs.
@@ -259,7 +263,8 @@ impl LocalPlayer {
     /// `LocalPlayer.aiStep`'s own part, before `Player.aiStep`: the portal's swirl, the input, the slide when
     /// sneaking, and the pushes out of blocks.
     fn local_ai_step(&mut self, level: &mut Level) {
-        // WP22: the "open your inventory" achievement's popup until it is taken.
+        // The "open your inventory" achievement's popup until it is taken.
+        self.events.push(PlayerEvent::InventoryHint);
         self.o_portal_time = self.portal_time;
         if self.is_inside_portal {
             if !level.is_online && self.riding.is_some() {
@@ -392,10 +397,9 @@ impl Player for LocalPlayer {
         self.events.push(PlayerEvent::ClientMessage(message_id.to_owned()));
     }
 
-    /// Only the statistics the client keeps itself (`localOnly`); the server sends the rest. WP22: count them, and pop
-    /// up achievements whose parent is taken.
+    /// Play counts the statistics the client keeps itself (`PlayStats::award_from_player`); the server sends the rest.
     fn award_stat(&mut self, stat: PlayerStat, count: i32) {
-        let _ = (stat, count);
+        self.events.push(PlayerEvent::AwardStat(stat, count));
     }
 
     /// The server drops what the player throws.

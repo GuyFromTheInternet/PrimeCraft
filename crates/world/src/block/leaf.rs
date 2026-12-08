@@ -214,10 +214,10 @@ impl Block for LeafBlock {
         let shears =
             player.as_player().and_then(|p| p.player().get_selected_item()).is_some_and(|item| item.id == item::SHEARS);
         if !level.is_online && shears {
-            // WP22: player.awardStat(Stats.blockMined[id], 1).
+            crate::stats::award(player, crate::stats::PlayerStat::BlockMined(self.props().id), 1);
             self.pop_resource(level, x, y, z, ItemStack::new(tile::LEAVES, 1, data & 3));
         } else {
-            // WP22: player.awardStat(Stats.blockMined[id], 1) goes first.
+            crate::stats::award(player, crate::stats::PlayerStat::BlockMined(self.props().id), 1);
             self.spawn_resources(level, x, y, z, data);
         }
     }

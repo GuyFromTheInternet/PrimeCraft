@@ -27,6 +27,10 @@
 //!
 //! The fight file is the same without paths: monsters round a player who stands still (`RefPlayer`) see it, chase it,
 //! hit it, shoot at it and swell next to it, for 600 ticks. Explosions do nothing on either side; they are WP11's.
+//!
+//! After each scene the stats its players were awarded are compared with Java's (`stats_awards.txt.gz`, from
+//! tools/java-ref/AwardsRef.java): the fight's player counts its time, its knocked-back walk and flight, the damage
+//! it takes, its death and the items it drops.
 
 mod common;
 #[path = "common/entity_terrain.rs"]
@@ -47,6 +51,9 @@ use pc_world::item::ItemStack;
 use pc_world::level::{Level, LevelInfo};
 
 // ---- The scene -------------------------------------------------------------------------------------------------------
+
+/// What the reference players were awarded.
+static AWARDS: Awards = Awards::new();
 
 /// `EntityRef.RefPlayer`: a player that only stands there, with no input and nothing in its hands.
 struct RefPlayer {
@@ -74,6 +81,10 @@ impl Player for RefPlayer {
     }
 
     fn prepare_for_tick(&mut self, _level: &mut Level) {}
+
+    fn award_stat(&mut self, stat: pc_world::stats::PlayerStat, count: i32) {
+        AWARDS.record(stat, count);
+    }
 }
 
 /// `EntityRef.spawn`: an entity from a spawn line's words.
@@ -192,8 +203,11 @@ fn entity<'a>(level: &'a Level, id: &str) -> &'a dyn Entity {
 #[test]
 fn entities_match_java() {
     let mut m = Mismatches::default();
+    AWARDS.take();
     run_scene("entity_scene.txt.gz", 300, 60, &mut m);
+    m.whole("the stats awarded in the scene", &[&java_awards("EntityRef scene")], &[s(AWARDS.take())]);
     run_scene("entity_fight.txt.gz", 600, 0, &mut m);
+    m.whole("the stats awarded in the fight", &[&java_awards("EntityRef fight")], &[s(AWARDS.take())]);
     m.finish("entities");
 }
 

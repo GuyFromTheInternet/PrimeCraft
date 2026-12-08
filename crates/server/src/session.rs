@@ -69,6 +69,10 @@ impl Session {
                 }
                 ServerboundPacket::KeepAlive { .. } => {}
                 // The rest is the player's, which WP13 ports.
+                // WP11: the server's player implements `Player::award_stat` by sending `IncreaseStat { stat, amount }`
+                // for what `pc_world::stats::increase_stat_for(stat, count)` gives, and its `die` awards
+                // `PlayerStat::Deaths` as singleplayer's `Player.die` did (b1.7.3's `ServerPlayer.die` skipped it, so
+                // multiplayer never counted deaths). docs/reports/WP22.md.
                 other => tracing::trace!("{} sent {}", self.username, pc_protocol::PacketInfo::name(&other)),
             }
         }

@@ -25,7 +25,7 @@ pub fn destroy_block(level: &mut Level, player: &mut LocalPlayer, x: i32, y: i32
         if let Some(mut item) = player.inventory.items[slot].take() {
             item.mine_block(t, x, y, z, player);
             if item.count == 0 {
-                // WP22: `item.snap(player)` awards the item's broken statistic.
+                // Java's `item.snap(player)` here did nothing; `hurt` counted the broken item.
                 player.remove_selected_item();
             } else if player.inventory.items[slot].is_none() {
                 player.inventory.items[slot] = Some(item);

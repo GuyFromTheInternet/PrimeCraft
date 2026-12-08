@@ -76,6 +76,8 @@ found as Java's `Minecraft.getWorkingDirectory` found its own, with the name `pr
 `--game-dir` overrides it, as the harness's `setWorkingDirectory` did. It is not Java's `.minecraft`, so the port
 never writes into the Java game's saves. The client finds it (`pc_client::game_dir`) and gives the integrated server
 its world folder.
+An `--offscreen` run keeps no files unless `--game-dir` is given, so smoke runs never share a world or fill the
+player's folder.
 
 ## Threads
 

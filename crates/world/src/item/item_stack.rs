@@ -9,6 +9,7 @@ use super::{Item, items};
 use crate::block::{Block, Icon};
 use crate::entity::Entity;
 use crate::level::Level;
+use crate::stats::{PlayerStat, award};
 use pc_nbt::CompoundTag;
 use std::fmt;
 
@@ -67,9 +68,13 @@ impl ItemStack {
         self.item().get_icon(self.aux_value)
     }
 
-    /// `useOn`. WP22: award `Stats.itemUsed` when it returns true.
+    /// `useOn`: the item's, counted as a use (`Stats.itemUsed`) when it did something.
     pub fn use_on(&mut self, player: &mut dyn Entity, level: &mut Level, x: i32, y: i32, z: i32, face: i32) -> bool {
-        self.item().use_on(self, player, level, x, y, z, face)
+        let result = self.item().use_on(self, player, level, x, y, z, face);
+        if result {
+            award(player, PlayerStat::ItemUsed(self.id), 1);
+        }
+        result
     }
 
     pub fn get_destroy_speed(&self, block: &dyn Block) -> f32 {
@@ -132,13 +137,15 @@ impl ItemStack {
         self.item().get_max_damage()
     }
 
-    /// Wears the item by `i`. Past its limit it breaks: one fewer in the stack, never below 0, and the damage starts
-    /// over. WP22: a player breaking it is awarded `Stats.itemBroken` first.
+    /// Wears the item by `i`. Past its limit it breaks: a player wearing it counts it (`Stats.itemBroken`), the stack
+    /// has one fewer, never below 0, and the damage starts over.
     pub fn hurt(&mut self, i: i32, entity: Option<&mut dyn Entity>) {
-        let _ = entity;
         if self.is_damageable_item() {
             self.aux_value += i;
             if self.aux_value > self.get_max_damage() {
+                if let Some(entity) = entity {
+                    award(entity, PlayerStat::ItemBroken(self.id), 1);
+                }
                 self.count -= 1;
                 if self.count < 0 {
                     self.count = 0;
@@ -148,16 +155,20 @@ impl ItemStack {
         }
     }
 
-    /// WP22: award `Stats.itemUsed` when the item says it did something.
+    /// `hurtEnemy`: the item's, counted as a use (`Stats.itemUsed`) when it did something.
     pub fn hurt_enemy(&mut self, mob: &mut dyn Entity, player: &mut dyn Entity) {
         let item = self.item();
-        item.hurt_enemy(self, mob, player);
+        if item.hurt_enemy(self, mob, player) {
+            award(player, PlayerStat::ItemUsed(self.id), 1);
+        }
     }
 
-    /// WP22: award `Stats.itemUsed` when the item says it did something.
+    /// `mineBlock`: the item's, counted as a use (`Stats.itemUsed`) when it did something.
     pub fn mine_block(&mut self, tile: i32, x: i32, y: i32, z: i32, player: &mut dyn Entity) {
         let item = self.item();
-        item.mine_block(self, tile, x, y, z, player);
+        if item.mine_block(self, tile, x, y, z, player) {
+            award(player, PlayerStat::ItemUsed(self.id), 1);
+        }
     }
 
     pub fn get_attack_damage(&self, entity: Option<&dyn Entity>) -> i32 {
@@ -215,8 +226,9 @@ impl ItemStack {
         item.tick_in_inventory(self, level, entity, slot, selected);
     }
 
-    /// WP22: award `Stats.itemCrafted` by the count first.
+    /// `crafted`: counted by the stack's count (`Stats.itemCrafted`), then the item's own.
     pub fn crafted(&mut self, level: &mut Level, player: &mut dyn Entity) {
+        award(player, PlayerStat::ItemCrafted(self.id), self.count);
         let item = self.item();
         item.crafted(self, level, player);
     }
