@@ -911,8 +911,8 @@ impl Play {
         }
     }
 
-    /// `LevelRenderer.levelEvent`: the sounds of doors, bows, fizz, records and broken blocks. WP18: the smoke of a
-    /// dispenser (2000) and the bits of a broken block (2001).
+    /// `LevelRenderer.levelEvent`: the sounds of doors, bows, fizz, records and broken blocks, and a dispenser's
+    /// smoke (2000) as particles. WP18: the bits of a broken block (2001).
     fn level_event(&mut self, kind: i32, x: i32, y: i32, z: i32, data: i32) {
         let Some(cl) = &mut self.level else { return };
         let level = &mut cl.level;
@@ -938,10 +938,25 @@ impl Play {
                     None => level.play_streaming_music("", x, y, z),
                 }
             }
+            // The smoke goes to the level's listener like any particle: the level's random is drawn as b1.7.3 drew
+            // it, and WP18 makes the particles in `take_level_changes`.
             2000 => {
-                let xd = data % 3 - 1;
-                let zd = data / 3 % 3 - 1;
-                let _ = (xd, zd);
+                let xd = (data % 3 - 1) as f64;
+                let zd = (data / 3 % 3 - 1) as f64;
+                let xp = x as f64 + xd * 0.6 + 0.5;
+                let yp = y as f64 + 0.5;
+                let zp = z as f64 + zd * 0.6 + 0.5;
+                for _ in 0..10 {
+                    let r = &mut level.random;
+                    let pow = r.next_double() * 0.2 + 0.01;
+                    let x2 = xp + xd * 0.01 + (r.next_double() - 0.5) * zd * 0.5;
+                    let y2 = yp + (r.next_double() - 0.5) * 0.5;
+                    let z2 = zp + zd * 0.01 + (r.next_double() - 0.5) * xd * 0.5;
+                    let xa = xd * pow + r.next_gaussian() * 0.01;
+                    let ya = -0.03 + r.next_gaussian() * 0.01;
+                    let za = zd * pow + r.next_gaussian() * 0.01;
+                    level.add_particle("smoke", x2, y2, z2, xa, ya, za);
+                }
             }
             2001 => {
                 let tile_id = data & 0xFF;
@@ -958,6 +973,7 @@ impl Play {
                         pitch: sound.get_pitch() * 0.8,
                     });
                 }
+                // WP18: `particleEngine.destroy(x, y, z, data & 0xFF, data >> 8 & 0xFF)`.
             }
             _ => {}
         }
