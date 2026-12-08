@@ -264,14 +264,27 @@ impl RandomLevelSource {
     /// `getChunk(xOffs, zOffs)`'s terrain: biomes, heights, surfaces and caves. The chunk's biomes, temperatures and
     /// downfalls are left in `scratch.biome_block`.
     pub fn get_chunk(&self, scratch: &mut TerrainScratch, x_offs: i32, z_offs: i32, blocks: &mut ChunkBlocks) {
-        let mut random = JavaRandom::new(
+        self.get_chunk_with(scratch, &mut JavaRandom::new(0), x_offs, z_offs, blocks);
+    }
+
+    /// [`Self::get_chunk`] drawing from `random`, which it reseeds first, as Java's did with the source's own random.
+    /// Population shares that random (WP09: `crate::population`), so it needs the state the terrain leaves it in.
+    pub fn get_chunk_with(
+        &self,
+        scratch: &mut TerrainScratch,
+        random: &mut JavaRandom,
+        x_offs: i32,
+        z_offs: i32,
+        blocks: &mut ChunkBlocks,
+    ) {
+        random.set_seed(
             (x_offs as i64).wrapping_mul(341873128712).wrapping_add((z_offs as i64).wrapping_mul(132897987541)),
         );
         blocks.fill(0);
         let TerrainScratch { biome_block, noise } = scratch;
         self.biome_source.get_biome_block(biome_block, x_offs.wrapping_mul(16), z_offs.wrapping_mul(16), 16, 16);
         self.prepare_heights(noise, x_offs, z_offs, blocks, biome_block);
-        self.build_surfaces(noise, &mut random, x_offs, z_offs, blocks, &biome_block.biomes);
+        self.build_surfaces(noise, random, x_offs, z_offs, blocks, &biome_block.biomes);
         self.cave_feature.apply(self.seed, x_offs, z_offs, blocks);
     }
 
