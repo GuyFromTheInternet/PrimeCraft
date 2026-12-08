@@ -30,6 +30,12 @@ pub trait LevelListener: Send {
 
     fn entity_added(&mut self, entity: &dyn Entity) {}
 
+    /// [`LevelListener::entity_added`] with the entity open to change, which the level calls. The server's tracker
+    /// needs it: b1.7.3's moved a dropped item onto the packet's grid of 32nds as it sent the item (WP11).
+    fn entity_added_mut(&mut self, entity: &mut dyn Entity) {
+        self.entity_added(entity);
+    }
+
     fn entity_removed(&mut self, entity: &dyn Entity) {}
 
     fn sky_color_changed(&mut self) {}
@@ -48,4 +54,8 @@ pub trait LevelListener: Send {
     /// ([`Level::explode`](crate::level::Level::explode)). The server sends the `Explode` packet to the players within
     /// 64 blocks, as `ServerLevel.explode` did.
     fn explode(&mut self, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {}
+
+    /// `tileEvent(x, y, z, b0, b1)`: a block's event (a note, a piston, a chest's lid), which the server's level sends
+    /// to the players near it (WP11).
+    fn tile_event(&mut self, x: i32, y: i32, z: i32, b0: i32, b1: i32) {}
 }

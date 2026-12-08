@@ -2,7 +2,7 @@
 //! loop through the same `incoming` channel the integrated server's in-memory link does.
 
 use crate::net::{AcceptorConfig, ConnectionAcceptor};
-use crate::server::MinecraftServer;
+use crate::server::{MinecraftServer, ServerOptions};
 use crate::stats::Stats;
 use pc_protocol::WorldSettings;
 use std::io::BufRead;
@@ -36,7 +36,11 @@ pub fn run_dedicated(settings: WorldSettings, address: SocketAddr) -> std::io::R
         console_stop.store(true, Ordering::Release);
     });
 
-    MinecraftServer::new(settings, incoming, stats).run(&stop);
+    let world_dir = std::path::PathBuf::from(&settings.name);
+    match MinecraftServer::new(ServerOptions::dedicated(settings, world_dir), incoming, stats) {
+        Ok(server) => server.run(&stop),
+        Err(e) => tracing::error!("the world could not be opened: {e}"),
+    }
     acceptor.stop();
     Ok(())
 }

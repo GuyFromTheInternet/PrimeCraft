@@ -178,4 +178,8 @@ impl SavedDataStore for SavedDataStorage {
     fn get_next_saved_data_id(&mut self, id: &str) -> i32 {
         self.get_next_id(id)
     }
+
+    fn save_all(&mut self) {
+        self.save();
+    }
 }
