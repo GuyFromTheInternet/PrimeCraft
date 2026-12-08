@@ -40,7 +40,7 @@ use pc_world::level::{EntityArena, Level};
 use pc_worldgen::population::LevelGenerator;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, Instant};
 
 /// One tick: b1.7.3's 50 ms.
@@ -160,6 +160,8 @@ pub struct MinecraftServer {
     commands: (Sender<QueuedCommand>, Receiver<QueuedCommand>),
     /// The `stop` command was given: the loop ends after this tick.
     stop_requested: bool,
+    /// Singleplayer: how many chunks round the camera its client draws, as the client last said (0: not yet).
+    client_view: Option<Arc<AtomicI32>>,
 }
 
 impl MinecraftServer {
@@ -230,6 +232,7 @@ impl MinecraftServer {
             properties: None,
             commands: crossbeam_channel::unbounded(),
             stop_requested: false,
+            client_view: None,
         };
         if server.options.kind == ServerKind::Dedicated || start_dimension == -1 {
             server.add_nether();
@@ -499,9 +502,44 @@ impl MinecraftServer {
         }
     }
 
+    /// Singleplayer: the view follows what the client says it draws ([`pc_protocol::LocalServer::set_view_distance`]).
+    pub fn follow_client_view(&mut self, chunks: Arc<AtomicI32>) {
+        self.client_view = Some(chunks);
+    }
+
+    /// Singleplayer's view reaches one chunk past what its client draws, as the view is placed again only once the
+    /// player has gone 8 blocks, and the renderer's sections once it has gone 4. b1.7.3's single-player game made
+    /// every chunk its renderer asked for.
+    fn follow_view(&mut self) {
+        let Some(chunks) = self.client_view.as_ref().map(|c| c.load(Ordering::Acquire)) else { return };
+        if chunks <= 0 {
+            return;
+        }
+        let radius = chunks + 1;
+        let mut works = Vec::new();
+        {
+            let mut hub = self.hub.lock();
+            let Hub { players, view_maps, .. } = &mut *hub;
+            for (d, map) in view_maps.iter_mut().enumerate() {
+                if map.view_radius() != radius {
+                    let mut work = ChunkWork::default();
+                    map.set_view_radius(radius, players, &mut work);
+                    works.push((d, work));
+                }
+            }
+        }
+        for (d, work) in works {
+            let li = self.level_index(if d == 1 { -1 } else { 0 });
+            if dim_index(self.levels[li].dimension()) == d {
+                self.do_chunk_work(li, work);
+            }
+        }
+    }
+
     /// One tick of the whole server.
     pub fn tick(&mut self) {
         self.tick_count += 1;
+        self.follow_view();
         if !(self.is_integrated() && self.paused) {
             for i in 0..self.levels.len() {
                 if self.runs(i) {

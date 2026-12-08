@@ -37,6 +37,7 @@ use pc_render::map_drawer::MapPicture;
 use pc_render::particle::{NoParticles, ParticleLayers};
 use pc_render::ptexture::AnimationContext;
 use pc_render::sky::{NeutralLight, SkyCamera, SkyLevel, SkyLevelState, SkyOptions};
+use pc_render::terrain::terrain_renderer::view_radius_chunks;
 use pc_render::tesselator::Tesselator;
 use pc_render::textures::Textures;
 use pc_render::weather::weather_renderer::WeatherRenderer;
@@ -221,6 +222,7 @@ impl Client {
         let offscreen = matches!(output, Output::Offscreen { .. });
         sound.init(if offscreen { SoundOptions::OFF } else { sound_options(&options) });
         let (server, connection) = launcher(&config.world).map_err(ClientError::Server)?;
+        server.set_view_distance(view_radius_chunks(options.view_distance));
         connection
             .send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: config.world.username.clone() })
             .map_err(|e| ClientError::Server(e.to_string()))?;
@@ -431,6 +433,9 @@ impl Client {
     /// Draws a frame at partial tick `a`, after `GameRenderer.renderLevel`'s `pick(a)`.
     pub fn render(&mut self, a: f32) {
         self.drawing.sync_with(&mut self.play);
+        if let Some(server) = &self.server {
+            server.set_view_distance(view_radius_chunks(self.play.options.view_distance));
+        }
         self.play.pick(a);
         match &mut self.output {
             Output::Window { window, surface } => {
