@@ -22,7 +22,6 @@
 //! A chunk asked for at once ([`ServerChunkCache::create`]) while it is on its way is read or made there and then, and
 //! the late copy is dropped.
 
-use crate::java_hash_set::JavaHashSet;
 use crossbeam_channel::{Receiver, Sender, unbounded};
 use parking_lot::Mutex;
 use pc_core::JavaRandom;
@@ -32,6 +31,7 @@ use pc_storage::chunk::{ChunkData, ChunkStorage, finish_load, save_in_level};
 use pc_world::chunk::LevelChunk;
 use pc_world::dimension::{DimensionKind, SpawnLevel};
 use pc_world::level::Level;
+use pc_world::level::java_hash_set::{JavaHash, JavaHashSet};
 use pc_worldgen::population::{LevelGenerator, MissingChunks};
 use pc_worldgen::{ChunkGenerator, TerrainScratch, new_chunk_blocks};
 use std::cell::RefCell;
@@ -106,7 +106,7 @@ pub struct ServerChunkCache {
 #[derive(Copy, Clone, PartialEq, Eq, Debug)]
 struct UnloadKey(ChunkPos);
 
-impl crate::java_hash_set::JavaHash for UnloadKey {
+impl JavaHash for UnloadKey {
     fn java_hash_code(&self) -> i32 {
         ChunkPos::java_hash(self.0.x, self.0.z)
     }

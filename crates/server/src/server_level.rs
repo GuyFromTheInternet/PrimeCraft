@@ -10,7 +10,6 @@
 
 use crate::chunk_cache::{CacheKind, FindingSpawn, ServerChunkCache, ensure_at};
 use crate::hub::HubRef;
-use crate::java_hash_set::JavaHashSet;
 use crate::server_level_listener::ServerLevelListener;
 use crate::server_player::ServerPlayer;
 use pc_core::pos::ChunkPos;
@@ -24,6 +23,7 @@ use pc_world::block::blocks;
 use pc_world::entity::Entity;
 use pc_world::entity::lightning::Lightning;
 use pc_world::ids::block as tile;
+use pc_world::level::JavaHashSet;
 use pc_world::level::Level;
 use pc_world::light::light_layer::LightLayer;
 

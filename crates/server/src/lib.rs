@@ -9,7 +9,6 @@ pub mod chunk_cache;
 pub mod dedicated;
 pub mod hub;
 pub mod integrated;
-pub mod java_hash_set;
 pub mod net;
 pub mod player_packet_listener;
 pub mod player_view_map;

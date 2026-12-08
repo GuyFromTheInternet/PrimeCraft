@@ -16,7 +16,6 @@
 //! identity, an order no port can follow.
 
 use crate::hub::HubPlayer;
-use crate::java_hash_set::JavaHashSet;
 use crate::server_player::ServerPlayer;
 use pc_core::{EntityId, java::f2b, mth};
 use pc_protocol::packet::{Animation, ClientboundPacket, Delta, EntityData, NetItem, Rotation, object};
@@ -28,6 +27,7 @@ use pc_world::entity::projectile::arrow::Arrow;
 use pc_world::entity::projectile::fireball::Fireball;
 use pc_world::entity::{Entity, EntityKind, entity_io};
 use pc_world::ids::block;
+use pc_world::level::JavaHashSet;
 use std::collections::HashMap;
 
 /// How b1.7.3 tracked a class of entity: range in blocks, ticks between moves, and whether motion is sent.
