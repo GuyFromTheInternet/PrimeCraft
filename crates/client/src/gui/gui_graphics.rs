@@ -8,6 +8,7 @@
 //! GPU when there is one ([`GuiGpu`]) and written down when a log is kept ([`GuiCall`]): tests lay screens out and
 //! draw them with no GPU, and compare what they drew with what the Java game's classes drew.
 
+use super::placeholders::GuiTextures;
 use pc_render::entity::item::ItemRenderer;
 use pc_render::entity::{EntityRenderDispatcher, item_icon_rect};
 use pc_render::font::Font;
@@ -55,9 +56,17 @@ pub struct GuiGpu<'a> {
     pub entities: &'a mut EntityRenderDispatcher,
     /// How blocks are drawn in slots.
     pub mesh: MeshSettings,
+    /// The interface's textures, with placeholders of their own shape where there are no files.
+    pub gui_textures: &'a mut GuiTextures,
 }
 
 impl GuiGpu<'_> {
+    /// `textures.bind(textures.loadTexture(path))`, with the interface's placeholders.
+    pub fn bind(&mut self, path: &str) {
+        let id = self.gui_textures.load(self.textures, path);
+        self.textures.bind(self.rs, id);
+    }
+
     /// The item renderer for slots.
     pub fn items(&self) -> &ItemRenderer {
         self.entities.item_renderer()
@@ -175,8 +184,7 @@ impl<'a> GuiGraphics<'a> {
     ) {
         self.note(|| GuiCall::BlitImage { path: path.to_string(), image_w, image_h, u, v, x, y, w, h });
         let Some(g) = &mut self.gpu else { return };
-        let id = g.textures.load_texture(path);
-        g.textures.bind(g.rs, id);
+        g.bind(path);
         let u0 = u as f32 / image_w as f32;
         let u1 = (u + w) as f32 / image_w as f32;
         let v0 = v as f32 / image_h as f32;
@@ -188,8 +196,7 @@ impl<'a> GuiGraphics<'a> {
     pub fn bind_texture(&mut self, path: &str) {
         self.note(|| GuiCall::Bind { path: path.to_string() });
         let Some(g) = &mut self.gpu else { return };
-        let id = g.textures.load_texture(path);
-        g.textures.bind(g.rs, id);
+        g.bind(path);
     }
 
     /// `GuiComponent.blit`: the part (sx, sy, w, h) of the bound texture, taken as 256 by 256, at (x, y).
@@ -220,7 +227,7 @@ impl<'a> GuiGraphics<'a> {
         let (rs, t) = (&mut *g.rs, &mut *g.t);
         rs.disable_lighting();
         rs.disable_fog();
-        let id = g.textures.load_texture(path);
+        let id = g.gui_textures.load(g.textures, path);
         g.textures.bind(rs, id);
         rs.color(1.0, 1.0, 1.0, 1.0);
         let [x0, y0, x1, y1] = rect;

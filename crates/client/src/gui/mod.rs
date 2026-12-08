@@ -26,6 +26,7 @@ pub mod gui_message;
 pub mod in_bed_screen;
 pub mod inventory;
 pub mod pause_screen;
+pub mod placeholders;
 pub mod receiving_level_screen;
 pub mod screen;
 pub mod screen_particle;

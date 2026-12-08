@@ -96,6 +96,8 @@ pub struct LevelRenderer {
     pub destroy_progress: f32,
     /// `noEntityRenderFrames`: frames left, after the grid is made, before entities are drawn.
     no_entity_render_frames: i32,
+    /// WP19: `totalEntities`, `renderedEntities` and `culledEntities` of the last frame, for the debug screen.
+    entity_counts: (i32, i32, i32),
     /// WP16: the light round the camera, which changed blocks are read into again (`lightVolume`).
     light_volume: LightVolume,
 }
@@ -125,6 +127,7 @@ impl LevelRenderer {
             all_changed: false,
             destroy_progress: 0.0,
             no_entity_render_frames: 2,
+            entity_counts: (0, 0, 0),
             light_volume: LightVolume::new(),
         }
     }
@@ -520,6 +523,13 @@ impl LevelRenderer {
     /// "C: drawn/total. F: out of view, E: empty".
     pub fn gather_stats1(&self) -> String {
         self.terrain.gather_stats()
+    }
+
+    /// WP19: `gatherStats2`, the entities drawn last frame: "E: drawn/total. B: culled, I: invisible". b1.7.3 never
+    /// counted any culled, so B is 0.
+    pub fn gather_stats2(&self) -> String {
+        let (total, rendered, culled) = self.entity_counts;
+        format!("E: {rendered}/{total}. B: {culled}, I: {}", total - culled - rendered)
     }
 
     /// What building and keeping the terrain costs, for the debug screen.

@@ -100,6 +100,8 @@ struct Drawing {
     options: SkyOptions,
     /// `options.gamma`: the Brightness option.
     gamma: f32,
+    /// The interface's textures, with its placeholders.
+    gui_textures: crate::gui::placeholders::GuiTextures,
     /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
     gui_depth: Option<(wgpu::TextureView, u32, u32)>,
     /// `fpsString`, for the debug screen.
@@ -209,6 +211,7 @@ impl Client {
             waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             options: sky_options(&options),
             gamma: options.gamma,
+            gui_textures: Default::default(),
             gui_depth: None,
             fps_string: String::new(),
             settle_vignette: matches!(output, Output::Offscreen { .. }),
@@ -723,6 +726,7 @@ impl Drawing {
             t: &mut self.t,
             entities: &mut self.entities,
             mesh,
+            gui_textures: &mut self.gui_textures,
         };
         let g = &mut GuiGraphics::new(&self.font, gpu);
         if play.level.is_some() && (!play.options.hide_gui || play.screen.is_some()) {
@@ -787,7 +791,7 @@ impl Drawing {
             hud.debug = Some(DebugLines {
                 fps: self.fps_string.clone(),
                 stats1: self.renderer.gather_stats1(),
-                stats2: self.renderer.gather_terrain_stats(),
+                stats2: self.renderer.gather_stats2(),
                 stats3: format!("P: {particles}. T: All: {}", cl.level.entities.len()),
                 stats4: String::new(),
                 light_volume: self.renderer.light_volume().gather_stats(),

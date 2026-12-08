@@ -293,8 +293,7 @@ impl Gui {
         g.color(self.tbr, self.tbr, self.tbr, 1.0);
         let rect = [0.0, 0.0, w as f64, h as f64];
         if let Some(gpu) = g.gpu() {
-            let id = gpu.textures.load_texture("%blur%/misc/vignette.png");
-            gpu.textures.bind(gpu.rs, id);
+            gpu.bind("%blur%/misc/vignette.png");
             uv_quad(gpu, rect, -90.0, [0.0, 0.0, 1.0, 1.0]);
         }
         g.depth_mask(true);
