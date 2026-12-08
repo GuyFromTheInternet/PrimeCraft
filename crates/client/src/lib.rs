@@ -7,6 +7,7 @@
 pub mod app;
 pub mod config;
 pub mod connection;
+pub mod crash_report;
 pub mod game;
 pub mod game_dir;
 pub mod gamemode;
@@ -16,6 +17,7 @@ pub mod mouse_handler;
 pub mod options;
 pub mod particle;
 pub mod player;
+pub mod screenshot;
 pub mod stats;
 pub mod timer;
 pub mod user;

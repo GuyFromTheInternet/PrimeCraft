@@ -26,7 +26,7 @@
 //! - `reload`: each `nbt0` and `nbt` tag loaded back (`EntityIO.loadStatic`) and saved again.
 //!
 //! The fight file is the same without paths: monsters round a player who stands still (`RefPlayer`) see it, chase it,
-//! hit it, shoot at it and swell next to it, for 600 ticks. Explosions do nothing on either side; they are WP11's.
+//! hit it, shoot at it, and swell and explode next to it (WP11b's `Level::explode`), for 600 ticks.
 //!
 //! After each scene the stats its players were awarded are compared with Java's (`stats_awards.txt.gz`, from
 //! tools/java-ref/AwardsRef.java): the fight's player counts its time, its knocked-back walk and flight, the damage

@@ -46,6 +46,7 @@ mimalloc = { version = "0.1", default-features = false }
 cpal = "0.18"                                  # the sound device: opens the output and runs its callback thread (pc-audio mixes)
 lewton = "0.10"                                # Ogg Vorbis decoding in pure Rust: the user's .ogg and .mus sounds
 hound = "3.5"                                  # WAV decoding, and writing test tones
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] } # local time as Java's date formats gave it: screenshot names, crash reports, the world list's dates
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"

@@ -16,6 +16,9 @@ pub use crate::java_math::{cos, sin};
 /// `Float.parseFloat` (`java_num.rs`).
 pub use crate::java_num::{digit, double_to_string, float_to_string, parse_float, parse_int, parse_int_utf16};
 
+/// Java's UTF-8 decoding, malformed input replaced as `InputStreamReader` replaces it (`java_text.rs`).
+pub use crate::java_text::decode_utf8;
+
 /// `java.util.Random`, exactly: the same 48-bit linear congruential generator and the same algorithm in every method,
 /// so the same seed gives the same numbers as b1.7.3.
 #[derive(Clone, Debug)]
