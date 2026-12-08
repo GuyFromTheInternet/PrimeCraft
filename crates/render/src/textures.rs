@@ -109,10 +109,13 @@ pub struct Textures {
 }
 
 impl Textures {
-    /// A texture manager drawing on the render system's device, reading through `assets`. The atlases have no
-    /// registrars yet: blocks, items and particles add theirs ([`Textures::atlas_mut`]).
+    /// A texture manager drawing on the render system's device, reading through `assets`. The particle atlas has its
+    /// sprites' registrar; blocks and items add theirs ([`Textures::atlas_mut`]).
     pub fn new(rs: &RenderSystem, assets: Assets) -> Self {
         let max_size = rs.device.limits().max_texture_dimension_2d.min(i32::MAX as u32) as i32;
+        let mut particle_atlas = Stitched::new(texture_atlas::PARTICLES);
+        // The particles' sprites, as the Java's constructor added them (WP18).
+        particle_atlas.atlas.add_registrar(crate::particle::particle_sprites::register_icons);
         Self {
             up: Uploader {
                 device: rs.device.clone(),
@@ -127,7 +130,7 @@ impl Textures {
             anaglyph3d: false,
             block_atlas: Stitched::new(texture_atlas::BLOCKS),
             item_atlas: Stitched::new(texture_atlas::ITEMS),
-            particle_atlas: Stitched::new(texture_atlas::PARTICLES),
+            particle_atlas,
             id_map: HashMap::new(),
             loaded: Vec::new(),
             pixels_map: HashMap::new(),

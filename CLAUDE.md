@@ -58,7 +58,9 @@ window, so screenshots can be taken and looked at.
    `pc_assets::reference`), so both games draw with the same pixels. This is temporary and local:
    - never copy those files into this repository;
    - never commit them, or screenshots made with them;
-   - every test must pass without them.
+   - every test must pass without them;
+   - it stays until the user has compared the port's pictures with the Java game themselves and says to remove it.
+     No package removes it.
 2. **Gameplay is faithful.** Same seed, same world. Same inputs and same random numbers, same results. Port statement
    by statement (PORTING.md), keep b1.7.3's quirks, and prove it with parity tests against the JVM. Redesign only what
    the port map marks `redesign` or `replace`, and then match the observable result.

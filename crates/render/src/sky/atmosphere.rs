@@ -14,6 +14,7 @@ use super::sky_math::{clamp, lerp, luminance, mix, set, smooth};
 use super::star_field::YEAR_DAYS;
 use super::{SkyCamera, SkyLevel, SkyOptions, SkySound, WorldLightColor};
 use crate::gpu::frame_uniforms::FrameUniforms;
+use crate::weather::wind::Wind;
 use pc_core::{JavaRandom, mth};
 use pc_world::biome::{Biome, BiomeId};
 use std::f32::consts::PI;
@@ -162,12 +163,8 @@ pub struct Atmosphere {
     pub wind_x: f32,
     pub wind_z: f32,
     pub wind_strength: f32,
-    // WP18: `Wind air`, the wind near the ground that particles, leaves, snow and rain drift in. Until it is ported
-    // these hold what the Java handed `air.tick(wind, angle)` each tick; WP18 replaces them with the `Wind` itself.
-    /// The wind's strength handed to the near-ground wind this tick.
-    pub air_wind: f32,
-    /// The wind's way, in radians from +x, handed to the near-ground wind this tick.
-    pub air_angle: f32,
+    /// `air`: the wind in the open two metres up, gusting, that particles, leaves, snow and rain drift in (WP18).
+    pub air: Wind,
     pub cloud_offset_x: f64,
     pub cloud_offset_z: f64,
     /// The game time in ticks, with the fraction of the frame: for anything that moves on its own.
@@ -258,8 +255,7 @@ impl Atmosphere {
             wind_x: 0.0,
             wind_z: 0.0,
             wind_strength: 0.0,
-            air_wind: 0.0,
-            air_angle: 0.0,
+            air: Wind::new(),
             cloud_offset_x: 0.0,
             cloud_offset_z: 0.0,
             time: 0.0,
@@ -353,9 +349,7 @@ impl Atmosphere {
         let speed = 0.03 * (1.0 + self.wind * 4.0);
         self.cloud_x += (mth::cos(angle) * speed) as f64;
         self.cloud_z += (mth::sin(angle) * speed) as f64;
-        // WP18: self.air.tick(self.wind, angle);
-        self.air_wind = self.wind;
-        self.air_angle = angle;
+        self.air.tick(self.wind, angle);
 
         self.o_wetness = self.wetness;
         self.wetness = self.wetness_target(level, self.wetness);

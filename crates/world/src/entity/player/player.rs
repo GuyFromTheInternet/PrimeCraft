@@ -303,6 +303,12 @@ pub trait Player: Mob {
     fn is_pvp_on(&self) -> bool {
         false
     }
+
+    /// `setDefaultHeadHeight`: the eyes back at their height when it gets up. The client's remote players keep theirs
+    /// at their feet (WP13).
+    fn set_default_head_height(&mut self) {
+        self.player_mut().set_default_head_height();
+    }
 }
 
 /// Implements [`Entity::as_mob`], [`Entity::as_player`] and their `_mut`s for a player class.
@@ -906,7 +912,7 @@ pub fn player_stop_sleep_in_bed(
     save_respawn_point: bool,
 ) {
     p.base_mut().set_size(0.6, 1.8);
-    p.player_mut().set_default_head_height();
+    p.set_default_head_height();
     let bed_position = p.player().bed_position;
     if let Some(bed) = bed_position {
         if level.get_tile(bed.x, bed.y, bed.z) == tile::BED {

@@ -140,6 +140,13 @@ impl EntityArena {
         self.graveyard.insert(entity.id(), Grave { entity: Some(entity), buried_at: self.ticks });
     }
 
+    /// Takes a buried entity out of its grave for good, so it can join the level again: the client's level (WP13)
+    /// adds back entities the server still has that left with their chunk, as b1.7.3's `MultiPlayerLevel` re-added
+    /// the same objects.
+    pub fn unbury(&mut self, id: EntityId) -> Option<Box<dyn Entity>> {
+        self.graveyard.remove(&id).and_then(|g| g.entity)
+    }
+
     /// Counts an entity tick, and empties the graves older than [`GRAVE_TICKS`] whose entity is not in `players`
     /// (`Level.players`, which keeps a dead player until it respawns) or taken out.
     pub fn tick_graveyard(&mut self, players: &[EntityId]) {
