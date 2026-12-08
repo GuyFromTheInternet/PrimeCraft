@@ -70,6 +70,14 @@ The client predicts only what b1.7.3's multiplayer client predicted: its own pla
 server, as b1.7.3 did. Everything else it draws comes from the server, interpolated between ticks the way b1.7.3's
 multiplayer client interpolates.
 
+**The game's folder** holds the worlds (`saves/`), the stats (`stats/`), the options and the player's pack. It is
+`run/` in the folder the game is started from: `cargo run` in the project folder keeps everything in the project's
+`run/`, which git ignores (`pc_client::game_dir`). The user wanted the game's files inside the project, not in a
+per-user folder such as Java's `.minecraft` under `APPDATA`; they also never mix with the Java game's.
+`--game-dir` chooses another folder, as the harness's `setWorkingDirectory` did. The client gives the integrated
+server its world folder, `run/saves/<world>`. An `--offscreen` run keeps no files unless `--game-dir` is given, so
+smoke runs never share a world or fill the player's folder.
+
 ## Threads
 
 **The game's process**

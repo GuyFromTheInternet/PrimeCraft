@@ -1,5 +1,7 @@
+import com.mojang.nbt.CompoundTag;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Options;
@@ -8,6 +10,7 @@ import net.minecraft.client.gui.Screen;
 import net.minecraft.client.multiplayer.ClientConnection;
 import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.client.multiplayer.MultiPlayerLevel;
+import net.minecraft.client.multiplayer.MultiplayerLocalPlayer;
 import net.minecraft.client.multiplayer.ReceivingLevelScreen;
 import net.minecraft.client.player.KeyboardInput;
 import net.minecraft.client.player.LocalPlayer;
@@ -20,7 +23,15 @@ import net.minecraft.network.packet.AnimatePacket;
 import net.minecraft.network.packet.BlockRegionUpdatePacket;
 import net.minecraft.network.packet.ChunkTilesUpdatePacket;
 import net.minecraft.network.packet.ChunkVisibilityPacket;
+import net.minecraft.network.packet.ContainerAckPacket;
+import net.minecraft.network.packet.ContainerClickPacket;
+import net.minecraft.network.packet.ContainerClosePacket;
+import net.minecraft.network.packet.ContainerOpenPacket;
+import net.minecraft.network.packet.ContainerSetContentPacket;
+import net.minecraft.network.packet.ContainerSetDataPacket;
+import net.minecraft.network.packet.ContainerSetSlotPacket;
 import net.minecraft.network.packet.EntityEventPacket;
+import net.minecraft.network.packet.ItemDataPacket;
 import net.minecraft.network.packet.MoveEntityPacket;
 import net.minecraft.network.packet.MovePlayerPacket;
 import net.minecraft.network.packet.Packet;
@@ -30,17 +41,35 @@ import net.minecraft.network.packet.SetEquippedItemPacket;
 import net.minecraft.network.packet.SetHealthPacket;
 import net.minecraft.network.packet.SetSpawnPositionPacket;
 import net.minecraft.network.packet.SetTimePacket;
+import net.minecraft.network.packet.SignUpdatePacket;
 import net.minecraft.network.packet.TeleportEntityPacket;
 import net.minecraft.network.packet.TileUpdatePacket;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.Container;
+import net.minecraft.world.inventory.AbstractContainerMenu;
+import net.minecraft.world.inventory.ContainerMenu;
+import net.minecraft.world.inventory.CraftingMenu;
+import net.minecraft.world.inventory.FurnaceMenu;
+import net.minecraft.world.inventory.TrapMenu;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemInstance;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.level.storage.MapSavedData;
+import net.minecraft.world.level.storage.SavedDataStorage;
 import net.minecraft.world.level.tile.Tile;
+import net.minecraft.world.level.tile.entity.DispenserTileEntity;
+import net.minecraft.world.level.tile.entity.FurnaceTileEntity;
+import net.minecraft.world.level.tile.entity.MobSpawnerTileEntity;
+import net.minecraft.world.level.tile.entity.SignTileEntity;
+import net.minecraft.world.level.tile.entity.TileEntity;
 
 /**
  * Prints reference data for pc-client's scripted-server test (crates/client/tests/client_play.rs): b1.7.3's own
  * ClientConnection handlers, on a MultiPlayerLevel, fed a script of packets from a pretend server, ticked as
  * Minecraft.tick ticked a multiplayer client. After each tick, every entity in the level and the local player's
- * health, as the handlers and the entity ticks left them; and every packet the client sent.
+ * health, as the handlers and the entity ticks left them; and every packet the client sent. Then signs, a spawner,
+ * the inventory, a chest, a furnace and a workbench opened and clicked as the player clicks in their screens, and a
+ * map: after each tick, the block entities, the menus and the stack on the cursor.
  *
  * It needs LocalPlayerRef.java and EntityRef.java next to it, and the agent in agent/ (build it as
  * agent/EntityRefAgent.java says):
@@ -58,6 +87,16 @@ import net.minecraft.world.level.tile.Tile;
  * the local player read; its network connection writes down what is sent. The login runs handleLogin's statements
  * and Minecraft.setLevel's multiplayer ones without the renderer, the sounds and the statistics.
  *
+ * b1.7.3's container screens cannot be made here: their class holds an ItemRenderer, which needs LWJGL. MenuScreen
+ * stands in for them and does what they did to the player: the menu their constructors made (LocalPlayer's open
+ * methods, here RefPlayer's), init making it the player's open one (AbstractContainerScreen.init), and removed when
+ * the screen goes (AbstractContainerScreen.removed, and CraftingScreen.removed, which lets its menu hear it).
+ * Minecraft.setScreen's part that matters to them is RefMinecraft's.
+ *
+ * b1.7.3's multiplayer had no packet for a block entity's state but signs'. The port's BlockEntityData stands for
+ * what singleplayer's client saw: the server's block entity. Here the pretend server's tag is loaded into the block
+ * entity at its place, as the port's handler does.
+ *
  * Lines:
  *   login ID SEED TIME SX SY SZ        the server's login, then its spawn point and time (one packet in the port)
  *   pk KIND ...                        a packet the server sends; read at the client's next tick
@@ -67,6 +106,18 @@ import net.minecraft.world.level.tile.Tile;
  *   pl HEALTH HURTTIME INVULNERABLETIME   the local player after the tick
  *   time T                             the level's time after the tick
  *   tile X Y Z ID DATA                 a block at the end
+ *   click SLOT BUTTON SHIFT            the player clicks a slot of the open menu's screen (between ticks)
+ *   clicked ITEM                       what handleInventoryMouseClick returned
+ *   playerclose                        the player closes the container's screen (between ticks)
+ *   sent click CID SLOT BUTTON UID SHIFT ID COUNT AUX, sent ack CID UID ACCEPTED, sent close CID
+ *   be X Y Z KIND ...                  each block entity in the level's list after the tick: a spawner's mob, delay
+ *                                      and spin, a sign's lines
+ *   inv SLOT:ITEM ...                  the inventory menu's slots that hold something, after the tick
+ *   carried ITEM                       the stack on the cursor
+ *   menu CID KIND SLOT:ITEM ...        the open menu, when it is not the inventory's
+ *   furnace TICKCOUNT LITTIME LITDURATION   the open furnace menu's furnace
+ *   map AUX HASH TYPE,X,Z,ROT ...      a map's data: Arrays.hashCode of its colours, and its markers
+ * An ITEM is ID:COUNT:AUX:POPTIME, or - for none.
  */
 public class ClientPlayRef {
     static final StringBuilder out = new StringBuilder();
@@ -94,8 +145,58 @@ public class ClientPlayRef {
         public void onCrash(net.minecraft.client.CrashReport report) {
         }
 
+        /** Minecraft.setScreen's part that matters to a container screen: the old one removed, the new one's init. */
         public void setScreen(Screen screen) {
+            if (this.screen instanceof MenuScreen) {
+                this.screen.removed();
+            }
             this.screen = screen;
+            if (screen instanceof MenuScreen) {
+                screen.init(this, 427, 240);
+            }
+        }
+    }
+
+    /** A container screen, as far as the player sees it (see the class comment). */
+    static class MenuScreen extends Screen {
+        final AbstractContainerMenu menu;
+
+        MenuScreen(AbstractContainerMenu menu) {
+            this.menu = menu;
+        }
+
+        public void init() {
+            this.minecraft.player.containerMenu = this.menu;
+        }
+
+        public void removed() {
+            this.minecraft.gameMode.handleCloseInventory(this.menu.containerId, this.minecraft.player);
+            if (this.menu instanceof CraftingMenu) {
+                this.menu.removed(this.minecraft.player);
+            }
+        }
+    }
+
+    /** MultiplayerLocalPlayer whose container screens are MenuScreens, made as LocalPlayer's open methods made theirs. */
+    static class RefPlayer extends MultiplayerLocalPlayer {
+        RefPlayer(Minecraft minecraft, Level level, User user, ClientConnection connection) {
+            super(minecraft, level, user, connection);
+        }
+
+        public void openContainer(Container container) {
+            this.minecraft.setScreen(new MenuScreen(new ContainerMenu(this.inventory, container)));
+        }
+
+        public void startCrafting(int x, int y, int z) {
+            this.minecraft.setScreen(new MenuScreen(new CraftingMenu(this.inventory, this.level, x, y, z)));
+        }
+
+        public void openFurnace(FurnaceTileEntity furnace) {
+            this.minecraft.setScreen(new MenuScreen(new FurnaceMenu(this.inventory, furnace)));
+        }
+
+        public void openTrap(DispenserTileEntity trap) {
+            this.minecraft.setScreen(new MenuScreen(new TrapMenu(this.inventory, trap)));
         }
     }
 
@@ -111,6 +212,16 @@ public class ClientPlayRef {
                         .append(d(p.x)).append(' ').append(d(p.y)).append(' ').append(d(p.yView)).append(' ')
                         .append(d(p.z)).append(' ').append(f(p.yRot)).append(' ').append(f(p.xRot)).append(' ')
                         .append(b(p.onGround)).append('\n');
+            } else if (packet instanceof ContainerClickPacket p) {
+                out.append("sent click ").append(p.containerId).append(' ').append(p.slotNum).append(' ')
+                        .append(p.buttonNum).append(' ').append(p.uid).append(' ').append(b(p.shiftDown)).append(' ')
+                        .append(p.item == null ? "-1 0 0" : p.item.id + " " + p.item.count + " " + p.item.getAuxValue())
+                        .append('\n');
+            } else if (packet instanceof ContainerAckPacket p) {
+                out.append("sent ack ").append(p.containerId).append(' ').append(p.uid).append(' ')
+                        .append(b(p.accepted)).append('\n');
+            } else if (packet instanceof ContainerClosePacket p) {
+                out.append("sent close ").append(p.containerId).append('\n');
             } else {
                 out.append("sent ").append(packet.getClass().getSimpleName()).append('\n');
             }
@@ -157,6 +268,8 @@ public class ClientPlayRef {
         minecraft.user = new User("tester", "-");
         connection = (ScriptedConnection) u.allocateInstance(ScriptedConnection.class);
         connection.queue = new ArrayList<>();
+        // ClientConnection's field initialiser: the maps' store, which outlives each level.
+        connection.savedDataStorage = new SavedDataStorage(null);
         LocalPlayerRef.set(connection, ClientConnection.class, "minecraft", minecraft);
         LocalPlayerRef.set(connection, ClientConnection.class, "connection", u.allocateInstance(RecordingNet.class));
     }
@@ -170,14 +283,15 @@ public class ClientPlayRef {
             LocalPlayerRef.set(connection, ClientConnection.class, "level", level);
             minecraft.level = level;
             minecraft.gameMode.initLevel(level);
-            minecraft.player = (LocalPlayer) minecraft.gameMode.createPlayer(level);
+            // MultiPlayerGameMode.createPlayer, with the stand-in screens.
+            minecraft.player = new RefPlayer(minecraft, level, minecraft.user, connection);
             minecraft.player.resetPos();
             minecraft.gameMode.initPlayer(minecraft.player);
             minecraft.player.input = new KeyboardInput(minecraft.options);
             minecraft.gameMode.adjustPlayer(minecraft.player);
             level.loadPlayer(minecraft.player);
             minecraft.player.dimension = 0;
-            minecraft.setScreen((Screen) LocalPlayerRef.unsafe().allocateInstance(ReceivingLevelScreen.class));
+            minecraft.screen = (Screen) LocalPlayerRef.unsafe().allocateInstance(ReceivingLevelScreen.class);
             minecraft.player.entityId = id;
         } catch (Exception e) {
             throw new RuntimeException(e);
@@ -187,7 +301,7 @@ public class ClientPlayRef {
     /** Minecraft.tick's multiplayer level half: the open screen reads the connection, then the level ticks. */
     static void tick() throws Exception {
         out.append("tick\n");
-        if (level == null || minecraft.screen != null) {
+        if (level == null || minecraft.screen instanceof ReceivingLevelScreen) {
             connection.tick();
         }
         if (level != null) {
@@ -218,8 +332,84 @@ public class ClientPlayRef {
                     .append(e.zp).append('\n');
         }
         LocalPlayer p = minecraft.player;
+        for (TileEntity te : level.tileEntityList) {
+            CompoundTag tag = new CompoundTag();
+            te.save(tag);
+            out.append("be ").append(te.x).append(' ').append(te.y).append(' ').append(te.z).append(' ')
+                    .append(tag.getString("id"));
+            if (te instanceof MobSpawnerTileEntity m) {
+                out.append(' ').append(m.getEntityId()).append(' ').append(m.spawnDelay).append(' ').append(d(m.spin))
+                        .append(' ').append(d(m.oSpin));
+            } else if (te instanceof SignTileEntity sign) {
+                out.append(' ').append(String.join("|", sign.messages));
+            }
+            out.append('\n');
+        }
+        if (showMenus) {
+            out.append("inv").append(slots(p.inventoryMenu)).append('\n');
+            out.append("carried ").append(item(p.inventory.getCarried())).append('\n');
+            AbstractContainerMenu menu = p.containerMenu;
+            if (menu != p.inventoryMenu) {
+                out.append("menu ").append(menu.containerId).append(' ').append(menu.getClass().getSimpleName())
+                        .append(slots(menu)).append('\n');
+            }
+            if (menu instanceof FurnaceMenu) {
+                FurnaceTileEntity f = (FurnaceTileEntity) get(menu, FurnaceMenu.class, "furnace");
+                out.append("furnace ").append(f.tickCount).append(' ').append(f.litTime).append(' ')
+                        .append(f.litDuration).append('\n');
+            }
+        }
         out.append("pl ").append(p.health).append(' ').append(p.hurtTime).append(' ').append(p.invulnerableTime)
                 .append('\n');
+    }
+
+    static boolean showMenus;
+
+    static String item(ItemInstance i) {
+        return i == null ? "-" : i.id + ":" + i.count + ":" + i.getAuxValue() + ":" + i.popTime;
+    }
+
+    /** The menu's slots that hold something, each as " SLOT:ITEM". */
+    static String slots(AbstractContainerMenu menu) {
+        StringBuilder s = new StringBuilder();
+        for (int i = 0; i < menu.slots.size(); i++) {
+            ItemInstance it = menu.slots.get(i).getItem();
+            if (it != null) {
+                s.append(' ').append(i).append(':').append(item(it));
+            }
+        }
+        return s.toString();
+    }
+
+    static void mapLine(int aux) {
+        MapSavedData data = (MapSavedData) level.getSavedData(MapSavedData.class, "map_" + aux);
+        out.append("map ").append(aux);
+        if (data == null) {
+            out.append(" -\n");
+            return;
+        }
+        out.append(' ').append(Arrays.hashCode(data.colors));
+        for (MapSavedData.MapMarker m : data.markers) {
+            out.append(' ').append(m.type).append(',').append(m.x).append(',').append(m.z).append(',')
+                    .append(m.rotation);
+        }
+        out.append('\n');
+    }
+
+    // ---- The player at the screens -------------------------------------------------------------------------------------
+
+    /** AbstractContainerScreen.mouseClicked: the game mode clicks the open menu under the screen's container id. */
+    static void click(int slot, int button, boolean shift) {
+        out.append("click ").append(slot).append(' ').append(button).append(' ').append(b(shift)).append('\n');
+        LocalPlayer p = minecraft.player;
+        ItemInstance r = minecraft.gameMode.handleInventoryMouseClick(p.containerMenu.containerId, slot, button, shift, p);
+        out.append("clicked ").append(item(r)).append('\n');
+    }
+
+    /** The screen's escape key. */
+    static void playerClose() {
+        out.append("playerclose\n");
+        minecraft.player.closeContainer();
     }
 
     static void ticks(int n) throws Exception {
@@ -479,6 +669,107 @@ public class ClientPlayRef {
         send("equip " + id + " " + slot + " " + item + " " + aux, p);
     }
 
+    static ItemInstance stack(int[] i) {
+        return i == null ? null : new ItemInstance(i[0], i[1], i[2]);
+    }
+
+    static String stackText(int[] i) {
+        return i == null ? "-" : i[0] + ":" + i[1] + ":" + i[2];
+    }
+
+    static void sendOpen(int id, int type, String title, int size) {
+        ContainerOpenPacket p = new ContainerOpenPacket();
+        p.containerId = id;
+        p.type = type;
+        p.title = title;
+        p.size = size;
+        send("open " + id + " " + type + " " + title + " " + size, p);
+    }
+
+    static void sendSlot(int id, int slot, int[] item) {
+        ContainerSetSlotPacket p = new ContainerSetSlotPacket();
+        p.containerId = id;
+        p.slot = slot;
+        p.item = stack(item);
+        send("slot " + id + " " + slot + " " + stackText(item), p);
+    }
+
+    static void sendContent(int id, int[][] items) {
+        ContainerSetContentPacket p = new ContainerSetContentPacket();
+        p.containerId = id;
+        p.items = new ItemInstance[items.length];
+        StringBuilder line = new StringBuilder("content " + id);
+        for (int i = 0; i < items.length; i++) {
+            p.items[i] = stack(items[i]);
+            line.append(' ').append(stackText(items[i]));
+        }
+        send(line.toString(), p);
+    }
+
+    static void sendData(int id, int dataId, int value) {
+        ContainerSetDataPacket p = new ContainerSetDataPacket();
+        p.containerId = id;
+        p.id = dataId;
+        p.value = value;
+        send("data " + id + " " + dataId + " " + value, p);
+    }
+
+    static void sendAck(int id, int uid, boolean accepted) {
+        ContainerAckPacket p = new ContainerAckPacket();
+        p.containerId = id;
+        p.uid = (short) uid;
+        p.accepted = accepted;
+        send("ack " + id + " " + uid + " " + b(accepted), p);
+    }
+
+    static void sendClose(int id) {
+        ContainerClosePacket p = new ContainerClosePacket();
+        p.containerId = id;
+        send("close " + id, p);
+    }
+
+    static void sendSign(int x, int y, int z, String[] lines) {
+        SignUpdatePacket p = new SignUpdatePacket();
+        p.x = x;
+        p.y = y;
+        p.z = z;
+        p.lines = lines;
+        send("sign " + x + " " + y + " " + z + " " + String.join("|", lines), p);
+    }
+
+    /** The port's BlockEntityData for a spawner (see the class comment): its tag, loaded where a spawner stands. */
+    static void sendSpawner(int x, int y, int z, String mob, int delay) {
+        out.append("pk spawner ").append(x).append(' ').append(y).append(' ').append(z).append(' ').append(mob)
+                .append(' ').append(delay).append('\n');
+        connection.queue.add((Runnable) () -> {
+            CompoundTag tag = new CompoundTag();
+            tag.putString("id", "MobSpawner");
+            tag.putInt("x", x);
+            tag.putInt("y", y);
+            tag.putInt("z", z);
+            tag.putString("EntityId", mob);
+            tag.putShort("Delay", (short) delay);
+            if (level.hasChunkAt(x, y, z)) {
+                TileEntity te = level.getTileEntity(x, y, z);
+                if (te instanceof MobSpawnerTileEntity) {
+                    te.load(tag);
+                }
+            }
+        });
+    }
+
+    static void sendMap(int aux, byte[] data) {
+        ItemDataPacket p = new ItemDataPacket();
+        p.itemId = (short) Item.map.id;
+        p.auxValue = (short) aux;
+        p.data = data;
+        StringBuilder hex = new StringBuilder();
+        for (byte v : data) {
+            hex.append(String.format("%02x", v & 255));
+        }
+        send("map " + aux + " " + hex, p);
+    }
+
     static void tileLine(int x, int y, int z) {
         out.append("tile ").append(x).append(' ').append(y).append(' ').append(z).append(' ')
                 .append(level.getTile(x, y, z)).append(' ').append(level.getData(x, y, z)).append('\n');
@@ -552,6 +843,124 @@ public class ClientPlayRef {
         tileLine(5, 65, 13);
         tileLine(6, 64, 12);
         tileLine(-1, 70, 8);
+        containers();
+    }
+
+    static final int[] PLANKS = {5, 1, 0};
+
+    /** Block entities, the inventory, a chest, a furnace, a workbench and a map. */
+    static void containers() throws Exception {
+        showMenus = true;
+        // A sign post with the server's lines; a spawner whose mob the server names.
+        sendTile(6, 64, 10, 63, 4);
+        sendSign(6, 64, 10, new String[] {"Hello", "b1.7.3", "", "four"});
+        sendTile(10, 64, 6, 52, 0);
+        sendSpawner(10, 64, 6, "Skeleton", 7);
+        ticks(3);
+
+        // The inventory as the server fills it: planks on the grid, a helmet, stone, coal, planks and diamonds.
+        sendContent(0, new int[][] {null, PLANKS, null, PLANKS, null, {298, 1, 3}, null, null, null, {4, 64, 0}, null,
+                null, {263, 10, 0}, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, {5, 20, 0}, {264, 3, 0}});
+        ticks(1);
+        // Hotbar slots that gain items pop; one outside the hotbar is set while the inventory menu is the open one.
+        sendSlot(0, 38, new int[] {4, 5, 0});
+        sendSlot(0, 38, new int[] {4, 7, 0});
+        sendSlot(0, 38, new int[] {4, 2, 0});
+        sendSlot(0, 10, new int[] {263, 2, 0});
+        ticks(2);
+
+        // Clicks in the inventory: the crafted sticks, stone carried, split and thrown, planks shifted.
+        click(0, 0, false);
+        click(9, 0, false);
+        click(11, 1, false);
+        click(-999, 1, false);
+        click(9, 0, false);
+        click(36, 0, true);
+        click(44, 0, false);
+        ticks(1);
+        sendAck(0, 1, true);
+        sendAck(0, 2, false);
+        sendAck(7, 3, false);
+        ticks(1);
+
+        // A chest: the server's title and size, its contents, one slot, then the cursor.
+        sendOpen(3, 0, "Chest", 27);
+        sendContent(3, new int[][] {{262, 16, 0}, null, null, null, {264, 2, 0}, {1, 30, 0}});
+        ticks(1);
+        sendSlot(3, 7, new int[] {280, 4, 0});
+        sendSlot(-1, 0, new int[] {280, 4, 0});
+        ticks(1);
+        click(5, 0, false);
+        click(0, 0, true);
+        click(30, 1, false);
+        click(7, 0, false);
+        ticks(1);
+        // With the chest open, the inventory menu takes a hotbar slot but not another.
+        sendSlot(0, 12, new int[] {263, 5, 0});
+        sendSlot(0, 40, new int[] {263, 5, 0});
+        sendSlot(3, 1, new int[] {1, 1, 0});
+        sendAck(3, 3, false);
+        ticks(1);
+        playerClose();
+        ticks(1);
+
+        // A furnace: its contents, and its progress as data; data for another container is not its.
+        sendOpen(4, 2, "Furnace", 3);
+        sendContent(4, new int[][] {{15, 3, 0}, {263, 2, 0}, {265, 1, 0}});
+        sendData(4, 0, 77);
+        sendData(4, 1, 150);
+        sendData(4, 2, 300);
+        sendData(9, 0, 5);
+        ticks(1);
+        sendData(4, 0, 78);
+        sendData(4, 1, 149);
+        ticks(1);
+        click(2, 0, false);
+        ticks(1);
+        // The server closes it; the client says so back.
+        sendClose(4);
+        ticks(1);
+
+        // A dispenser, replaced by a workbench before the player closes it.
+        sendOpen(6, 3, "Trap", 9);
+        sendContent(6, new int[][] {{262, 5, 0}, null, {344, 3, 0}});
+        ticks(1);
+        click(0, 1, false);
+        sendOpen(5, 1, "Crafting", 9);
+        ticks(1);
+        // The grid crafts on the client: planks from the cursor, two in a column make sticks.
+        sendSlot(-1, 0, new int[] {5, 8, 0});
+        ticks(1);
+        click(1, 1, false);
+        click(4, 1, false);
+        click(10, 0, false);
+        click(0, 0, false);
+        click(0, 0, true);
+        ticks(1);
+        // Another menu takes the workbench's place while the cursor holds sticks: the workbench screen throws them.
+        sendOpen(8, 0, "Large chest", 54);
+        ticks(1);
+        sendClose(8);
+        ticks(1);
+
+        // A map: a column of colours, then its markers.
+        byte[] column = new byte[103];
+        column[0] = 0;
+        column[1] = 5;
+        column[2] = 10;
+        for (int i = 0; i < 100; i++) {
+            column[i + 3] = (byte) (i * 7 + 3);
+        }
+        sendMap(0, column);
+        sendMap(0, new byte[] {1, (byte) (3 << 4), 10, -20, (byte) (12 << 4 | 1), -128, 127});
+        ticks(1);
+        mapLine(0);
+        byte[] column2 = {0, 127, 0, 44, 45, 46, 47};
+        sendMap(0, column2);
+        ticks(1);
+        mapLine(0);
+        ticks(2);
     }
 
     public static void main(String[] args) throws Exception {

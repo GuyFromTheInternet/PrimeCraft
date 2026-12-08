@@ -241,7 +241,7 @@ fn register_items(r: &mut ItemRegistry) {
     r.add(RecordingItem::new(2000, "13"), named("record_13", "record"));
     r.add(RecordingItem::new(2001, "cat"), named("record_cat", "record"));
 
-    // Item's static block. WP22: Stats.initItemStats() follows it.
+    // Item's static block. Stats.initItemStats() followed it (`crate::stats::Stats::build`).
     r.add(SeedItem::new(39, tile::CROPS), named("seeds_wheat", "seeds"));
     r.add(BucketItem::new(70, tile::WATER), |p| {
         p.set_texture_name("bucket_water").set_description_id("bucketWater").set_crafting_remaining_item(bucket_empty)
@@ -253,7 +253,7 @@ fn register_items(r: &mut ItemRegistry) {
 
 /// The end of `Tile`'s static block: the block items with classes of their own, then a `TileItem` for every other
 /// block. (`tiles[i].init()`, which ran for each of those, only mattered to fire, whose constructor fills its odds
-/// here.) WP22: Stats.initTileStats() follows it.
+/// here.) Stats.initTileStats() followed it (`crate::stats::Stats::build`).
 fn register_block_items(r: &mut ItemRegistry) {
     r.add(ClothBlockItem::new(tile::CLOTH - 256), |p| p.set_description_id("cloth"));
     r.add(TreeBlockItem::new(tile::TREE_TRUNK - 256), |p| p.set_description_id("log"));

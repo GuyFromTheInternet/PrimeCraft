@@ -617,8 +617,7 @@ pub trait Block: Any + Send + Sync {
     }
 
     fn player_destroy(&self, level: &mut Level, player: &mut dyn Entity, x: i32, y: i32, z: i32, data: i32) {
-        // WP22: player.awardStat(Stats.blockMined[id], 1) goes first.
-        let _ = player;
+        crate::stats::award(player, crate::stats::PlayerStat::BlockMined(self.props().id), 1);
         self.spawn_resources(level, x, y, z, data);
     }
 

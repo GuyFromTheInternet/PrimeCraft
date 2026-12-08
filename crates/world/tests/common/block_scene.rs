@@ -17,6 +17,7 @@ use pc_world::entity::item::{ItemEntity, Minecart};
 use pc_world::entity::{Entity, EntityId, EntityKind, Mob, Player, PlayerBase};
 use pc_world::item::ItemStack;
 use pc_world::level::{Level, LevelInfo, LevelListener};
+use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 /// One token of a result line: text, or a double compared by its bits.
@@ -65,6 +66,15 @@ fn unhex(text: &str) -> Vec<u8> {
     (0..text.len() / 2).map(|i| u8::from_str_radix(&text[i * 2..i * 2 + 2], 16).unwrap()).collect()
 }
 
+/// What every scene's reference player was awarded, by stat id (Java: `BlockRef.RefPlayer.AWARDS`).
+static AWARDS: Mutex<BTreeMap<i32, i32>> = Mutex::new(BTreeMap::new());
+
+/// The stats awarded since the last call, as "id=count ..." by id, as `tools/java-ref/AwardsRef.java` prints them.
+pub fn take_awards() -> String {
+    let awards = std::mem::take(&mut *AWARDS.lock().unwrap());
+    awards.iter().map(|(id, count)| format!("{id}={count}")).collect::<Vec<_>>().join(" ")
+}
+
 /// `BlockRef.RefPlayer`: stands where it is put, not in the level.
 pub struct RefPlayer {
     player: PlayerBase,
@@ -91,6 +101,15 @@ impl Player for RefPlayer {
     }
 
     fn prepare_for_tick(&mut self, _level: &mut Level) {}
+
+    /// Counts it, as `BlockRef.RefPlayer` does; a stat Java had as null is passed over.
+    fn award_stat(&mut self, stat: pc_world::stats::PlayerStat, count: i32) {
+        if let Some(stat) = stat.stat() {
+            let mut awards = AWARDS.lock().unwrap();
+            let total = awards.entry(stat.id).or_insert(0);
+            *total = total.wrapping_add(count);
+        }
+    }
 }
 
 /// `BlockRef.Ear`: the sounds and level events, as result lines.

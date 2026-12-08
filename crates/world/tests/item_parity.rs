@@ -32,6 +32,9 @@
 //!
 //! The randoms are process-wide, so clicks, uses and maps run in one test, one after the other, each from a fresh
 //! exact start, as ItemRef does.
+//!
+//! After the clicks and after the uses, the stats the player was awarded are compared with Java's
+//! (`stats_awards.txt.gz`, from tools/java-ref/AwardsRef.java).
 
 mod common;
 #[path = "common/entity_terrain.rs"]
@@ -61,6 +64,9 @@ use std::collections::VecDeque;
 
 // ---- Shared -----------------------------------------------------------------------------------------------------------
 
+/// What the reference players were awarded.
+static AWARDS: Awards = Awards::new();
+
 /// `EntityRef.RefPlayer`: a player that only stands there, with no input.
 struct RefPlayer {
     player: PlayerBase,
@@ -87,6 +93,10 @@ impl Player for RefPlayer {
     }
 
     fn prepare_for_tick(&mut self, _level: &mut Level) {}
+
+    fn award_stat(&mut self, stat: pc_world::stats::PlayerStat, count: i32) {
+        AWARDS.record(stat, count);
+    }
 }
 
 fn ref_player(level: &Level) -> RefPlayer {
@@ -223,6 +233,7 @@ fn run_clicks(m: &mut Mismatches) {
     let (mut name, mut ctx) = (String::new(), String::new());
     let mut drops = VecDeque::new();
     let mut diverged = false;
+    AWARDS.take();
     for line in read_gz("item_clicks.txt.gz").lines() {
         let t: Vec<&str> = line.split(' ').collect();
         let before = m.count;
@@ -288,16 +299,15 @@ fn run_clicks(m: &mut Mismatches) {
             diverged = true;
         }
     }
+    m.whole("the stats awarded in the clicks", &[&java_awards("ItemRef clicks")], &[s(AWARDS.take())]);
 }
 
 // ---- Uses -------------------------------------------------------------------------------------------------------------
 
 /// Actions whose result rests on another package's work: where these differ, the test says so and does not fail.
-/// Each names what Java did that the port does not do yet.
-const LEFT_TO_OTHERS: &[(&str, &str)] = &[(
-    "useon -2 64 1 1 sapling",
-    "Sapling.growTree places its tree through WP09's hook, `Level::tree_grower`, which this level has not got",
-)];
+/// Each names what Java did that the port does not do yet. None is left: bone meal on a sapling grew the last one,
+/// through WP09's tree hook.
+const LEFT_TO_OTHERS: &[(&str, &str)] = &[];
 
 /// The play area's blocks and data, as `ItemRef.snapshot` reads them.
 fn snapshot(level: &Level) -> Vec<(i32, i32)> {
@@ -473,10 +483,13 @@ fn compare(e: &Expected, r: &Outcome, m: &mut Mismatches) {
 fn run_uses(m: &mut Mismatches) {
     randoms::set_exact(true);
     let mut level = entity_terrain::build_level();
+    // Bone meal grows a sapling through the level's tree hook, as the Java game's Sapling.growTree did.
+    level.tree_grower = Some(pc_worldgen::feature::grow_tree);
     randoms::set_exact(true);
     let mut p = ref_player(&level);
     p.base_mut().move_to(0.5, 64.0, 0.5, 0.0, 0.0);
     let mut target = None;
+    AWARDS.take();
     let data = read_gz("item_uses.txt.gz");
     let mut expected: Vec<Expected> = Vec::new();
     for line in data.lines() {
@@ -516,6 +529,7 @@ fn run_uses(m: &mut Mismatches) {
     if !left.is_empty() {
         eprintln!("left to other packages, {} actions differ:\n{}", left.len(), left.join("\n"));
     }
+    m.whole("the stats awarded in the uses", &[&java_awards("ItemRef uses")], &[s(AWARDS.take())]);
 }
 
 // ---- Maps -------------------------------------------------------------------------------------------------------------

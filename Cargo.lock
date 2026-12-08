@@ -1571,6 +1571,7 @@ dependencies = [
  "pc-assets",
  "pc-audio",
  "pc-core",
+ "pc-nbt",
  "pc-platform",
  "pc-protocol",
  "pc-render",
@@ -1690,6 +1691,7 @@ dependencies = [
  "flate2",
  "pc-core",
  "pc-nbt",
+ "pc-worldgen",
  "thiserror 2.0.21",
  "tracing",
 ]

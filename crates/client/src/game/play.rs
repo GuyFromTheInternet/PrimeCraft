@@ -27,6 +27,7 @@ use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
 use crate::particle::take_animation::TakeAnimationParticle;
 use crate::particle::{ParticleContext, ParticleEngine};
 use crate::player::{KeyboardInput, LocalPlayer, MovementKeys, PlayerEvent};
+use crate::stats::PlayStats;
 use crate::user::User;
 use crate::weather::Weather;
 use pc_audio::{ListenerPose, in_hearing_range};
@@ -41,6 +42,7 @@ use pc_world::entity::player::Player;
 use pc_world::entity::player::player::{get_bed_respawn_position, player_reset_pos};
 use pc_world::entity::{Entity, Mob};
 use pc_world::ids::block as tile;
+use pc_world::item::ItemStack;
 use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
@@ -58,8 +60,16 @@ pub enum Screen {
     Death,
     /// `InBedScreen`.
     InBed,
-    /// `InventoryScreen`.
+    /// `InventoryScreen`: the inventory menu.
     Inventory,
+    /// `ContainerScreen`: a chest's menu, the player's `container_menu`.
+    Container,
+    /// `CraftingScreen`: a workbench's menu, the player's `container_menu`.
+    Crafting,
+    /// `FurnaceScreen`: a furnace's menu, the player's `container_menu`.
+    Furnace,
+    /// `TrapScreen`: a dispenser's menu, the player's `container_menu`.
+    Trap,
     /// `ChatScreen`.
     Chat,
     /// PrimeCraft's `EffectsScreen`.
@@ -153,7 +163,7 @@ pub struct CameraPose {
     pub x_rot: f32,
     /// `getHeadHeight()`.
     pub head_height: f32,
-    /// `GameRenderer.getFov(a)` without the speed's widening (WP17).
+    /// `GameRenderer.getFov(a)` without the speed's widening (the frame's is `GameRenderer::get_fov`).
     pub fov: f32,
     pub under_water: bool,
     pub under_lava: bool,
@@ -254,6 +264,8 @@ pub struct Play {
     pub particles: Option<ParticleEngine>,
     /// `GameRenderer.tick`'s weather: the rain's splashes round the camera, and the ticks its streaks scroll by.
     pub weather: Weather,
+    /// `stats`: the player's stats, and the achievements for the popup.
+    pub stats: PlayStats,
 }
 
 impl Play {
@@ -287,6 +299,7 @@ impl Play {
             window_requests: Vec::new(),
             particles: None,
             weather: Weather::new(),
+            stats: PlayStats::default(),
         }
     }
 
@@ -367,7 +380,8 @@ impl Play {
         player_id: Option<EntityId>,
         link: Option<Arc<ClientLink>>,
     ) {
-        // WP22: `stats.beforeSave(); stats.saveNow()`. WP19: the progress screen.
+        self.stats.save_now();
+        // WP19: the progress screen.
         self.sounds.push(SoundCall::Streaming { name: None, x: 0.0, y: 0.0, z: 0.0 });
         let mut old = self.level.take();
         self.level_replaced = true;
@@ -479,7 +493,8 @@ impl Play {
     /// `setScreen(screen)`: with no screen and no level the title screen (WP19), with a dead player the death screen.
     /// A screen frees the mouse; no screen grabs it.
     pub fn set_screen(&mut self, screen: Option<Screen>) {
-        // WP22: `stats.saveNow()`. WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
+        self.stats.save_now();
+        // WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
         let dead = self.player_ref().is_some_and(|p| p.health <= 0);
         let screen = match screen {
             None if self.level.is_some() && dead => Some(Screen::Death),
@@ -491,6 +506,22 @@ impl Play {
         } else {
             self.grab_mouse();
         }
+    }
+
+    /// A click on a slot of the open menu's screen (`AbstractContainerScreen.mouseClicked`), with the left (0) or
+    /// right (1) button; slot -999 is outside the window. The game mode makes it and tells the server. What the slot
+    /// held, if anything. WP19: the container screens call it.
+    pub fn click_slot(&mut self, slot: i32, button: i32, shift_down: bool) -> Option<ItemStack> {
+        let p = self.player_ref()?;
+        let container = p.container_menu.as_ref().map_or(0, |m| m.container_id);
+        self.with_game_mode(|gm, ctx| gm.handle_inventory_mouse_click(ctx, container, slot, button, shift_down))
+            .flatten()
+    }
+
+    /// A container screen's escape or inventory key: `player.closeContainer()`, and the screen closes at once.
+    pub fn close_container(&mut self) {
+        self.with_player(|p, cl| Player::close_container(p, &mut cl.level));
+        self.take_player_events();
     }
 
     /// `grabMouse`: the window takes the cursor, while it has the focus.
@@ -539,7 +570,8 @@ impl Play {
     /// the animated textures itself ([`Play::animation_world`], skipped while paused).
     pub fn tick(&mut self, mut input: Option<PlayInput<'_>>, frame: &mut dyn TickFrame) {
         self.ticks += 1;
-        // WP22: `stats.tick()`. WP19: `gui.tick()`.
+        self.stats.tick();
+        // WP19: `gui.tick()`.
         self.pick(1.0);
         if !self.pause && self.level.is_some() {
             self.with_game_mode(|gm, ctx| gm.tick(ctx));
@@ -779,8 +811,9 @@ impl Play {
 
     // ---- Clicks --------------------------------------------------------------------------------------------------
 
-    /// `GameRenderer.pick(a)`: the block or entity under the crosshair, within reach. WP17: `GameRenderer` keeps
-    /// `hovered` for itself.
+    /// `GameRenderer.pick(a)`: the block or entity under the crosshair, within reach. The client calls it each frame
+    /// before it draws, and the tick at a = 1. (Java kept the entity found in `GameRenderer.hovered`, which nothing
+    /// else read.)
     pub fn pick(&mut self, a: f32) {
         let Some(gm) = &self.game_mode else { return };
         let creative = gm.creative;
@@ -1018,7 +1051,7 @@ impl Play {
                 }
             }
             // The smoke goes to the level's listener like any particle: the level's random is drawn as b1.7.3 drew
-            // it, and WP18 makes the particles in `take_level_changes`.
+            // it, and the particle engine makes them from `take_level_changes`.
             2000 => {
                 let xd = (data % 3 - 1) as f64;
                 let zd = (data / 3 % 3 - 1) as f64;
@@ -1072,10 +1105,14 @@ impl Play {
                     self.sounds.push(SoundCall::Ui { name: name.to_string(), volume, pitch })
                 }
                 PlayerEvent::CloseScreen => self.set_screen(None),
+                PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 // WP19: `gui.addMessage(I18n.get(id))`.
                 PlayerEvent::ClientMessage(id) => self.chat.push(id),
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),
+                // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).
+                PlayerEvent::AwardStat(stat, count) => self.stats.award_from_player(stat, count),
+                PlayerEvent::InventoryHint => self.stats.inventory_hint(),
             }
         }
         if let Some(gm) = &mut self.game_mode {
@@ -1117,9 +1154,8 @@ impl Play {
         self.smooth_turn = smooth;
     }
 
-    /// What the frame is drawn from: the local player at the partial tick `a`. WP17: `GameRenderer` adds the bobbing,
-    /// the hurt shake and the third-person view; it reads them from the player (`walk_dist`, `bob`, `o_bob`, `tilt`,
-    /// `o_tilt`, `hurt_time`, `hurt_duration`, `hurt_dir`).
+    /// Where the local player's eyes are at the partial tick `a`, for the sound and the sky. The frame reads the
+    /// player itself (`pc_render::game_renderer::CameraView::of_entity`), with its bobbing and hurt shake.
     pub fn camera(&self, a: f32) -> Option<CameraPose> {
         let cl = self.level.as_ref()?;
         let p = self.player_ref()?;
@@ -1173,7 +1209,7 @@ impl Play {
 }
 
 /// `Level.animateTick(x, y, z)`: a thousand places round the player, each block there asked for its display tick
-/// (smoke, flames, drips, the portal's sound). WP18: the particles they make.
+/// (smoke, flames, drips, the portal's sound). Their particles reach the engine through the level's listener.
 fn animate_tick(level: &mut Level, xt: i32, yt: i32, zt: i32) {
     let r = 16;
     let mut animate_random = randoms::create(0x414E_494D);

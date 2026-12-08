@@ -61,8 +61,7 @@ impl Block for TopSnowBlock {
         e.throw_time = 10;
         level.add_entity(Box::new(e));
         level.set_tile(x, y, z, 0);
-        // WP22: player.awardStat(Stats.blockMined[id], 1).
-        let _ = player;
+        crate::stats::award(player, crate::stats::PlayerStat::BlockMined(self.props().id), 1);
     }
 
     fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {

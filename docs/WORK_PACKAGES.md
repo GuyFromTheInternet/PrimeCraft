@@ -47,21 +47,19 @@ A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
 each one when the second package merges. Open now, from the packages of wave 3 running together:
-- **WP05 + WP13** (close at WP13's merge): the client's `BlockEntityData` and `SignUpdate` handlers, marked
-  `// WP05:`, fill WP05's block entities (`SignBlockEntity::messages` and the rest).
+- **WP13 + WP17 + WP18** (WP17's round): the client draws its frame through WP17's `GameRenderer`, which absorbs
+  WP13's interim `Drawing::draw` in `crates/client/src/game.rs`, with the entities, the hand, the block outline and
+  cracks, and WP18's particles and weather; `Play` ticks the particles at WP13's `// WP18:` marks.
+- **WP09 + WP11, WP11b + WP11, WP11 + WP13** (close at WP11's merge): population and the tree grower on the server's
+  levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them; what the
+  client expects of the server (docs/reports/WP13.md, "WP11").
 - **WP05 + WP17** (close at WP17's merge): the sign, mob spawner and piston piece renderers read WP05's block
   entities, through WP17's stand-in marked `// WP05:`. The fields and methods they read are listed in
   docs/reports/WP05.md ("For WP17").
-- **WP06 + WP09** (close at WP09's merge): bone meal on a sapling grows the tree through WP09's hook. Install the hook
-  on `item_parity`'s level and drop that action from `LEFT_TO_OTHERS`, so that it is held to Java's tree.
-- **WP06 + WP13** (close at WP13's merge): the container packets' `// WP06:` marks in the client. Menus take the
-  server's slots with `AbstractContainerMenu::set_item`, `set_all` and `set_data`, and the transaction acks with
-  `backup`, `delete_backup` and `rollback_to_backup`. The client stands its own containers in for the server's, as
-  `ContainerRef::Owned(Box::new(SimpleContainer::new(name, size)))`. A map's `ItemData` goes to
-  `MapSavedData::handle_data`.
 - **WP06 + WP17** (close at WP17's merge): the map drawer draws WP06's `MapSavedData`, read with
-  `MapItem::with_saved_data(level, &MapItem::get_saved_data_by_id(aux as i16, level), |data, _| ..)`: `data.colors`
-  is 128 × 128 bytes (a colour id times 4 plus a brightness), and `data.markers` holds the arrows.
+  `MapItem::with_saved_data(level, &format!("map_{aux}"), |data, _| ..)` (on the client; `get_saved_data_by_id` would
+  file a map it has not seen under its own next number, WP13's round): `data.colors` is 128 × 128 bytes (a colour id
+  times 4 plus a brightness), and `data.markers` holds the arrows.
 - **WP16 + WP17:**
   - `crates/render/src/light/mod.rs` gets WP17's `pub mod item_lighting;`;
   - WP17's `GameRenderer` updates the light volume and draws the sun shadow before the sky, as the Java did. WP16
@@ -73,7 +71,33 @@ each one when the second package merges. Open now, from the packages of wave 3 r
   - the 4096² shadow map could be drawn only when the sun, the camera's anchor or a caster moves: 0.34 ms a frame,
     with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
 - **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
-  entry points are wired into the frame.
+  entry points are wired into the frame (WP17's round, above).
+
+Closed at WP13's follow-up round (WP13 merged first, so that the game reached main sooner):
+- **WP05 + WP13:** the client's `SignUpdate` fills `SignBlockEntity::messages`; `BlockEntityData` makes the block entity
+  if needed and loads the server's tag (a spawner's mob comes this way).
+- **WP06 + WP13:** the client stands its own containers in for the server's (a `SimpleContainer` for a chest, its own
+  furnace and dispenser block entities, a workbench's `CraftingMenu`); the slot, data and ack packets reach the open
+  menu; clicks go through `MultiPlayerGameMode::handle_inventory_mouse_click`; a map's `ItemData` is filed under
+  `map_<aux>`. `client_play` holds 5,179 values over 76 ticks to b1.7.3's own client handlers.
+
+Closed at WP22's merge:
+- **WP13 + WP22:** the client keeps `PlayerStats` (`Play::stats`), counts what b1.7.3's client counted, takes the
+  server's `IncreaseStat`, and queues unlocked achievements for WP19's popup. The server's half (`IncreaseStat`, deaths)
+  is WP11's, at its `// WP11:` mark in `session.rs`.
+
+Closed at WP09's merge:
+- **WP06 + WP09:** `item_parity`'s level grows saplings through WP09's hook (`pc_worldgen::feature::grow_tree`, a
+  dev-dependency of pc-world's tests), so bone meal on a sapling is held to Java's tree; nothing is left to other
+  packages there.
+- WP09 + WP11 moved to WP11's merge (above): the server's levels populate through `LevelGenerator` and install the
+  tree hook.
+
+Closed at WP18's merge:
+- **WP05 + WP18:** the cobweb holds the chips that fly into it, and flowing water carries floating leaves; both are
+  held to the JVM by `particle_parity`.
+- **WP16 + WP18:** the particles, the rain and the snow are lit by the world's light; the pictures match the Java
+  frames' brightness (docs/reports/WP18.md, "At the merge with main").
 
 Closed at WP06's merge:
 - **WP05 + WP06:**
@@ -155,20 +179,21 @@ Closed at WP02's merge:
 | WP06 | items, crafting, inventories | done |
 | WP07 | entities, pathfinding | done |
 | WP08 | light engine | done |
-| WP09 | population, features, Konsent | in progress (started at WP05's merge) |
+| WP09 | population, features, Konsent | done |
 | WP10 | storage | done |
-| WP11 | server | wave 4 |
+| WP11 | server | in progress (started at WP13's merge; explosions, spawning and portals split off as WP11b) |
+| WP11b | explosions, mob spawning, portals | in progress (started at WP13's merge) |
 | WP12 | protocol | done |
-| WP13 | client play | in progress (started at WP12's merge) |
+| WP13 | client play | done |
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
 | WP16 | world light and shadows | done |
-| WP17 | entity, item and hand rendering | in progress (wave 3) |
-| WP18 | weather and particles | in progress (wave 3) |
+| WP17 | entity, item and hand rendering | in progress (wave 3; now also the client's whole frame) |
+| WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
 | WP19 | interface | wave 4 |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
-| WP22 | stats and achievements | next: can start, WP06 is merged |
+| WP22 | stats and achievements | done (its three screens come with WP19) |
 | WP23 | Java's Math.sin and Math.cos | done |
 | WP24 | b1.7.3's light for exact runs | done |
 
@@ -631,6 +656,24 @@ From WP06 (docs/reports/WP06.md, "For WP11"):
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
 - **Load:** the bot load test of RESEARCH.md §8 (100 bots) holds 20 TPS, with p99 tick time reported.
+
+---
+
+## WP11b: explosions, mob spawning, portals
+
+Split off from WP11 at WP13's merge, so that two agents build the server side at once.
+
+**Needs:** WP05, WP07. **Owns:** `pc_world::level::{explosion, mob_spawner, portal_forcer}`.
+
+**Delivers**
+- `Explosion`, both halves (`explode` and `finalizeExplosion`), behind `Level::explode`; the client's Explode packet
+  runs it as b1.7.3's client did;
+- `MobSpawner`: natural spawning each tick and the spawning while players sleep;
+- `PortalForcer`: finding or building the portal on arrival.
+
+WP11's `ServerLevel` and `ServerPlayers` call them where Java's server did.
+
+**Acceptance:** explosions, spawning ticks and portal arrivals match JVM dumps, with seeded randoms.
 
 ---
 

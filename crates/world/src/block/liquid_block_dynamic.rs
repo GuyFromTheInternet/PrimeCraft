@@ -1,14 +1,27 @@
 //! `world.level.tile.LiquidTileDynamic`: flowing water and lava. Each tick a flowing block takes its depth from its
 //! neighbours, falls, or spreads sideways toward the nearest way down within four blocks.
 //!
-//! Java kept `maxCount`, `dist` and `result` in fields of the block and used them only within a tick; they are locals
-//! here.
+//! Java kept `maxCount`, `dist` and `result` in fields of the block. `maxCount` and `dist` are used only within one
+//! step and are locals here. `result` is not: `getSpread` returned the field itself, and the tick reads it again
+//! before each of the four sides. Under the level's insta-tick (population's springs, WP09), spreading to one side
+//! ticks the new liquid at once, inside this tick, and that tick's `getSpread` overwrites the field; the sides left
+//! are then taken from the inner tick's answer. So the answer is kept per block, as Java kept it, in thread-local
+//! state ([`SPREAD_RESULT`]): a level ticks on one thread, and levels on other threads keep their own.
 
 use super::liquid::{liquid_fizz, liquid_get_depth, liquid_methods, liquid_props, liquid_update_liquid};
 use super::{Block, BlockProps, Icon, blocks};
 use crate::ids::block as tile;
 use crate::level::{Level, LevelSource};
 use crate::material::{self, Material};
+use std::cell::Cell;
+
+// Java's `result` field of each flowing liquid block, by block id: what its last `getSpread` answered, west, east,
+// north and south as the four low bits.
+thread_local! {
+    // The initializer is const already; the lint misreads the macro, as elsewhere in this crate.
+    #[allow(clippy::missing_const_for_thread_local)]
+    static SPREAD_RESULT: [Cell<u8>; 256] = const { [const { Cell::new(0) }; 256] };
+}
 
 pub struct LiquidBlockDynamic {
     props: BlockProps,
@@ -73,8 +86,9 @@ impl LiquidBlockDynamic {
         lowest
     }
 
-    /// `getSpread`: which of the four sides (west, east, north, south) lead soonest to a way down.
-    fn get_spread(&self, level: &Level, x: i32, y: i32, z: i32) -> [bool; 4] {
+    /// `getSpread`: which of the four sides (west, east, north, south) lead soonest to a way down, kept as the block's
+    /// `result` ([`Self::spreads`]).
+    fn get_spread(&self, level: &Level, x: i32, y: i32, z: i32) {
         let mut dist = [1000; 4];
         for d in 0..4 {
             let (xx, yy, zz) = step(x, y, z, d);
@@ -94,7 +108,18 @@ impl LiquidBlockDynamic {
                 lowest = v;
             }
         }
-        dist.map(|v| v == lowest)
+        let mut result = 0;
+        for (d, &v) in dist.iter().enumerate() {
+            if v == lowest {
+                result |= 1 << d;
+            }
+        }
+        SPREAD_RESULT.with(|r| r[self.props.id as usize].set(result));
+    }
+
+    /// `result[d]` as it stands now: the last answer of `getSpread` for this block on this thread.
+    fn spreads(&self, d: usize) -> bool {
+        SPREAD_RESULT.with(|r| r[self.props.id as usize].get() >> d & 1 != 0)
     }
 
     /// `isWaterBlocking`: doors, signs, ladders and sugar cane hold liquids back, as does anything that stops
@@ -212,7 +237,7 @@ impl Block for LiquidBlockDynamic {
                 level.set_tile_and_data(x, y - 1, z, self.props.id, depth + 8);
             }
         } else if depth >= 0 && (depth == 0 || self.is_water_blocking(level, x, y - 1, z)) {
-            let spreads = self.get_spread(level, x, y, z);
+            self.get_spread(level, x, y, z);
             let mut neighbor = depth + drop_off;
             if depth >= 8 {
                 neighbor = 1;
@@ -220,16 +245,17 @@ impl Block for LiquidBlockDynamic {
             if neighbor >= 8 {
                 return;
             }
-            if spreads[0] {
+            // Each side reads the block's answer as it is by then: an insta-ticked spread may have changed it.
+            if self.spreads(0) {
                 self.try_spread_to(level, x - 1, y, z, neighbor);
             }
-            if spreads[1] {
+            if self.spreads(1) {
                 self.try_spread_to(level, x + 1, y, z, neighbor);
             }
-            if spreads[2] {
+            if self.spreads(2) {
                 self.try_spread_to(level, x, y, z - 1, neighbor);
             }
-            if spreads[3] {
+            if self.spreads(3) {
                 self.try_spread_to(level, x, y, z + 1, neighbor);
             }
         }

@@ -9,10 +9,20 @@
 //! - **rain** fades in and out with the server's `Weather` levels; a rain notice only sets the flag, where b1.7.3's
 //!   multiplayer client set the rain to full or nothing at once;
 //! - **the clock** keeps PrimeCraft's fast and held time from `SetTime`;
-//! - **new entities** face the way the server says, where b1.7.3's `AddEntityPacket` carried no rotation and set 0.
+//! - **new entities** face the way the server says, where b1.7.3's `AddEntityPacket` carried no rotation and set 0;
+//! - **block entities** take the server's state from [`ClientboundPacket::BlockEntityData`] (a spawner's mob, a
+//!   sign's lines), as singleplayer's client saw the server's own; b1.7.3's multiplayer client knew only signs;
+//! - **maps** keep their data under their own number. b1.7.3's multiplayer client looked the data up with
+//!   `MapItem.getSavedData(aux, level)`, which files a map it has not seen under the next free number of its own
+//!   counter, so only maps that came in the order 0, 1, 2... found their colours again.
 //!
-//! What waits for other packages is marked: containers and maps (WP06), block entity data and signs (WP05), the
-//! explosion (WP11), particles (WP18), statistics (WP22), screens and the chat (WP19).
+//! **Containers.** The server owns them; the client stands in its own (b1.7.3's `handleContainerOpen`): a
+//! [`SimpleContainer`] of the server's title and size for a chest, a furnace or dispenser block entity of its own
+//! that no level holds, or a workbench's grid at the player's feet. The menu opens at once as the player's open menu,
+//! under the server's container id; the slots, the furnace's progress and the answers to clicks fill it after. The
+//! clicks go through [`crate::gamemode::MultiPlayerGameMode::handle_inventory_mouse_click`].
+//!
+//! What waits for other packages is marked: the explosion (WP11), screens and the chat (WP19).
 
 use crate::game::play::{Play, Screen};
 use crate::level::ClientLevel;
@@ -22,19 +32,28 @@ use pc_core::pos::BlockPos;
 use pc_core::{EntityId, mth, randoms};
 use pc_protocol::chunk_data::{BlockRegion, ChunkSnapshot};
 use pc_protocol::packet::{
-    Animation, BlockChange, EntityData, LIGHTNING, LevelNotice, NetItem, PlayerPosition, Rotation, object,
+    Animation, BlockChange, ContainerKind, EntityData, LIGHTNING, LevelNotice, NetItem, PlayerPosition, Rotation,
+    object,
 };
 use pc_protocol::{ClientLink, ClientboundPacket, LinkError, ServerboundPacket};
 use pc_world::block::blocks;
+use pc_world::block_entity::{DispenserBlockEntity, FurnaceBlockEntity, SignBlockEntity};
 use pc_world::entity::entity::entity_ride;
 use pc_world::entity::item::{Boat, FallingBlock, ItemEntity, Minecart, PrimedTnt};
 use pc_world::entity::lightning::Lightning;
 use pc_world::entity::painting::Painting;
-use pc_world::entity::player::player::{player_start_sleep_in_bed, player_stop_sleep_in_bed};
+use pc_world::entity::player::Player;
+use pc_world::entity::player::inventory::set_carried;
+use pc_world::entity::player::player::{player_start_sleep_in_bed, player_stop_sleep_in_bed, with_open_menu};
 use pc_world::entity::projectile::{Arrow, Fireball, FishingHook, Snowball, ThrownEgg};
 use pc_world::entity::{Entity, entity_io};
 use pc_world::ids::block as tile;
+use pc_world::inventory::{AbstractContainerMenu, ContainerRef, SimpleContainer};
+use pc_world::item::ItemStack;
+use pc_world::item::map::MapItem;
+use pc_world::item::map_data::MapSavedData;
 use pc_world::level::Level;
+use pc_world::saved_data::MemorySavedData;
 use std::sync::Arc;
 
 /// The most packets read in one tick (b1.7.3's `Connection.tick`: 100, and one more by its `>=`).
@@ -159,10 +178,8 @@ impl ClientConnection {
                     }
                 });
             }
-            // WP22: `awardServerStat(Stats.getStat(stat), amount)`.
-            P::IncreaseStat { stat, amount } => {
-                let _ = (stat, amount);
-            }
+            // `awardServerStat(Stats.getStat(stat), amount)`.
+            P::IncreaseStat { stat, amount } => play.stats.award_from_server(stat, amount),
             P::ChunkVisibility { x, z, visible } => {
                 if let Some(cl) = &mut play.level {
                     cl.set_chunk_visible(x, z, visible);
@@ -183,14 +200,21 @@ impl ClientConnection {
                     cl.level.tile_event(x, y, z, b0, b1);
                 }
             }
-            // WP05: the block entity at x, y, z reads the tag (a spawner's mob, a sign's lines).
+            // The server's tag for a block entity: the one at its place reads it, if it is of the tag's kind. A
+            // missing one of an entity block is made first, as `getTileEntity` made it.
             P::BlockEntityData { x, y, z, tag } => {
-                let _ = (x, y, z, tag);
+                let Some(cl) = &mut play.level else { return };
+                let level = &mut cl.level;
+                if !level.has_chunk_at(x, y, z) {
+                    return;
+                }
+                let Some(entity) = level.get_tile_entity_mut(x, y, z) else { return };
+                if entity.save_id() == tag.get_string("id") {
+                    entity.load(&tag);
+                    level.tile_entity_changed_at(x, y, z);
+                }
             }
-            // WP05: `handleSignUpdate`: where the chunk is there and a sign stands, its four lines and `setChanged`.
-            P::SignUpdate { x, y, z, lines } => {
-                let _ = (x, y, z, lines);
-            }
+            P::SignUpdate { x, y, z, lines } => Self::handle_sign_update(play, x, y, z, lines),
             P::LevelEvent { event, x, y, z, data } => {
                 if let Some(cl) = &mut play.level {
                     cl.level.level_event(None, event, x, y, z, data);
@@ -269,38 +293,34 @@ impl ClientConnection {
             }
             P::Animate { entity, action } => Self::handle_animate(play, entity, action),
             P::TakeItemEntity { item, player } => self.handle_take_item_entity(play, item, player),
-            // WP06: `handleContainerOpen`: a chest, a furnace, a dispenser or a crafting table opens its menu under
-            // the server's container id.
             P::ContainerOpen { container, kind, title, size } => {
-                let _ = (container, kind, title, size);
+                Self::handle_container_open(play, container, kind, title, size)
             }
             P::ContainerClose { .. } => {
-                play.with_player(|p, cl| pc_world::entity::player::Player::close_container(p, &mut cl.level));
+                play.with_player(|p, cl| Player::close_container(p, &mut cl.level));
             }
             P::ContainerSetSlot { container, slot, item } => {
                 Self::handle_container_set_slot(play, container, slot, item)
             }
             P::ContainerSetContent { container, items } => {
-                // WP06: `inventoryMenu.setAll`, or the open menu's when its id matches.
-                if container == 0 {
-                    for (slot, item) in items.into_iter().enumerate() {
-                        Self::set_inventory_menu_item(play, slot as i32, item, false);
+                let items: Vec<Option<ItemStack>> = items.into_iter().map(|i| i.map(NetItem::to_stack)).collect();
+                play.with_player(|p, cl| {
+                    if container == 0 {
+                        with_inventory_menu(p, &mut cl.level, |menu, p, level| menu.set_all(&items, p, level));
+                    } else if container == open_menu_id(p) {
+                        with_open_menu(p, &mut cl.level, |menu, p, level| menu.set_all(&items, p, level));
                     }
-                }
+                });
             }
-            // WP06: `containerMenu.setData(id, value)` when the open menu's id matches (a furnace's progress).
             P::ContainerSetData { container, id, value } => {
-                let _ = (container, id, value);
+                play.with_player(|p, cl| {
+                    if container == open_menu_id(p) {
+                        with_open_menu(p, &mut cl.level, |menu, _, level| menu.set_data(id, value, level));
+                    }
+                });
             }
-            // WP06: the menu's backup is dropped, or rolled back and the refusal acknowledged
-            // (`ContainerAck { accepted: true }`).
-            P::ContainerAck { container, uid, accepted } => {
-                let _ = (container, uid, accepted);
-            }
-            // WP06: a map's colours or decorations (`MapItem.getSavedData(aux, level).handleData(data)`).
-            P::ItemData { item, aux, data } => {
-                let _ = (item, aux, data);
-            }
+            P::ContainerAck { container, uid, accepted } => self.handle_container_ack(play, container, uid, accepted),
+            P::ItemData { item, aux, data } => Self::handle_item_data(play, item, aux, &data),
         }
     }
 
@@ -308,7 +328,8 @@ impl ClientConnection {
     /// for the world.
     fn handle_login(&mut self, play: &mut Play, entity: EntityId, seed: i64, dimension: i32) {
         play.game_mode = Some(crate::gamemode::MultiPlayerGameMode::new(play.creative));
-        // WP22: `stats.award(Stats.joinMultiplayer, 1)`.
+        // `stats.award(Stats.joinMultiplayer, 1)`, or singleplayer's world and game (`PlayStats::joined`).
+        play.stats.joined(play.singleplayer);
         let Some(level) = ClientLevel::new(seed, dimension) else {
             tracing::warn!("the server sent dimension {dimension}, which does not exist");
             return;
@@ -346,10 +367,15 @@ impl ClientConnection {
         if old_dimension != Some(dimension) {
             self.started = false;
             let seed = play.level.as_ref().map_or(0, |cl| cl.level.get_seed());
-            let Some(level) = ClientLevel::new(seed, dimension) else {
+            let Some(mut level) = ClientLevel::new(seed, dimension) else {
                 tracing::warn!("the server sent dimension {dimension}, which does not exist");
                 return;
             };
+            // b1.7.3's levels took the connection's saved data: the maps outlive the level.
+            if let Some(old) = &mut play.level {
+                level.level.saved_data =
+                    std::mem::replace(&mut old.level.saved_data, Box::new(MemorySavedData::default()));
+            }
             play.set_level(Some(level), None, Some(self.link.clone()));
             play.with_player(|p, _| p.dimension = dimension);
             play.set_screen(Some(Screen::ReceivingLevel { tick_count: 0 }));
@@ -653,44 +679,133 @@ impl ClientConnection {
         cl.remove_entity_by_id(item);
     }
 
-    /// `handleContainerSetSlot`: the stack on the cursor, a slot of the inventory, or of the open container. A hotbar
-    /// slot that gains items pops.
-    fn handle_container_set_slot(play: &mut Play, container: i32, slot: i32, item: Option<NetItem>) {
-        if container == -1 {
-            play.with_player(|p, _| p.inventory.carried = item.map(NetItem::to_stack));
-        } else if container == 0 {
-            Self::set_inventory_menu_item(play, slot, item, (36..45).contains(&slot));
+    /// `handleSignUpdate`: where the chunk is there and a sign stands, its four lines, and `setChanged`.
+    fn handle_sign_update(play: &mut Play, x: i32, y: i32, z: i32, lines: [String; 4]) {
+        let Some(cl) = &mut play.level else { return };
+        let level = &mut cl.level;
+        if !level.has_chunk_at(x, y, z) {
+            return;
         }
-        // WP06: the open container's slot, when its id matches.
+        let Some(sign) = level.get_tile_entity_mut(x, y, z).and_then(|e| e.downcast_mut::<SignBlockEntity>()) else {
+            return;
+        };
+        sign.messages = lines;
+        level.tile_entity_changed_at(x, y, z);
     }
 
-    /// `inventoryMenu.setItem(slot, item)`, by the inventory menu's slots: 5 to 8 the armour (helmet first), 9 to 35
-    /// the inventory, 36 to 44 the hotbar. WP06: the menu itself, with its crafting slots (0 to 4).
-    fn set_inventory_menu_item(play: &mut Play, slot: i32, item: Option<NetItem>, pop: bool) {
-        play.with_player(|p, _| {
-            let inv = &mut p.inventory;
-            let place = match slot {
-                5..=8 => Some(&mut inv.armor[(8 - slot) as usize]),
-                9..=35 => Some(&mut inv.items[slot as usize]),
-                36..=44 => Some(&mut inv.items[(slot - 36) as usize]),
-                _ => None,
-            };
-            let Some(place) = place else { return };
-            let mut stack = item.map(NetItem::to_stack);
-            if pop
-                && let Some(s) = &mut stack
-                && place.as_ref().is_none_or(|old| old.count < s.count)
-            {
-                s.pop_time = 5;
+    /// `handleContainerOpen`: the player opens a menu on the client's stand-in for the server's container (see the
+    /// module docs), and the menu takes the server's id.
+    fn handle_container_open(play: &mut Play, container: i32, kind: ContainerKind, title: String, size: i32) {
+        play.with_player(|p, cl| {
+            let level = &mut cl.level;
+            match kind {
+                ContainerKind::Chest => {
+                    let chest = ContainerRef::Owned(Box::new(SimpleContainer::new(title.clone(), size)));
+                    p.open_container(level, &title, size, chest);
+                }
+                ContainerKind::Furnace => {
+                    p.open_furnace(level, ContainerRef::Owned(Box::new(FurnaceBlockEntity::new())))
+                }
+                ContainerKind::Dispenser => {
+                    p.open_trap(level, ContainerRef::Owned(Box::new(DispenserBlockEntity::new())))
+                }
+                ContainerKind::Workbench => {
+                    let (x, y, z) = (mth::floor_f64(p.x), mth::floor_f64(p.y), mth::floor_f64(p.z));
+                    p.start_crafting(level, x, y, z);
+                }
             }
-            *place = stack;
+            if let Some(menu) = &mut p.container_menu {
+                menu.container_id = container;
+            }
         });
     }
+
+    /// `handleContainerSetSlot`: the stack on the cursor, a hotbar slot of the inventory menu (which pops when it
+    /// gains items), or a slot of the open menu. A slot of the inventory menu outside the hotbar is taken only while
+    /// the inventory menu is the open one, as in b1.7.3.
+    fn handle_container_set_slot(play: &mut Play, container: i32, slot: i32, item: Option<NetItem>) {
+        let mut item = item.map(NetItem::to_stack);
+        play.with_player(|p, cl| {
+            let level = &mut cl.level;
+            if container == -1 {
+                set_carried(p, item);
+            } else if container == 0 && (36..45).contains(&slot) {
+                with_inventory_menu(p, level, |menu, p, level| {
+                    let old = menu.slot_get(slot, p, level).map(|s| s.count);
+                    if let Some(s) = &mut item
+                        && old.is_none_or(|count| count < s.count)
+                    {
+                        s.pop_time = 5;
+                    }
+                    menu.set_item(slot, item, p, level);
+                });
+            } else if container == open_menu_id(p) {
+                with_open_menu(p, level, |menu, p, level| menu.set_item(slot, item, p, level));
+            }
+        });
+    }
+
+    /// `handleContainerAck`: for the inventory menu or the open one, a taken click forgets its backup; a refused one
+    /// goes back to it (neither does anything in b1.7.3), and the client says it has.
+    fn handle_container_ack(&mut self, play: &mut Play, container: i32, uid: i16, accepted: bool) {
+        let found = play.with_player(|p, cl| {
+            let act = |menu: &mut AbstractContainerMenu, _: &mut dyn Player, _: &mut Level| {
+                if accepted {
+                    menu.delete_backup(uid);
+                } else {
+                    menu.rollback_to_backup(uid);
+                }
+            };
+            if container == 0 {
+                with_inventory_menu(p, &mut cl.level, act).is_some()
+            } else if container == open_menu_id(p) {
+                with_open_menu(p, &mut cl.level, act).is_some()
+            } else {
+                false
+            }
+        });
+        if found == Some(true) && !accepted {
+            self.send(ServerboundPacket::ContainerAck { container, uid, accepted: true });
+        }
+    }
+
+    /// `handleItemData`: a column of a map's colours, or its markers. The data is the map's own number's (see the
+    /// module docs).
+    fn handle_item_data(play: &mut Play, item_id: i32, aux: i32, data: &[u8]) {
+        if item_id != pc_world::ids::item::MAP {
+            tracing::warn!("Unknown itemid: {aux}");
+            return;
+        }
+        let Some(cl) = &mut play.level else { return };
+        let level = &mut cl.level;
+        let id = format!("map_{}", aux as i16);
+        if level.get_saved_data(&id, &MapSavedData::boxed).is_none() {
+            level.set_saved_data(&id, MapSavedData::boxed(&id));
+        }
+        MapItem::with_saved_data(level, &id, |map, _| map.handle_data(data));
+    }
+}
+
+/// `containerMenu.containerId`: the open menu's, 0 when it is the inventory menu.
+fn open_menu_id(p: &dyn Player) -> i32 {
+    p.player().container_menu.as_ref().map_or(0, |m| m.container_id)
+}
+
+/// Runs `f` on the player's `inventoryMenu`, taken out of the player for the call.
+fn with_inventory_menu<R>(
+    p: &mut dyn Player,
+    level: &mut Level,
+    f: impl FnOnce(&mut AbstractContainerMenu, &mut dyn Player, &mut Level) -> R,
+) -> Option<R> {
+    let mut menu = p.player_mut().inventory_menu.take()?;
+    let r = f(&mut menu, p, level);
+    p.player_mut().inventory_menu = Some(menu);
+    Some(r)
 }
 
 /// `Explosion.addParticles(true)` on the client: the bang, each blown block's smoke from last to first, and the
 /// block gone (put back unless the server confirms it). WP11: this is the body of `Explosion::add_particles` for the
-/// client, until `pc_world::level::explosion` has it; WP18 draws the particles.
+/// client, until `pc_world::level::explosion` has it. Its particles go through the level's listener to the engine.
 fn explode(level: &mut Level, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {
     let pitch = (1.0 + (level.random.next_float() - level.random.next_float()) * 0.2) * 0.7;
     level.play_sound(x, y, z, "random.explode", 4.0, pitch);

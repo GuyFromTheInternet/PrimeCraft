@@ -198,6 +198,9 @@ impl Client {
             .map_err(|e| ClientError::Server(e.to_string()))?;
         let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
         play.particles = Some(particles);
+        if let Some(dir) = &config.game_dir {
+            play.stats.open(dir, &config.world.username, &config.world.name);
+        }
         play.connect(Arc::new(connection));
         Ok(Self {
             timer: Timer::new(20.0),
@@ -393,6 +396,8 @@ impl Client {
 
     /// Leaves the server and stops it. Safe to call more than once.
     pub fn shutdown(&mut self) {
+        // `Minecraft.destroy`: the stats first.
+        self.play.stats.save_now();
         if let Some(mut connection) = self.play.connection.take() {
             // `MultiPlayerLevel.disconnect`.
             connection.send_and_quit(ServerboundPacket::Disconnect { reason: "Quitting".into() });

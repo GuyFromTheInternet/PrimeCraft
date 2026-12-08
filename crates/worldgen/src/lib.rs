@@ -16,19 +16,29 @@
 //! between calls (scratch arrays, the biome source's last results, the random) lives in a [`TerrainScratch`] that
 //! each worker owns, or is made fresh per chunk; b1.7.3 reseeded its random at the start of every chunk anyway.
 //!
+//! Population:
+//! - [`LevelGenerator`] is a dimension's level source with its state between calls: it makes chunks, runs b1.7.3's
+//!   population rule, and populates ([`population`]).
+//! - [`feature`] holds the features population places; [`structure`] the Konsent.
+//!
 //! Work packages WP03 (terrain) and WP09 (population) (docs/WORK_PACKAGES.md).
 
 pub mod cave;
+pub mod feature;
 pub mod flat_level_source;
 pub mod hell_random_level_source;
+pub mod population;
 pub mod random_level_source;
 pub mod sky_level_source;
+pub mod structure;
 
 pub use flat_level_source::FlatLevelSource;
 pub use hell_random_level_source::HellRandomLevelSource;
+pub use population::{LevelGenerator, MissingChunks};
 pub use random_level_source::RandomLevelSource;
 pub use sky_level_source::SkyLevelSource;
 
+use pc_core::JavaRandom;
 use pc_core::pos::ChunkPos;
 use pc_world::biome::BiomeBlock;
 use pc_world::dimension::{Dimension, DimensionKind};
@@ -123,6 +133,24 @@ impl ChunkGenerator {
             Self::Random(s) => s.get_chunk(scratch, x, z, blocks),
             Self::Hell(s) => s.get_chunk(scratch, x, z, blocks),
             Self::Sky(s) => s.get_chunk(scratch, x, z, blocks),
+            Self::Flat(s) => s.get_chunk(x, z, blocks),
+        }
+    }
+
+    /// [`Self::get_chunk`] drawing from `random`, reseeded for the chunk as b1.7.3's source reseeded its own random.
+    /// The flat source draws nothing and leaves `random` alone. Population shares that random ([`population`]).
+    pub fn get_chunk_with(
+        &self,
+        scratch: &mut TerrainScratch,
+        random: &mut JavaRandom,
+        x: i32,
+        z: i32,
+        blocks: &mut ChunkBlocks,
+    ) {
+        match self {
+            Self::Random(s) => s.get_chunk_with(scratch, random, x, z, blocks),
+            Self::Hell(s) => s.get_chunk_with(scratch, random, x, z, blocks),
+            Self::Sky(s) => s.get_chunk_with(scratch, random, x, z, blocks),
             Self::Flat(s) => s.get_chunk(x, z, blocks),
         }
     }
