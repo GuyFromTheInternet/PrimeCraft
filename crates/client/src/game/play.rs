@@ -81,6 +81,8 @@ pub enum Screen {
     Chat,
     /// PrimeCraft's `EffectsScreen`.
     Effects,
+    /// `TextEditScreen`: writing on the sign at this place.
+    TextEdit { x: i32, y: i32, z: i32 },
     /// `DisconnectedScreen(title, reason, detail)`: language keys and the server's words.
     Disconnected { title: &'static str, reason: String, detail: String },
 }
@@ -235,6 +237,10 @@ pub struct Play {
     screen_requests: Vec<ScreenRequest>,
     /// `gui`: the HUD.
     pub gui: Gui,
+    /// `progressRenderer`: the screen between levels, drawn while there is neither a level nor a screen.
+    pub progress: gui::progress_renderer::ProgressRenderer,
+    /// `achievementPopup`: the toast for an achievement taken, or the inventory's hint.
+    pub achievement_popup: gui::achievement_popup::AchievementPopup,
     /// The font the interface lays text out with: the client's, or the placeholder glyphs (with b1.7.3's widths)
     /// without one.
     pub font: Arc<Font>,
@@ -249,6 +255,10 @@ pub struct Play {
     pub shift_down: bool,
     /// `minecraft.stop()`: the player asked to leave the game.
     pub stop_requested: bool,
+    /// The sky's forced values and shooting stars the effects screen asks of the client's atmosphere.
+    pub sky_effects: gui::effects_screen::SkyEffects,
+    /// The effects screen's page and page of items, kept from one opening to the next.
+    pub effects_tabs: gui::effects_screen::EffectsTabs,
     /// `pause`: a singleplayer world stands still.
     pub pause: bool,
     /// `hitResult`: what the crosshair is on.
@@ -297,6 +307,8 @@ impl Play {
             screen_busy: 0,
             screen_requests: Vec::new(),
             gui: Gui::default(),
+            progress: Default::default(),
+            achievement_popup: Default::default(),
             font: Arc::new(Font::placeholder(false)),
             width: 854,
             height: 480,
@@ -305,6 +317,8 @@ impl Play {
             mouse_down: [false; 3],
             shift_down: false,
             stop_requested: false,
+            sky_effects: Default::default(),
+            effects_tabs: Default::default(),
             pause: false,
             hit_result: None,
             mouse_grabbed: false,
@@ -405,7 +419,9 @@ impl Play {
         link: Option<Arc<ClientLink>>,
     ) {
         self.stats.save_now();
-        // WP19: the progress screen.
+        // `progressRenderer.progressStart(message)` and `progressStage("")`: a multiplayer level's message is empty.
+        self.progress.progress_start("");
+        pc_world::progress::ProgressListener::progress_stage(&mut self.progress, "");
         self.sounds.push(SoundCall::Streaming { name: None, x: 0.0, y: 0.0, z: 0.0 });
         let mut old = self.level.take();
         self.level_replaced = true;
@@ -508,7 +524,8 @@ impl Play {
         }
         cl.add_entity(Box::new(p));
         self.player = Some(old_id);
-        // WP19: `prepareLevel("menu.respawning")`'s progress screen.
+        // `prepareLevel("menu.respawning")` showed its progress while the level round the player loaded; the client's
+        // level is the server's and loads nothing itself, so there is nothing to show.
         if self.screen_kind() == Some(Screen::Death) {
             self.set_screen(None);
         }
@@ -1317,11 +1334,13 @@ impl Play {
                 }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),
-                // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).
                 PlayerEvent::AwardStat(stat, count) => self.stats.award_from_player(stat, count),
                 PlayerEvent::InventoryHint => self.stats.inventory_hint(),
             }
         }
+        // `achievementPopup.popup` for each achievement unlocked, and `popupDescription` for the inventory's hint.
+        let key = keys::key_name(self.options.key(crate::options::Options::KEY_INVENTORY));
+        self.achievement_popup.take_from(&mut self.stats, &self.i18n, &key);
         if let Some(gm) = &mut self.game_mode {
             for s in std::mem::take(&mut gm.sounds) {
                 self.sounds.push(SoundCall::Play {

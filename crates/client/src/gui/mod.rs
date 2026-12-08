@@ -15,10 +15,13 @@
 //!
 //! Text is looked up in the game's language, [`crate::game::play::Play::i18n`] (WP19b's `I18n`).
 
+pub mod achievement_popup;
+pub mod achievement_screen;
 pub mod button;
 pub mod chat_screen;
 pub mod death_screen;
 pub mod disconnected_screen;
+pub mod effects_screen;
 pub mod gui;
 pub mod gui_component;
 pub mod gui_graphics;
@@ -27,6 +30,7 @@ pub mod in_bed_screen;
 pub mod inventory;
 pub mod pause_screen;
 pub mod placeholders;
+pub mod progress_renderer;
 pub mod receiving_level_screen;
 pub mod screen;
 pub mod screen_particle;
@@ -35,6 +39,7 @@ pub mod screen_size_calculator;
 pub mod scrolled_selection_list;
 pub mod slide_button;
 pub mod small_button;
+pub mod statistics_screen;
 pub mod text_box;
 
 pub use gui_graphics::{GuiCall, GuiGpu, GuiGraphics};
@@ -57,10 +62,11 @@ pub fn screen_for(kind: play::Screen) -> Box<dyn Screen> {
         play::Screen::Crafting => Box::new(inventory::crafting_screen::CraftingScreen::default()),
         play::Screen::Furnace => Box::new(inventory::furnace_screen::FurnaceScreen::default()),
         play::Screen::Trap => Box::new(inventory::trap_screen::TrapScreen::default()),
+        play::Screen::Effects => Box::new(effects_screen::EffectsScreen::default()),
+        play::Screen::TextEdit { x, y, z } => Box::new(inventory::text_edit_screen::TextEditScreen::new(x, y, z)),
         play::Screen::Disconnected { title, reason, detail } => {
             Box::new(disconnected_screen::DisconnectedScreen::new(title, reason, detail))
         }
-        other => Box::new(PlaceholderScreen::new(Some(other.clone()), format!("{other:?}"), None)),
     }
 }
 
@@ -74,57 +80,10 @@ pub const OPTIONS_SCREEN: Option<screen::MakeWithParent> = None;
 
 /// `new AchievementScreen(stats)`.
 pub fn achievement_screen() -> Box<dyn Screen> {
-    Box::new(PlaceholderScreen::new(None, "gui.achievements".into(), None))
+    Box::new(achievement_screen::AchievementScreen::new())
 }
 
 /// `new StatisticsScreen(parent, stats)`.
 pub fn statistics_screen(parent: Box<dyn Screen>) -> Box<dyn Screen> {
-    Box::new(PlaceholderScreen::new(None, "gui.stats".into(), Some(parent)))
-}
-
-/// A screen not drawn yet: its name (a language key), and Escape goes back.
-struct PlaceholderScreen {
-    base: ScreenBase,
-    kind: Option<play::Screen>,
-    title: String,
-    parent: Option<Box<dyn Screen>>,
-}
-
-impl PlaceholderScreen {
-    fn new(kind: Option<play::Screen>, title: String, parent: Option<Box<dyn Screen>>) -> Self {
-        PlaceholderScreen { base: ScreenBase::default(), kind, title, parent }
-    }
-}
-
-impl Screen for PlaceholderScreen {
-    crate::screen_base!();
-
-    fn kind(&self) -> Option<play::Screen> {
-        self.kind.clone()
-    }
-
-    fn render(&mut self, mc: &mut play::Play, g: &mut GuiGraphics<'_>, xm: i32, ym: i32, _a: f32) {
-        screen::render_background(&self.base, mc, g, 0);
-        let title = mc.i18n.get(&self.title);
-        self.base.gc.draw_centered_string(g, title, self.base.width / 2, self.base.height / 2, 16777215);
-        screen::screen_render(&mut self.base, mc, g, xm, ym);
-    }
-
-    fn key_pressed(&mut self, mc: &mut play::Play, ch: char, key: i32) {
-        if key != pc_platform::keys::KEY_ESCAPE {
-            return;
-        }
-        if let Some(parent) = self.parent.take() {
-            mc.open_screen(Some(parent));
-        } else if self.kind.is_some() && mc.player.is_some() {
-            mc.close_container();
-            screen::screen_key_pressed(mc, ch, key);
-        } else {
-            screen::screen_key_pressed(mc, ch, key);
-        }
-    }
-
-    fn is_pause_screen(&self) -> bool {
-        self.kind.is_none()
-    }
+    Box::new(statistics_screen::StatisticsScreen::new(parent))
 }

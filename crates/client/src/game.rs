@@ -100,6 +100,8 @@ struct Drawing {
     options: SkyOptions,
     /// `options.gamma`: the Brightness option.
     gamma: f32,
+    /// The interface's item renderer.
+    gui_items: pc_render::entity::item::ItemRenderer,
     /// The interface's textures, with its placeholders.
     gui_textures: crate::gui::placeholders::GuiTextures,
     /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
@@ -212,6 +214,7 @@ impl Client {
             options: sky_options(&options),
             gamma: options.gamma,
             gui_textures: Default::default(),
+            gui_items: Default::default(),
             gui_depth: None,
             fps_string: String::new(),
             settle_vignette: matches!(output, Output::Offscreen { .. }),
@@ -584,6 +587,19 @@ impl Drawing {
             self.renderer.set_level(&self.rs, &self.textures, level, at);
             self.weather.set_level();
         }
+        // The effects screen's sky: the forced mist, aurora and wetness, and shooting stars.
+        let atmosphere = &mut self.game_renderer.atmosphere;
+        let sky = &mut play.sky_effects;
+        if sky.changed {
+            sky.changed = false;
+            atmosphere.forced_mist = sky.forced_mist;
+            atmosphere.forced_aurora = sky.forced_aurora;
+            atmosphere.forced_wetness = sky.forced_wetness;
+            atmosphere.apply_forced();
+        }
+        for seed in sky.shooting_stars.drain(..) {
+            atmosphere.add_shooting_star(seed, 0.0);
+        }
         let held = play.player_ref().and_then(|p| p.inventory.get_selected().cloned());
         self.held_map = match (&mut play.level, held) {
             (Some(cl), Some(stack)) => MapPicture::of_held(&mut cl.level, &stack),
@@ -641,6 +657,7 @@ impl Drawing {
         }
         // `gameMode.render(a)`: how far the block being dug has cracked.
         self.renderer.destroy_progress = play.game_mode.as_ref().map_or(0.0, |g| g.destroy_progress(a));
+        play.gui.progress = self.renderer.destroy_progress;
         let b = player.base();
         let particle_camera = ParticleCamera {
             x: b.x,
@@ -725,10 +742,15 @@ impl Drawing {
             textures: &mut self.textures,
             t: &mut self.t,
             entities: &mut self.entities,
+            block_entities: &mut self.block_entities,
+            items: &mut self.gui_items,
             mesh,
             gui_textures: &mut self.gui_textures,
         };
         let g = &mut GuiGraphics::new(&self.font, gpu);
+        if play.level.is_none() && play.screen.is_none() && play.progress.active {
+            play.progress.render(g, play.gui_scale(), play.width, play.height);
+        }
         if play.level.is_some() && (!play.options.hide_gui || play.screen.is_some()) {
             let mut gui = std::mem::take(&mut play.gui);
             if self.settle_vignette {
@@ -744,6 +766,10 @@ impl Drawing {
                 s.base().particles.render(g, a);
             });
         }
+        // `Minecraft.run` drew the popup after the game renderer's frame.
+        let mut popup = std::mem::take(&mut play.achievement_popup);
+        popup.render(play, g);
+        play.achievement_popup = popup;
         // Leave the state as the level's frame expects it.
         let rs = &mut self.rs;
         rs.color_mask(true, true, true, true);

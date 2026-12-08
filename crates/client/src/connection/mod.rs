@@ -22,7 +22,7 @@
 //! under the server's container id; the slots, the furnace's progress and the answers to clicks fill it after. The
 //! clicks go through [`crate::gamemode::MultiPlayerGameMode::handle_inventory_mouse_click`].
 //!
-//! What waits for other packages is marked: the explosion (WP11), screens (WP19).
+//! What waits for other packages is marked: the explosion (WP11).
 
 use crate::game::play::{Play, Screen};
 use crate::level::ClientLevel;

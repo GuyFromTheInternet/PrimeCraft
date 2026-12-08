@@ -69,6 +69,15 @@ pub fn placeholder(name: &str) -> Option<RgbaImage> {
         (Some("container/furnace/lit_progress"), _) => flame(14, 14, [255, 160, 30, 255]),
         (Some("container/furnace/burn_progress"), _) => arrow(24, 16, [255, 255, 255, 255]),
         (Some("screen_particle"), _) => filled(8, 8, [255, 255, 255, 255]),
+        (Some("achievement/frame"), _) => frame(26, [198, 198, 198], [255, 255, 255], [85, 85, 85]),
+        (Some("achievement/frame_special"), _) => frame(26, [230, 200, 80], [255, 240, 150], [140, 100, 20]),
+        (Some("achievement/toast"), _) => button(160, 32, [30, 30, 30], [90, 90, 90], [10, 10, 10], [0, 0, 0]),
+        (Some("statistics/slot"), _) => frame(18, [139, 139, 139], [55, 55, 55], [255, 255, 255]),
+        (Some("statistics/header"), _) => frame(18, [198, 198, 198], [255, 255, 255], [85, 85, 85]),
+        (Some("statistics/sort_up"), _) => sort_arrow(true),
+        (Some("statistics/sort_down"), _) => sort_arrow(false),
+        (Some(s), _) if s.starts_with("statistics/") => stat_icon(&s["statistics/".len()..]),
+        (_, "textures/gui/achievement/window") => achievement_window(),
         (_, "gui/background") => background(),
         (_, "gui/inventory") => inventory_sheet(),
         (_, "gui/container") => container_sheet(),
@@ -389,6 +398,68 @@ fn paste(c: &mut Canvas, image: &RgbaImage, x: i32, y: i32) {
             }
         }
     }
+}
+
+/// A square with a bevel, `size` across.
+fn frame(size: u32, fill: [u8; 3], light: [u8; 3], dark: [u8; 3]) -> RgbaImage {
+    let mut c = Canvas::new(size, size);
+    let s = size as i32;
+    c.rect(0, 0, s, s, rgb([0, 0, 0]));
+    c.bevel(1, 1, s - 2, s - 2, fill, light, dark);
+    c.done()
+}
+
+/// The statistics' sort mark: a small triangle up or down, in an 18 x 18 square.
+fn sort_arrow(up: bool) -> RgbaImage {
+    let mut c = Canvas::new(18, 18);
+    for i in 0..5 {
+        let y = if up { 6 + i } else { 10 - i };
+        c.rect(9 - i, y, i * 2 + 1, 1, [255, 255, 255, 255]);
+    }
+    c.done()
+}
+
+/// A column's mark in the statistics' header: a plus for crafted, a dot for used, a cross for broken, a pick for
+/// mined.
+fn stat_icon(name: &str) -> RgbaImage {
+    let mut c = Canvas::new(18, 18);
+    let ink = [40, 40, 40, 255];
+    match name {
+        "item_crafted" => {
+            c.rect(8, 4, 2, 10, ink);
+            c.rect(4, 8, 10, 2, ink);
+        }
+        "item_broken" => {
+            for i in 0..9 {
+                c.rect(4 + i, 4 + i, 2, 1, ink);
+                c.rect(12 - i, 4 + i, 2, 1, ink);
+            }
+        }
+        "block_mined" => {
+            c.rect(4, 4, 10, 2, ink);
+            for i in 0..8 {
+                c.rect(8, 6 + i, 2, 1, ink);
+            }
+        }
+        _ => c.rect(6, 6, 6, 6, ink),
+    }
+    c.done()
+}
+
+/// The achievements' window: a frame round the map's view, which is left clear (224 x 155 at 16, 17).
+fn achievement_window() -> RgbaImage {
+    let mut c = Canvas::new(256, 202);
+    let (w, h) = (256, 202);
+    c.rect(1, 0, w - 2, h, rgb([0, 0, 0]));
+    c.rect(0, 1, w, h - 2, rgb([0, 0, 0]));
+    c.rect(1, 1, w - 2, h - 2, rgb([198, 198, 198]));
+    c.rect(1, 1, w - 3, 2, rgb([255, 255, 255]));
+    c.rect(1, 1, 2, h - 3, rgb([255, 255, 255]));
+    c.rect(3, h - 3, w - 4, 2, rgb([85, 85, 85]));
+    c.rect(w - 3, 3, 2, h - 4, rgb([85, 85, 85]));
+    c.rect(15, 16, 226, 157, rgb([55, 55, 55]));
+    c.rect(16, 17, 224, 155, [0, 0, 0, 0]);
+    c.done()
 }
 
 /// Black in the middle, greying towards the corners: the HUD darkens by it.

@@ -9,6 +9,7 @@
 //! draw them with no GPU, and compare what they drew with what the Java game's classes drew.
 
 use super::placeholders::GuiTextures;
+use pc_render::block_entity::BlockEntityRenderDispatcher;
 use pc_render::entity::item::ItemRenderer;
 use pc_render::entity::{EntityRenderDispatcher, item_icon_rect};
 use pc_render::font::Font;
@@ -52,8 +53,12 @@ pub struct GuiGpu<'a> {
     pub rs: &'a mut RenderSystem,
     pub textures: &'a mut Textures,
     pub t: &'a mut Tesselator,
-    /// The entities' renderers: the item renderer, the block atlas's coordinates, and the player in the inventory.
+    /// The entities' renderers: the block atlas's coordinates, and the player in the inventory.
     pub entities: &'a mut EntityRenderDispatcher,
+    /// The interface's item renderer (the GUI classes each had one of their own).
+    pub items: &'a mut ItemRenderer,
+    /// The block entities' renderers: the sign in the sign editor.
+    pub block_entities: &'a mut BlockEntityRenderDispatcher,
     /// How blocks are drawn in slots.
     pub mesh: MeshSettings,
     /// The interface's textures, with placeholders of their own shape where there are no files.
@@ -65,11 +70,6 @@ impl GuiGpu<'_> {
     pub fn bind(&mut self, path: &str) {
         let id = self.gui_textures.load(self.textures, path);
         self.textures.bind(self.rs, id);
-    }
-
-    /// The item renderer for slots.
-    pub fn items(&self) -> &ItemRenderer {
-        self.entities.item_renderer()
     }
 
     /// The block atlas's coordinates.
@@ -280,8 +280,16 @@ impl<'a> GuiGraphics<'a> {
         let Some(item) = item else { return };
         self.note(|| GuiCall::Item { id: item.id, aux: item.get_aux_value(), count: item.count, x, y });
         let Some(g) = &mut self.gpu else { return };
-        let (items, icons) = (g.entities.item_renderer(), &**g.entities.icons());
-        items.render_gui_item(g.rs, g.textures, g.t, icons, g.mesh, Some(item), x, y);
+        let icons = &**g.entities.icons();
+        g.items.render_gui_item(g.rs, g.textures, g.t, icons, g.mesh, Some(item), x, y);
+    }
+
+    /// `itemRenderer.renderGuiItem(font, textures, id, data, icon, x, y)`.
+    pub fn render_gui_item_id(&mut self, id: i32, data: i32, icon: Option<Icon>, x: i32, y: i32) {
+        self.note(|| GuiCall::Item { id, aux: data, count: 1, x, y });
+        let Some(g) = &mut self.gpu else { return };
+        let icons = &**g.entities.icons();
+        g.items.render_gui_item_id(g.rs, g.textures, g.t, icons, g.mesh, id, data, icon, x, y);
     }
 
     /// `itemRenderer.renderGuiItemDecorations(font, textures, item, x, y)`: the count and the wear bar.
@@ -296,7 +304,29 @@ impl<'a> GuiGraphics<'a> {
         });
         let font = self.font;
         let Some(g) = &mut self.gpu else { return };
-        g.entities.item_renderer().render_gui_item_decorations(g.rs, g.textures, g.t, font, Some(item), x, y);
+        g.items.render_gui_item_decorations(g.rs, g.textures, g.t, font, Some(item), x, y);
+    }
+
+    /// `itemRenderer.useColor`: whether items are tinted their colour.
+    pub fn set_item_use_color(&mut self, use_color: bool) {
+        if let Some(g) = &mut self.gpu {
+            g.items.use_color = use_color;
+        }
+    }
+
+    /// `blitIcon` of a block's icon with the block atlas bound.
+    pub fn blit_block_icon(&mut self, x: i32, y: i32, icon: Icon, w: i32, h: i32, blit_offset: f32) {
+        let Some(g) = &mut self.gpu else { return };
+        let rect = item_icon_rect(g.textures, icon, true);
+        quad_uv(g, x, y, w, h, blit_offset, [rect.u0, rect.u1, rect.v0, rect.v1]);
+    }
+
+    /// `textures.bindBlockAtlas()`.
+    pub fn bind_block_atlas(&mut self) {
+        let Some(g) = &mut self.gpu else { return };
+        if let Err(e) = g.textures.bind_block_atlas(g.rs) {
+            tracing::warn!("cannot bind the block atlas: {e}");
+        }
     }
 
     // ---- The render system's state -----------------------------------------------------------------------------------

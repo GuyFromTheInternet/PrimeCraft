@@ -221,6 +221,56 @@ fn gui_draws_the_hud_and_every_screen() {
     shows(&mut client, &hud, "debug", 2000, [0, 0, w / 2, h / 3]);
     client.play.options.render_debug = false;
 
+    // The effects screen, both pages.
+    client.play.set_screen(Some(Screen::Effects));
+    let effects = shows(&mut client, &hud, "effects", 20000, full);
+    client.play.with_screen(|s, mc| s.button_clicked(mc, 1));
+    shows(&mut client, &effects, "effects_items", 20000, full);
+    client.play.with_screen(|s, mc| s.button_clicked(mc, 0));
+    client.play.set_screen(None);
+
+    // The achievements' map and the statistics, from the pause menu.
+    client.play.open_screen(Some(pc_client::gui::achievement_screen()));
+    for _ in 0..3 {
+        client.tick();
+    }
+    shows(&mut client, &hud, "achievements", 20000, full);
+    client.play.set_screen(Some(Screen::Pause));
+    client.play.open_screen_with_parent(pc_client::gui::statistics_screen);
+    shows(&mut client, &hud, "statistics", 20000, full);
+    client.play.with_screen(|s, mc| s.button_clicked(mc, 0));
+    assert_eq!(client.play.screen_kind(), Some(Screen::Pause), "Done goes back to the pause menu");
+    client.play.set_screen(None);
+
+    // A sign the server put up, written on.
+    send(ClientboundPacket::BlockUpdate { x: 3, y: 64, z: 2, block: 63, data: 4 });
+    send(ClientboundPacket::SignUpdate {
+        x: 3,
+        y: 64,
+        z: 2,
+        lines: ["Hello".into(), "".into(), "PrimeCraft".into(), "".into()],
+    });
+    client.tick();
+    client.play.set_screen(Some(Screen::TextEdit { x: 3, y: 64, z: 2 }));
+    for ch in "Hi!".chars() {
+        client.play.with_screen(|s, mc| s.key_pressed(mc, ch, 0));
+    }
+    shows(&mut client, &hud, "sign", 20000, full);
+    client.play.set_screen(None);
+
+    // The waiting screen, the bed's and the disconnected screen.
+    client.play.set_screen(Some(Screen::InBed));
+    shows(&mut client, &hud, "in_bed", 3000, full);
+    client.play.set_screen(Some(Screen::ReceivingLevel { tick_count: 0 }));
+    shows(&mut client, &hud, "receiving", 20000, full);
+    client.play.set_screen(Some(Screen::Disconnected {
+        title: "disconnect.lost",
+        reason: "disconnect.genericReason".into(),
+        detail: "Server closed".into(),
+    }));
+    shows(&mut client, &hud, "disconnected", 20000, full);
+    client.play.set_screen(None);
+
     // Death.
     send(ClientboundPacket::SetHealth { health: 0 });
     for _ in 0..3 {
