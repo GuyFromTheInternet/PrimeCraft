@@ -1,7 +1,8 @@
 //! Particles and weather on a real device: a small flat world with every kind of particle in it, rain falling and,
 //! in a snowy world, snow, drawn through the game's frame (the sky, the terrain with the particles at their marks, the
-//! weather, the clouds) with wgpu's validation watching, and the pictures checked for what each must show. Skipped
-//! where there is no adapter. Drawn without the reference textures: the particles wear generated placeholders.
+//! weather, the clouds), lit by the world's light (WP16's `WorldLight`, the light volume and the sun's shadow), with
+//! wgpu's validation watching, and the pictures checked for what each must show. Skipped where there is no adapter.
+//! Drawn without the reference textures: the particles wear generated placeholders.
 
 use pc_assets::{Assets, RgbaImage};
 use pc_client::particle::particle_engine::ParticleName;
@@ -10,6 +11,7 @@ use pc_client::weather::Weather;
 use pc_render::colormap;
 use pc_render::gpu::{Gpu, OffscreenTarget, RenderSystem, RenderTarget, SceneTarget};
 use pc_render::level_renderer::{LevelRenderer, TerrainCamera, TerrainOptions};
+use pc_render::light::{SunShadow, WorldLight};
 use pc_render::sky::frame::{SkyFrame, SkyView};
 use pc_render::sky::{NeutralLight, SkyCamera, SkyLevelState, SkyOptions};
 use pc_render::terrain::block_renderer::MeshSettings;
@@ -58,6 +60,7 @@ struct Rig {
     textures: Textures,
     frame: SkyFrame,
     renderer: LevelRenderer,
+    shadow: SunShadow,
     engine: ParticleEngine,
     weather: WeatherRenderer,
     out: OffscreenTarget,
@@ -77,19 +80,24 @@ impl Rig {
         let mut rs = RenderSystem::new(&gpu, &assets).unwrap();
         let scene = SceneTarget::new(&gpu, &assets).unwrap();
         let mut textures = Textures::new(&rs, assets.clone());
-        let frame = SkyFrame::new(&mut rs, &assets).unwrap();
+        let mut frame = SkyFrame::new(&mut rs, &assets).unwrap();
+        frame.world_light = Some(WorldLight::new());
+        let shadow = SunShadow::new(&rs, &assets).unwrap();
         let options = TerrainOptions { view_distance: 3, chunk_fade: 0.0, ..TerrainOptions::default() };
-        let renderer = LevelRenderer::with_threads(&mut textures, options, 2);
+        let mut renderer = LevelRenderer::with_threads(&mut textures, options, 2);
+        renderer.light_volume_mut().set_fill_budget(None);
         let engine = ParticleEngine::new(Some(&mut textures));
         textures.reload_atlases().unwrap();
         colormap::load(&mut textures);
         let out = OffscreenTarget::new(&gpu, W, H);
         let outer = RenderTarget::new((out.view.clone(), OffscreenTarget::FORMAT), None, None, W, H);
-        Some(Self { gpu, rs, scene, textures, frame, renderer, engine, weather: WeatherRenderer::new(), out, outer })
+        let weather = WeatherRenderer::new();
+        Some(Self { gpu, rs, scene, textures, frame, renderer, shadow, engine, weather, out, outer })
     }
 
-    /// Ticks the world (the wind, the rain, the particles), builds the view and draws a frame of it.
-    fn draw(&mut self, level: &mut Level, rain: f32, ticks: i32, particles: bool) -> RgbaImage {
+    /// Ticks the world (the wind, the rain, the particles), builds the view if the world is `fresh` (its light volume
+    /// read whole, which is slow in a test build, so once a world) and draws a frame of it.
+    fn draw(&mut self, level: &mut Level, fresh: bool, rain: f32, ticks: i32, particles: bool) -> RgbaImage {
         let mut sky = SkyLevelState::new(level.dimension.clone(), 0);
         sky.time = 6000;
         sky.fixed_day_time = 6000;
@@ -115,7 +123,9 @@ impl Rig {
             self.engine.set_level();
         }
         let terrain_camera = TerrainCamera::still(EYE[0], EYE[1], EYE[2]);
-        self.renderer.set_level(&self.rs, &self.textures, Some(level), Some(terrain_camera.pos));
+        if fresh {
+            self.renderer.set_level(&self.rs, &self.textures, Some(level), Some(terrain_camera.pos));
+        }
         let started = Instant::now();
         while self.renderer.count_dirty_chunks(false) > 0 && started.elapsed() < Duration::from_secs(60) {
             self.rs.begin_frame();
@@ -131,6 +141,12 @@ impl Rig {
         rs.viewport(0, 0, W, H);
         self.renderer.prepare_frame(rs, textures, level, &terrain_camera);
         self.frame.begin(rs, scene, textures, &sky, &camera, &view, &options, &NeutralLight, 0.0, (W, H));
+        // The light round the camera and the sun's shadow, then the frame's uniforms sent again with them.
+        let [x, y, z] = EYE;
+        self.renderer.light_volume_mut().update(rs, level, x, y, z, 0.0);
+        let atmosphere = &self.frame.atmosphere;
+        self.shadow.render(rs, &mut self.renderer, textures, atmosphere, true, x, y, z, 0.0).unwrap();
+        rs.upload_frame();
         let particle_camera = ParticleCamera::still(EYE[0], EYE[1], EYE[2], view.y_rot, view.x_rot);
         let mut layers = self.engine.frame(particle_camera, 0.0);
         self.renderer.render_level_with(rs, scene, textures, level, &terrain_camera, 0, &mut layers).unwrap();
@@ -159,7 +175,7 @@ fn particles_rain_and_snow_draw_without_validation_errors() {
 
     // Every kind of particle before the camera, in clear weather, against the same view without them.
     let mut level = world(false);
-    let plain = rig.draw(&mut level, 0.0, 0, false);
+    let plain = rig.draw(&mut level, true, 0.0, 0, false);
     let names = [
         "smoke",
         "largesmoke",
@@ -188,13 +204,13 @@ fn particles_rain_and_snow_draw_without_validation_errors() {
     let atlas = rig.textures.get_block_atlas();
     let mut added = Vec::new();
     rig.engine.destroy(&level, atlas, MeshSettings::default(), 2, 64, -4, 1, 0, &mut added);
-    let with_particles = rig.draw(&mut level, 0.0, 2, true);
+    let with_particles = rig.draw(&mut level, false, 0.0, 2, true);
     let shown = differing(&plain, &with_particles);
     assert!(shown > 200, "the particles changed only {shown} pixels");
 
     // Rain: the streaks and the splashes.
     rig.engine.set_level();
-    let rain = rig.draw(&mut level, 1.0, 20, true);
+    let rain = rig.draw(&mut level, false, 1.0, 20, true);
     let wet = differing(&plain, &rain);
     assert!(wet > W as usize * H as usize / 4, "the rain changed only {wet} pixels");
 
@@ -202,9 +218,9 @@ fn particles_rain_and_snow_draw_without_validation_errors() {
     rig.engine.set_level();
     rig.weather.set_level();
     let mut snowy = world(true);
-    let calm = rig.draw(&mut snowy, 0.0, 0, false);
+    let calm = rig.draw(&mut snowy, true, 0.0, 0, false);
     rig.weather.set_level();
-    let snow = rig.draw(&mut snowy, 1.0, 20, false);
+    let snow = rig.draw(&mut snowy, false, 1.0, 20, false);
     assert!(rig.weather.snow_fall.snowy_columns() > 0, "no snowy columns round the camera");
     let flakes = differing(&calm, &snow);
     assert!(flakes > 100, "the snow changed only {flakes} pixels");

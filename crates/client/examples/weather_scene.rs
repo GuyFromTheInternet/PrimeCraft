@@ -16,8 +16,10 @@
 //! (the wind, the rain's splashes, the particles) and draws a frame at the camera: `--pos x,y,z` (the eyes, 0.5,65.62,
 //! 0.5), `--yaw`, `--pitch` and `--fov` in degrees as the harness's camera has them; the scene stands round `--at x,y,z`
 //! (0,64,0, the harness's origin). `--time` (noon), `--size WxH`
-//! (854x480), `--fast`, `--no-clouds`. `--bench <n>` keeps n particles of every kind ticking in a gusting wind and
-//! times the ticks, as `ParticleRef.java bench` does.
+//! (854x480), `--fast`, `--no-clouds`. The frame is lit by the world's light (WP16's `WorldLight`, the light volume
+//! and the sun's shadow), as the game lights it; `--no-shadows` leaves the shadow out, and `--neutral-light` lights
+//! it with `NeutralLight` instead. `--bench <n>` keeps n particles of every kind ticking in a gusting wind and times
+//! the ticks, as `ParticleRef.java bench` does.
 //!
 //! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the blocks and the particles wear the Java game's
 //! textures; keep such pictures under `target/`, never in git.
@@ -30,6 +32,7 @@ use pc_core::JavaRandom;
 use pc_render::colormap;
 use pc_render::gpu::{Gpu, OffscreenTarget, RenderSystem, RenderTarget, SceneTarget};
 use pc_render::level_renderer::{LevelRenderer, TerrainCamera, TerrainOptions};
+use pc_render::light::{SunShadow, WorldLight};
 use pc_render::ptexture::AnimationContext;
 use pc_render::sky::frame::{SkyFrame, SkyView};
 use pc_render::sky::{NeutralLight, SkyCamera, SkyLevelState, SkyOptions};
@@ -103,6 +106,12 @@ fn main() -> Result<(), Error> {
     let mut scene_target = SceneTarget::new(&gpu, &assets)?;
     let mut textures = Textures::new(&rs, assets.clone());
     let mut frame = SkyFrame::new(&mut rs, &assets)?;
+    let world_lit = !has("--neutral-light");
+    if world_lit {
+        frame.world_light = Some(WorldLight::new());
+    }
+    let shadows = world_lit && !has("--no-shadows");
+    let mut shadow = SunShadow::new(&rs, &assets)?;
     let options = TerrainOptions { fancy_graphics: fancy, chunk_fade: 0.0, ..TerrainOptions::default() };
     let mut renderer = LevelRenderer::new(&mut textures, options);
     let mut engine = ParticleEngine::new(Some(&mut textures));
@@ -177,6 +186,9 @@ fn main() -> Result<(), Error> {
     let particle_camera = ParticleCamera::still(x, y, z, view.y_rot, view.x_rot);
     let weather_camera = WeatherCamera::still(x, y, z);
     let clouds = !has("--no-clouds");
+    let sky = !level.dimension.has_ceiling;
+    // The light volume read whole at once, as the harness's screenshot waits for the view to settle.
+    renderer.light_volume_mut().set_fill_budget(None);
     let mut cpu = Vec::new();
     let frames = if benching.is_some() { 200 } else { 3 };
     for _ in 0..frames {
@@ -198,6 +210,15 @@ fn main() -> Result<(), Error> {
             a,
             size,
         );
+        if world_lit {
+            // The light round the camera and the sun's shadow, then the frame's uniforms sent again with them, as
+            // WP16's light_scene draws them.
+            renderer.light_volume_mut().update(&mut rs, &level, x, y, z, a);
+            if shadows {
+                shadow.render(&mut rs, &mut renderer, &mut textures, &frame.atmosphere, sky, x, y, z, a)?;
+            }
+            rs.upload_frame();
+        }
         let mut layers = engine.frame(particle_camera, a);
         renderer.render_level_with(
             &mut rs,
