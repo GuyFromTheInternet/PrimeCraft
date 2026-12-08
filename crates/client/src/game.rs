@@ -468,6 +468,8 @@ impl Drawing {
             tracing::warn!("the terrain: {e}");
         }
         // WP17: the entities, the particles, the rain, the block outline and the item in hand.
+        // WP18: the particles through `render_level_with(.., &mut particles.frame(camera, a))`, then the rain and the
+        // snow (`WeatherRenderer::render_weather`) before `finish`. docs/reports/WP18.md has the ticks' calls.
         // 8. The clouds, and the picture laid onto the target.
         self.sky.finish(rs, scene, textures, cl, &camera, &self.options, a, true, true);
         rs.end_frame();

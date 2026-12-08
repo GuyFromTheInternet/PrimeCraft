@@ -30,6 +30,13 @@ import java.util.Random;
  * So the reference data is the same on every run. Nothing under the Java project changes: classes are rewritten in
  * memory as they load.
  *
+ * For ParticleRef (WP18) it also rewrites:
+ * - every Math.random() in net.minecraft.client.particle, as above: the particles' own draws, which src left on
+ *   Math.random() and which an exact run makes reproducible here as Randoms.random() would;
+ * - GameRenderer.renderWeather, so that it runs with no GL: its calls to RenderSystem, WorldLight and Textures do
+ *   nothing (their arguments popped, a zero or null returned), and Tesselator.end() hands what was built to
+ *   EntityRefAgent.captureEnd instead of drawing it, for ParticleRef to read back.
+ *
  *   JDK="C:/Program Files/Java/jdk-25/bin"
  *   "$JDK/javac" -d target/entityref/agent tools/java-ref/agent/EntityRefAgent.java
  *   printf 'Premain-Class: EntityRefAgent\n' > target/entityref/manifest.txt
@@ -44,7 +51,9 @@ public class EntityRefAgent {
         inst.addTransformer(new ClassFileTransformer() {
             public byte[] transform(Module module, ClassLoader loader, String name, Class<?> cls, ProtectionDomain pd,
                     byte[] bytes) {
-                if (name == null || !name.startsWith("net/minecraft/world/entity/")) {
+                if (name == null || !(name.startsWith("net/minecraft/world/entity/")
+                        || name.startsWith("net/minecraft/client/particle/")
+                        || name.equals("net/minecraft/client/renderer/GameRenderer"))) {
                     return null;
                 }
                 try {
@@ -62,6 +71,10 @@ public class EntityRefAgent {
     public static byte[] rewrite(String name, byte[] bytes) {
         ClassFile cf = ClassFile.of();
         ClassModel model = cf.parse(bytes);
+        if (name.equals("net/minecraft/client/renderer/GameRenderer")) {
+            return cf.transformClass(model, ClassTransform.transformingMethodBodies(
+                m -> m.methodName().equalsString("renderWeather"), new NoGl()));
+        }
         ClassTransform t = ClassTransform.transformingMethodBodies(new SharedRandom());
         if (name.equals("net/minecraft/world/entity/Entity")) {
             t = t.andThen(ClassTransform.transformingMethodBodies(
@@ -119,6 +132,83 @@ public class EntityRefAgent {
                 b.with(h);
             }
             held.clear();
+        }
+    }
+
+    static final java.util.Set<ClassDesc> STUBBED = java.util.Set.of(
+        ClassDesc.of("net.minecraft.client.renderer.gpu.RenderSystem"),
+        ClassDesc.of("net.minecraft.client.renderer.WorldLight"),
+        ClassDesc.of("net.minecraft.client.renderer.Textures"));
+    static final ClassDesc TESSELATOR = ClassDesc.of("net.minecraft.client.renderer.Tesselator");
+
+    /**
+     * In renderWeather: a call to RenderSystem, WorldLight or Textures pops its arguments (and its object) and pushes
+     * a zero or null for what it returns; Tesselator.end() becomes captureEnd(t).
+     */
+    static class NoGl implements CodeTransform {
+        public void accept(CodeBuilder b, CodeElement e) {
+            if (!(e instanceof InvokeInstruction i)) {
+                b.with(e);
+                return;
+            }
+            ClassDesc owner = i.owner().asSymbol();
+            if (owner.equals(TESSELATOR) && i.name().equalsString("end")
+                    && i.typeSymbol().equals(MethodTypeDesc.ofDescriptor("()V"))) {
+                b.invokestatic(AGENT, "captureEnd", MethodTypeDesc.of(ConstantDescs.CD_void, ConstantDescs.CD_Object));
+                return;
+            }
+            if (!STUBBED.contains(owner)) {
+                b.with(e);
+                return;
+            }
+            MethodTypeDesc type = i.typeSymbol();
+            for (int k = type.parameterCount() - 1; k >= 0; k--) {
+                ClassDesc p = type.parameterType(k);
+                if (p.equals(ConstantDescs.CD_long) || p.equals(ConstantDescs.CD_double)) {
+                    b.pop2();
+                } else {
+                    b.pop();
+                }
+            }
+            if (i.opcode() != Opcode.INVOKESTATIC) {
+                b.pop();
+            }
+            ClassDesc r = type.returnType();
+            if (r.equals(ConstantDescs.CD_void)) {
+                return;
+            } else if (r.equals(ConstantDescs.CD_long)) {
+                b.lconst_0();
+            } else if (r.equals(ConstantDescs.CD_double)) {
+                b.dconst_0();
+            } else if (r.equals(ConstantDescs.CD_float)) {
+                b.fconst_0();
+            } else if (r.isPrimitive()) {
+                b.iconst_0();
+            } else {
+                b.aconst_null();
+            }
+        }
+    }
+
+    /** What the last Tesselator.end() in renderWeather built, as Java's vertex bytes; empty if nothing. */
+    public static byte[] captured = new byte[0];
+
+    /** Tesselator.end() in renderWeather: keeps what was built instead of drawing it. */
+    public static void captureEnd(Object tesselator) {
+        try {
+            Object built = tesselator.getClass().getMethod("endBuilt").invoke(tesselator);
+            if (built == null) {
+                captured = new byte[0];
+                return;
+            }
+            java.nio.ByteBuffer data = (java.nio.ByteBuffer)built.getClass().getField("data").get(built);
+            int count = built.getClass().getField("vertexCount").getInt(built);
+            byte[] bytes = new byte[count * 32];
+            data.get(0, bytes);
+            captured = bytes;
+            built.getClass().getMethod("free").invoke(built);
+        } catch (ReflectiveOperationException ex) {
+            throw new RuntimeException(ex);
         }
     }
 

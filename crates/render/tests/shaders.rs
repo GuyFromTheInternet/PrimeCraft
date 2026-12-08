@@ -170,3 +170,40 @@ fn sky_block_layout() {
         }
     }
 }
+
+/// The snow's block of uniforms in snow.wgsl against `SnowUniforms`, field for field (WP18).
+#[test]
+fn snow_block_layout() {
+    use pc_render::weather::snow_fall::SnowUniforms as S;
+    let assets = assets();
+    let file = "weather/snow.wgsl";
+    let module = validate(&assets, file, &[]).unwrap();
+    for entry in ["vs_main", "fs_main"] {
+        assert!(module.entry_points.iter().any(|e| e.name == entry), "{file} has no {entry}");
+    }
+    let mut layouter = naga::proc::Layouter::default();
+    layouter.update(module.to_ctx()).unwrap();
+    let (handle, ty) = module.types.iter().find(|(_, t)| t.name.as_deref() == Some("Snow")).unwrap();
+    let naga::TypeInner::Struct { members, span } = &ty.inner else { panic!("Snow is not a struct") };
+    assert_eq!(*span as usize, std::mem::size_of::<S>(), "size of Snow");
+    assert_eq!(layouter[handle].size as usize, std::mem::size_of::<S>());
+    let expected = [
+        ("modelView", std::mem::offset_of!(S, model_view)),
+        ("projection", std::mem::offset_of!(S, projection)),
+        ("fog", std::mem::offset_of!(S, fog)),
+        ("fogColor", std::mem::offset_of!(S, fog_color)),
+        ("box_", std::mem::offset_of!(S, box_)),
+        ("boxCamera", std::mem::offset_of!(S, box_camera)),
+        ("carried", std::mem::offset_of!(S, carried)),
+        ("fallen", std::mem::offset_of!(S, fallen)),
+        ("turned", std::mem::offset_of!(S, turned)),
+        ("eddies", std::mem::offset_of!(S, eddies)),
+        ("column", std::mem::offset_of!(S, column)),
+        ("cameraAt", std::mem::offset_of!(S, camera_at)),
+        ("lightHere", std::mem::offset_of!(S, light_here)),
+    ];
+    for (field, offset) in expected {
+        let member = members.iter().find(|m| m.name.as_deref() == Some(field)).unwrap();
+        assert_eq!(member.offset as usize, offset, "Snow.{field}");
+    }
+}
