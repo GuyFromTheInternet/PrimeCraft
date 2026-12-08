@@ -423,6 +423,12 @@ impl Player for LocalPlayer {
         self.open_menu(level, FurnaceMenu::new(furnace), Screen::Furnace);
     }
 
+    /// `openTextEdit(sign)`: the screen for writing on the sign just placed here.
+    fn open_text_edit(&mut self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let _ = level;
+        self.events.push(PlayerEvent::OpenScreen(Screen::TextEdit { x, y, z }));
+    }
+
     /// `openTrap(trap)`: the dispenser's screen.
     fn open_trap(&mut self, level: &mut Level, trap: ContainerRef) {
         self.open_menu(level, TrapMenu::new(trap), Screen::Trap);

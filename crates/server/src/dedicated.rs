@@ -98,7 +98,8 @@ pub fn run_dedicated(args: DedicatedArgs) -> Result<(), StartError> {
     tracing::info!("Preparing level \"{level_name}\"");
     let spawn_monsters = properties.get_boolean("spawn-monsters", true);
     let allow_nether = properties.get_boolean("allow-nether", true);
-    let settings = WorldSettings { name: level_name.clone(), seed, username: String::new(), start_time: 0 };
+    let settings =
+        WorldSettings { name: level_name.clone(), level_name: None, seed, username: String::new(), start_time: 0 };
     let options = ServerOptions {
         view_distance,
         max_players: max_players.max(0) as usize,

@@ -49,7 +49,7 @@ pub(crate) use shader::compile as compile_shader;
 pub use shader::{PROGRAMS, create_shader_module};
 pub use state::{BlendFunc, DrawState, DrawUniforms, MatrixMode, PipelineState};
 pub use surface::WindowSurface;
-pub use target::OffscreenTarget;
+pub use target::{OffscreenTarget, read_texture};
 pub use vertex_layout::Vertex;
 
 use std::sync::{Arc, OnceLock};

@@ -10,11 +10,11 @@ publish.workspace = true
 pc-core.workspace = true
 pc-world.workspace = true
 pc-protocol.workspace = true
+pc-storage.workspace = true                    # the world list: saves/ listed, renamed, deleted and converted, as Minecraft's storageSource
 pc-platform.workspace = true
 pc-render.workspace = true
 pc-assets.workspace = true
 pc-audio.workspace = true
-pc-nbt.workspace = true                        # Java's way of printing a double, for the debug screen
 crossbeam-channel.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
@@ -25,6 +25,7 @@ png.workspace = true                           # writes screenshots
 
 [dev-dependencies]
 flate2.workspace = true                        # the parity data is gzipped
+pc-nbt.workspace = true                        # the block entity tags the scripted server sends
 bytemuck.workspace = true                      # the parity test hashes vertices as the Java laid them out
 pc-worldgen.workspace = true                   # the weather_scene example draws the seed's terrain
 pollster.workspace = true                      # the GPU test waits on wgpu's validation scope

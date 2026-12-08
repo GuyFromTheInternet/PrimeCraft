@@ -23,8 +23,15 @@ pub trait ListItems {
     fn render_header(&mut self, _g: &mut GuiGraphics<'_>, _x: i32, _y: i32) {}
     /// `clickedHeader(headerMouseX, headerMouseY)`.
     fn clicked_header(&mut self, _header_mouse_x: i32, _header_mouse_y: i32) {}
-    /// `renderDecorations(mouseX, mouseY)`.
-    fn render_decorations(&mut self, _g: &mut GuiGraphics<'_>, _mouse_x: i32, _mouse_y: i32) {}
+    /// `renderDecorations(mouseX, mouseY)`, with the list it is drawn in.
+    fn render_decorations(
+        &mut self,
+        _g: &mut GuiGraphics<'_>,
+        _list: &ScrolledSelectionList,
+        _mouse_x: i32,
+        _mouse_y: i32,
+    ) {
+    }
     /// `getMaxPosition()`, if the list's own is not right: the rows' height and the header's.
     fn get_max_position(&self, list: &ScrolledSelectionList) -> i32 {
         self.get_number_of_items() * list.item_height + list.header_height
@@ -261,7 +268,7 @@ impl ScrolledSelectionList {
             flat_quad(g, [xb0, y as f64, xb1, (y + bar_height) as f64], [(8421504, 255); 2]);
             flat_quad(g, [xb0, y as f64, xb1 - 1.0, (y + bar_height - 1) as f64], [(12632256, 255); 2]);
         }
-        items.render_decorations(g, xm, ym);
+        items.render_decorations(g, self, xm, ym);
         g.state(|rs| rs.enable_texture());
         g.enable_alpha_test();
         g.disable_blend();
@@ -283,6 +290,11 @@ impl ScrolledSelectionList {
     /// The list's width in GUI pixels.
     pub fn width(&self) -> i32 {
         self.width
+    }
+
+    /// Where the list is: `(x0, y0, x1, y1)`.
+    pub fn bounds(&self) -> (i32, i32, i32, i32) {
+        (self.x0, self.y0, self.x1, self.y1)
     }
 }
 

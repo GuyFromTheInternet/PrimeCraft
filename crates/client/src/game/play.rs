@@ -34,13 +34,17 @@ use crate::player::{KeyboardInput, LocalPlayer, PlayerEvent};
 use crate::stats::PlayStats;
 use crate::user::User;
 use crate::weather::Weather;
+use pc_assets::texture_pack::TexturePackRepository;
 use pc_audio::{ListenerPose, in_hearing_range};
 use pc_core::phys::{HitResult, Vec3};
 use pc_core::pos::BlockPos;
 use pc_core::{EntityId, mth, randoms};
 use pc_platform::{Keyboard, Mouse, MouseEvent, keys};
+use pc_protocol::WorldSettings;
 use pc_protocol::{ClientLink, ServerboundPacket};
 use pc_render::font::Font;
+use pc_render::textures::TextureId;
+use pc_storage::McRegionLevelStorageSource;
 use pc_world::block::blocks;
 use pc_world::entity::mob::{mob_get_view_vector, mob_pick};
 use pc_world::entity::player::Player;
@@ -52,6 +56,8 @@ use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
 use pc_world::locale::{I18n, Language};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -81,8 +87,19 @@ pub enum Screen {
     Chat,
     /// PrimeCraft's `EffectsScreen`.
     Effects,
+    /// `TextEditScreen`: writing on the sign at this place.
+    TextEdit { x: i32, y: i32, z: i32 },
     /// `DisconnectedScreen(title, reason, detail)`: language keys and the server's words.
     Disconnected { title: &'static str, reason: String, detail: String },
+}
+
+/// What the menus ask the client to start, which play cannot do itself: the client owns the server launcher.
+#[derive(Clone, Debug)]
+pub enum LevelRequest {
+    /// `selectLevel(levelId, levelName, seed)`: the singleplayer world in `saves/<name>` (made with the seed if it is
+    /// new), under its world name. The client leaves the level it is in, converts an Alpha world, starts the world's
+    /// server and joins it ([`crate::game::Client`]).
+    Select(WorldSettings),
 }
 
 /// A change of screen asked for while a screen was handling an event, made once the event is over.
@@ -235,6 +252,10 @@ pub struct Play {
     screen_requests: Vec<ScreenRequest>,
     /// `gui`: the HUD.
     pub gui: Gui,
+    /// `progressRenderer`: the screen between levels, drawn while there is neither a level nor a screen.
+    pub progress: gui::progress_renderer::ProgressRenderer,
+    /// `achievementPopup`: the toast for an achievement taken, or the inventory's hint.
+    pub achievement_popup: gui::achievement_popup::AchievementPopup,
     /// The font the interface lays text out with: the client's, or the placeholder glyphs (with b1.7.3's widths)
     /// without one.
     pub font: Arc<Font>,
@@ -249,6 +270,10 @@ pub struct Play {
     pub shift_down: bool,
     /// `minecraft.stop()`: the player asked to leave the game.
     pub stop_requested: bool,
+    /// The sky's forced values and shooting stars the effects screen asks of the client's atmosphere.
+    pub sky_effects: gui::effects_screen::SkyEffects,
+    /// The effects screen's page and page of items, kept from one opening to the next.
+    pub effects_tabs: gui::effects_screen::EffectsTabs,
     /// `pause`: a singleplayer world stands still.
     pub pause: bool,
     /// `hitResult`: what the crosshair is on.
@@ -279,6 +304,19 @@ pub struct Play {
     pub weather: Weather,
     /// `stats`: the player's stats, and the achievements for the popup.
     pub stats: PlayStats,
+    /// The game's folder (`Minecraft.workDir`): `saves/`, `texturepacks/`, `screenshots/`. `None` keeps no files.
+    pub game_dir: Option<PathBuf>,
+    /// `storageSource`: the worlds in the game folder's `saves/`, for the world list. `None` without a game folder.
+    pub level_source: Option<McRegionLevelStorageSource>,
+    /// `skins`: the texture packs. `None` without a client (tests); the client sets it.
+    pub skins: Option<TexturePackRepository>,
+    /// The texture packs' icons as the texture pack screen uploaded them, by pack id (`TexturePack.textureId`).
+    pub texture_pack_icons: HashMap<String, TextureId>,
+    /// The title screen's splashes (`/title/splashes.txt`): its lines, trimmed, without the empty ones. Empty when
+    /// the game has no such file, and the title screen then says "missingno", as Java's did.
+    pub splashes: Vec<String>,
+    /// The worlds the menus asked the client to open, in order.
+    pub level_requests: Vec<LevelRequest>,
 }
 
 impl Play {
@@ -297,6 +335,8 @@ impl Play {
             screen_busy: 0,
             screen_requests: Vec::new(),
             gui: Gui::default(),
+            progress: Default::default(),
+            achievement_popup: Default::default(),
             font: Arc::new(Font::placeholder(false)),
             width: 854,
             height: 480,
@@ -305,6 +345,8 @@ impl Play {
             mouse_down: [false; 3],
             shift_down: false,
             stop_requested: false,
+            sky_effects: Default::default(),
+            effects_tabs: Default::default(),
             pause: false,
             hit_result: None,
             mouse_grabbed: false,
@@ -324,6 +366,12 @@ impl Play {
             particles: None,
             weather: Weather::new(),
             stats: PlayStats::default(),
+            game_dir: None,
+            level_source: None,
+            skins: None,
+            texture_pack_icons: HashMap::new(),
+            splashes: Vec::new(),
+            level_requests: Vec::new(),
         }
     }
 
@@ -405,7 +453,9 @@ impl Play {
         link: Option<Arc<ClientLink>>,
     ) {
         self.stats.save_now();
-        // WP19: the progress screen.
+        // `progressRenderer.progressStart(message)` and `progressStage("")`: a multiplayer level's message is empty.
+        self.progress.progress_start("");
+        pc_world::progress::ProgressListener::progress_stage(&mut self.progress, "");
         self.sounds.push(SoundCall::Streaming { name: None, x: 0.0, y: 0.0, z: 0.0 });
         let mut old = self.level.take();
         self.level_replaced = true;
@@ -508,7 +558,8 @@ impl Play {
         }
         cl.add_entity(Box::new(p));
         self.player = Some(old_id);
-        // WP19: `prepareLevel("menu.respawning")`'s progress screen.
+        // `prepareLevel("menu.respawning")` showed its progress while the level round the player loaded; the client's
+        // level is the server's and loads nothing itself, so there is nothing to show.
         if self.screen_kind() == Some(Screen::Death) {
             self.set_screen(None);
         }
@@ -525,6 +576,9 @@ impl Play {
     pub fn open_screen(&mut self, screen: Option<Box<dyn gui::Screen>>) {
         if self.screen_busy > 0 {
             self.screen_requests.push(ScreenRequest::Set(screen));
+            return;
+        }
+        if self.screen.as_ref().is_some_and(|s| s.is_error_screen()) {
             return;
         }
         if let Some(mut old) = self.screen.take() {
@@ -549,8 +603,8 @@ impl Play {
     fn show_screen(&mut self, screen: Option<Box<dyn gui::Screen>>) {
         self.stats.save_now();
         let mut screen = screen;
-        if screen.is_none() && self.level.is_none() {
-            screen = gui::title_screen();
+        if screen.is_none() && self.level.is_none() && !self.is_joining() {
+            screen = Some(gui::title_screen(self));
         } else if screen.is_none() && self.player_ref().is_some_and(|p| p.health <= 0) {
             screen = Some(gui::screen_for(Screen::Death));
         }
@@ -655,15 +709,28 @@ impl Play {
         self.open_title_screen();
     }
 
-    /// `setScreen(new TitleScreen())`. Without WP19b's title screen there is nowhere to go, and the game stops.
+    /// `setScreen(new TitleScreen())`.
     pub fn open_title_screen(&mut self) {
-        match gui::title_screen() {
-            Some(title) => self.open_screen(Some(title)),
-            None => {
-                self.open_screen(None);
-                self.stop_requested = true;
-            }
-        }
+        let title = gui::title_screen(self);
+        self.open_screen(Some(title));
+    }
+
+    /// Whether the client is on its way into a level: a world asked for, or a server joined that has not sent the
+    /// level yet. No screen then shows the sky (b1.7.3 drew its progress screen), not the title screen.
+    pub fn is_joining(&self) -> bool {
+        !self.level_requests.is_empty() || (self.connection.is_some() && self.level.is_none())
+    }
+
+    /// `selectLevel(levelId, levelName, seed)`: asks the client to open the singleplayer world in `saves/<level_id>`
+    /// as `level_name`, made with `seed` if it is new ([`LevelRequest::Select`]).
+    pub fn select_level(&mut self, level_id: &str, level_name: &str, seed: i64) {
+        self.level_requests.push(LevelRequest::Select(WorldSettings {
+            name: level_id.to_owned(),
+            level_name: Some(level_name.to_owned()),
+            seed,
+            username: self.user.name.clone(),
+            start_time: 0,
+        }));
     }
 
     /// `runChatCommand(message)`: whether the client takes a message itself. PrimeCraft's took none.
@@ -679,7 +746,7 @@ impl Play {
 
     /// A click on a slot of the open menu's screen (`AbstractContainerScreen.mouseClicked`), with the left (0) or
     /// right (1) button; slot -999 is outside the window. The game mode makes it and tells the server. What the slot
-    /// held, if anything. WP19: the container screens call it.
+    /// held, if anything. The container screens call it ([`gui::inventory::abstract_container_screen`]).
     pub fn click_slot(&mut self, slot: i32, button: i32, shift_down: bool) -> Option<ItemStack> {
         let p = self.player_ref()?;
         let container = p.container_menu.as_ref().map_or(0, |m| m.container_id);
@@ -1317,11 +1384,13 @@ impl Play {
                 }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),
-                // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).
                 PlayerEvent::AwardStat(stat, count) => self.stats.award_from_player(stat, count),
                 PlayerEvent::InventoryHint => self.stats.inventory_hint(),
             }
         }
+        // `achievementPopup.popup` for each achievement unlocked, and `popupDescription` for the inventory's hint.
+        let key = keys::key_name(self.options.key(crate::options::Options::KEY_INVENTORY));
+        self.achievement_popup.take_from(&mut self.stats, &self.i18n, &key);
         if let Some(gm) = &mut self.game_mode {
             for s in std::mem::take(&mut gm.sounds) {
                 self.sounds.push(SoundCall::Play {

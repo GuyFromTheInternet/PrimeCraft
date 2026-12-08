@@ -8,6 +8,10 @@ use crate::link::ClientLink;
 pub struct WorldSettings {
     /// The save's folder name under `saves/`.
     pub name: String,
+    /// The world's name (`level.dat`'s `LevelName`), as the world list shows it; `None` takes the folder's name. b1.7.3
+    /// set it each time a world was opened (`new Level(storage, levelName, seed)`): the name typed for a new world,
+    /// the listed name for an old one.
+    pub level_name: Option<String>,
     /// The world seed (a typed text seed becomes its `String.hashCode`, as in b1.7.3).
     pub seed: i64,
     /// Who is playing.

@@ -2,7 +2,9 @@
 //! ([`crate::app`]). Each frame runs the body of b1.7.3's `Minecraft.run()` loop: advance the timer, run the ticks that
 //! are due, draw at the partial tick.
 //!
-//! It joins its integrated server (or another server) and plays through [`play::Play`], the play half of
+//! It starts at the title screen, or opens the world (or joins the server) its configuration names. The menus ask for
+//! a world through [`play::LevelRequest`]; the client then starts the world's integrated server with its
+//! [`ServerLauncher`] and joins it ([`Client::open_level`]). It plays through [`play::Play`], the play half of
 //! `Minecraft`: the client's level, the local player and the game mode. It draws the level through `GameRenderer`
 //! ([`GameRenderer::render_level`]) from the local player's eyes, and the sky over the spawn point until the server
 //! lets the player in. Over the level it draws the interface: the HUD, the open screen and its particles
@@ -11,7 +13,9 @@
 pub mod play;
 
 use crate::config::ClientConfig;
+use crate::gui::connect_screen::ConnectScreen;
 use crate::gui::gui::{DebugLines, HudFrame};
+use crate::gui::join_multiplayer_screen::parse_address;
 use crate::gui::screen_size_calculator::ScreenSizeCalculator;
 use crate::gui::{GuiGpu, GuiGraphics};
 use crate::level::LevelChange;
@@ -19,10 +23,11 @@ use crate::options::Options;
 use crate::particle::{ParticleCamera, ParticleContext, ParticleEngine};
 use crate::timer::Timer;
 use crate::user::User;
+use pc_assets::texture_pack::TexturePackRepository;
 use pc_assets::{AssetError, Assets, RgbaImage};
 use pc_audio::{SoundEngine, SoundOptions};
 use pc_platform::Window;
-use pc_protocol::{LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket};
+use pc_protocol::{LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket, WorldSettings};
 use pc_render::block_entity::BlockEntityRenderDispatcher;
 use pc_render::entity::{EntityOptions, EntityRenderDispatcher};
 use pc_render::font::Font;
@@ -42,10 +47,12 @@ use pc_render::tesselator::Tesselator;
 use pc_render::textures::Textures;
 use pc_render::weather::weather_renderer::WeatherRenderer;
 use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface, colormap};
+use pc_storage::{LevelStorageSource, McRegionLevelStorageSource};
 use pc_world::dimension::Dimension;
 use pc_world::entity::Entity;
 use pc_world::locale::I18n;
-use play::{Play, PlayInput, SoundCall, TickFrame, WindowRequest};
+use play::{LevelRequest, Play, PlayInput, SoundCall, TickFrame, WindowRequest};
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use winit::event::{DeviceEvent, WindowEvent};
@@ -101,6 +108,10 @@ struct Drawing {
     options: SkyOptions,
     /// `options.gamma`: the Brightness option.
     gamma: f32,
+    /// The interface's item renderer.
+    gui_items: pc_render::entity::item::ItemRenderer,
+    /// The interface's textures, with its placeholders.
+    gui_textures: crate::gui::placeholders::GuiTextures,
     /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
     gui_depth: Option<(wgpu::TextureView, u32, u32)>,
     /// `fpsString`, for the debug screen.
@@ -123,6 +134,8 @@ pub struct Client {
     frames: u32,
     fps: u32,
     second_started: Instant,
+    /// `lastActiveTime`: when the window last had the focus.
+    last_active: Instant,
     title: String,
     /// The game's sound: the player's own files, or silence (WP20).
     sound: SoundEngine,
@@ -131,6 +144,12 @@ pub struct Client {
     sound_follows_options: bool,
     /// `GameRenderer.lastFrameTime`: when the last frame was drawn, for the power saver's frame limit.
     last_frame_time: Instant,
+    /// Starts the integrated server of a world the menus open.
+    launcher: ServerLauncher,
+    /// The game's folder, where F2's screenshots go; `None` keeps no files.
+    game_dir: Option<PathBuf>,
+    /// `wasDown`: F2 was down last frame, so holding it takes one screenshot.
+    screenshot_key_down: bool,
 }
 
 impl Client {
@@ -160,16 +179,21 @@ impl Client {
         output: Output,
         gpu: Gpu,
         config: &ClientConfig,
-        mut launcher: ServerLauncher,
+        launcher: ServerLauncher,
         title: String,
     ) -> Result<Self, ClientError> {
         let assets = Assets::locate()?;
         // `new Options(this, workingDirectory)`: the options, which also choose the language.
         let mut i18n = I18n::new();
         let options = Options::open(config.game_dir.as_deref(), &mut i18n.language);
+        // `skins = new TexturePackRepository(this, workDir)`: the texture packs, the one the options chose selected.
+        // The textures read the selected pack's files first; nothing else does, as in Java.
+        let skins = TexturePackRepository::new(config.game_dir.as_deref(), &options.skin, &assets);
         let mut rs = RenderSystem::new(&gpu, &assets)?;
         let scene = SceneTarget::new(&gpu, &assets)?;
-        let mut textures = Textures::new(&rs, assets.clone());
+        let mut texture_assets = assets.clone();
+        texture_assets.set_texture_pack(skins.selected().files());
+        let mut textures = Textures::new(&rs, texture_assets);
         textures.set_anisotropy(options.anisotropy);
         textures.set_anaglyph(options.anaglyph3d);
         let mut game_renderer = GameRenderer::new(&mut rs, &assets)?;
@@ -210,6 +234,8 @@ impl Client {
             waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             options: sky_options(&options),
             gamma: options.gamma,
+            gui_textures: Default::default(),
+            gui_items: Default::default(),
             gui_depth: None,
             fps_string: String::new(),
             settle_vignette: matches!(output, Output::Offscreen { .. }),
@@ -221,11 +247,6 @@ impl Client {
         // Offscreen runs take pictures for tests and the harness, which plays with sound off as the Java harness did.
         let offscreen = matches!(output, Output::Offscreen { .. });
         sound.init(if offscreen { SoundOptions::OFF } else { sound_options(&options) });
-        let (server, connection) = launcher(&config.world).map_err(ClientError::Server)?;
-        server.set_view_distance(view_radius_chunks(options.view_distance));
-        connection
-            .send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: config.world.username.clone() })
-            .map_err(|e| ClientError::Server(e.to_string()))?;
         let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
         play.options = options;
         play.i18n = i18n;
@@ -240,24 +261,102 @@ impl Client {
         if let Some(dir) = &config.game_dir {
             play.stats.open(dir, &config.world.username, &config.world.name);
         }
-        play.connect(Arc::new(connection));
-        Ok(Self {
+        play.game_dir = config.game_dir.clone();
+        // `storageSource = new McRegionLevelStorageSource(new File(workDir, "saves"))`.
+        play.level_source = config.game_dir.as_ref().map(|dir| McRegionLevelStorageSource::new(dir.join("saves")));
+        play.skins = Some(skins);
+        play.splashes = assets
+            .find_class_resource("title/splashes.txt")
+            .map(|bytes| crate::gui::title_screen::read_splashes(&bytes))
+            .unwrap_or_default();
+        let mut client = Self {
             timer: Timer::new(20.0),
             output,
             gpu,
             drawing,
-            server: Some(server),
+            server: None,
             play,
             running: true,
             vsync: config.vsync,
             frames: 0,
             fps: 0,
             second_started: Instant::now(),
+            last_active: Instant::now(),
             title,
             sound,
             sound_follows_options: !offscreen,
             last_frame_time: Instant::now(),
-        })
+            launcher,
+            game_dir: config.game_dir.clone(),
+            screenshot_key_down: false,
+        };
+        // `setScreen(new ConnectScreen(this, connectToIp, connectToPort))` or `setScreen(new TitleScreen())`; or the
+        // world the command line named, opened at once.
+        if let Some(address) = &config.connect {
+            let (host, port) = parse_address(address);
+            let screen = ConnectScreen::new(&mut client.play, &host, port);
+            client.play.open_screen(Some(Box::new(screen)));
+        } else if config.title_screen {
+            client.play.open_title_screen();
+        } else {
+            client.open_level(&config.world).map_err(ClientError::Server)?;
+        }
+        Ok(client)
+    }
+
+    /// `selectLevel(levelId, levelName, seed)`: leaves the level and the server the client is in, converts an Alpha
+    /// world (b1.7.3 showed the conversion's progress; the log does here), starts the world's integrated server and
+    /// joins it. Until the server sends the level the sky over the spawn point shows, where b1.7.3 drew its progress
+    /// screen.
+    pub fn open_level(&mut self, settings: &WorldSettings) -> Result<(), String> {
+        // `setLevel(null)`.
+        if let Some(mut connection) = self.play.connection.take() {
+            connection.send_and_quit(ServerboundPacket::Disconnect { reason: "Quitting".into() });
+        }
+        if self.play.level.is_some() {
+            self.play.set_level(None, None, None);
+        }
+        if let Some(server) = self.server.take() {
+            server.stop();
+        }
+        if let Some(source) = &self.play.level_source
+            && source.requires_conversion(&settings.name)
+        {
+            tracing::info!("converting the world {} to {}", settings.name, source.get_name());
+            source.convert_level(&settings.name, &mut pc_world::progress::NoProgress);
+        }
+        let new_world =
+            self.game_dir.as_ref().is_none_or(|dir| !dir.join("saves").join(&settings.name).join("level.dat").exists());
+        let (server, link) = (self.launcher)(settings)?;
+        server.set_view_distance(view_radius_chunks(self.play.options.view_distance));
+        link.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: self.play.user.name.clone() })
+            .map_err(|e| e.to_string())?;
+        self.server = Some(server);
+        self.play.singleplayer = true;
+        self.play.stats.new_world = new_world;
+        self.play.connect(Arc::new(link));
+        if let Some(dimension) = Dimension::get_new(0, settings.seed) {
+            let mut waiting_sky = SkyLevelState::new(dimension, settings.seed);
+            waiting_sky.time = settings.start_time;
+            self.drawing.waiting_sky = waiting_sky;
+        }
+        Ok(())
+    }
+
+    /// The worlds the menus asked for: each opened in turn. One that cannot be opened says why on the disconnected
+    /// screen, from which the player goes back to the title screen.
+    fn apply_level_requests(&mut self) {
+        for request in std::mem::take(&mut self.play.level_requests) {
+            let LevelRequest::Select(settings) = request;
+            if let Err(e) = self.open_level(&settings) {
+                tracing::error!("the world {} could not be opened: {e}", settings.name);
+                self.play.set_screen(Some(play::Screen::Disconnected {
+                    title: "connect.failed",
+                    reason: "disconnect.genericReason".into(),
+                    detail: e,
+                }));
+            }
+        }
     }
 
     pub fn is_running(&self) -> bool {
@@ -287,6 +386,14 @@ impl Client {
             let (w, h) = (window.framebuffer_width() as i32, window.framebuffer_height() as i32);
             if w > 0 && h > 0 && (w != self.play.width || h != self.play.height) {
                 self.play.resize(w, h);
+            }
+        }
+        if let Output::Window { window, .. } = &self.output {
+            // `GameRenderer.render`: half a second without the focus opens the pause menu.
+            if window.is_focused() {
+                self.last_active = Instant::now();
+            } else if self.last_active.elapsed().as_millis() > 500 {
+                self.play.pause_game();
             }
         }
         self.play.update_pause();
@@ -326,9 +433,13 @@ impl Client {
         let textures = &mut self.drawing.textures;
         if changes.textures {
             textures.set_anaglyph(options.anaglyph3d);
+            let pack = self.play.skins.as_ref().and_then(|skins| skins.selected().files());
+            textures.assets_mut().set_texture_pack(pack);
             if let Err(e) = textures.reload_all() {
                 tracing::warn!("the textures could not be loaded again: {e}");
             }
+            // The interface's placeholders stand only where the pack has no file.
+            self.drawing.gui_textures.clear();
         }
         if changes.block_atlas {
             textures.set_anisotropy(options.anisotropy);
@@ -380,6 +491,7 @@ impl Client {
             }
         }
         self.apply_play_requests();
+        self.apply_level_requests();
         if self.play.connection.is_none()
             && let Some(server) = self.server.take()
         {
@@ -452,6 +564,19 @@ impl Client {
                 let (width, height) = surface.size();
                 let target = RenderTarget::new((view, surface.format()), None, None, width, height);
                 self.drawing.draw(&target, a, &mut self.play);
+                // `checkScreenshot()`: F2 going down saves the frame drawn, before it is shown.
+                let f2 = window.keyboard.is_key_down(pc_platform::keys::KEY_F2);
+                if f2 && !self.screenshot_key_down {
+                    let message = if surface.can_read() {
+                        let image = pc_render::gpu::read_texture(&self.gpu, &frame.texture, width, height);
+                        crate::screenshot::grab(self.game_dir.as_deref(), &image, &self.play.i18n)
+                    } else {
+                        let reason = "this window's frames cannot be read back";
+                        self.play.i18n.get_with("screenshot.failure", &[reason])
+                    };
+                    self.play.add_message(&message);
+                }
+                self.screenshot_key_down = f2;
                 window.handle().pre_present_notify();
                 self.gpu.queue.present(frame);
             }
@@ -586,6 +711,19 @@ impl Drawing {
             self.renderer.set_level(&self.rs, &self.textures, level, at);
             self.weather.set_level();
         }
+        // The effects screen's sky: the forced mist, aurora and wetness, and shooting stars.
+        let atmosphere = &mut self.game_renderer.atmosphere;
+        let sky = &mut play.sky_effects;
+        if sky.changed {
+            sky.changed = false;
+            atmosphere.forced_mist = sky.forced_mist;
+            atmosphere.forced_aurora = sky.forced_aurora;
+            atmosphere.forced_wetness = sky.forced_wetness;
+            atmosphere.apply_forced();
+        }
+        for seed in sky.shooting_stars.drain(..) {
+            atmosphere.add_shooting_star(seed, 0.0);
+        }
         let held = play.player_ref().and_then(|p| p.inventory.get_selected().cloned());
         self.held_map = match (&mut play.level, held) {
             (Some(cl), Some(stack)) => MapPicture::of_held(&mut cl.level, &stack),
@@ -643,6 +781,7 @@ impl Drawing {
         }
         // `gameMode.render(a)`: how far the block being dug has cracked.
         self.renderer.destroy_progress = play.game_mode.as_ref().map_or(0.0, |g| g.destroy_progress(a));
+        play.gui.progress = self.renderer.destroy_progress;
         let b = player.base();
         let particle_camera = ParticleCamera {
             x: b.x,
@@ -727,9 +866,15 @@ impl Drawing {
             textures: &mut self.textures,
             t: &mut self.t,
             entities: &mut self.entities,
+            block_entities: &mut self.block_entities,
+            items: &mut self.gui_items,
             mesh,
+            gui_textures: &mut self.gui_textures,
         };
         let g = &mut GuiGraphics::new(&self.font, gpu);
+        if play.level.is_none() && play.screen.is_none() && play.progress.active {
+            play.progress.render(g, play.gui_scale(), play.width, play.height);
+        }
         if play.level.is_some() && (!play.options.hide_gui || play.screen.is_some()) {
             let mut gui = std::mem::take(&mut play.gui);
             if self.settle_vignette {
@@ -745,6 +890,10 @@ impl Drawing {
                 s.base().particles.render(g, a);
             });
         }
+        // `Minecraft.run` drew the popup after the game renderer's frame.
+        let mut popup = std::mem::take(&mut play.achievement_popup);
+        popup.render(play, g);
+        play.achievement_popup = popup;
         // Leave the state as the level's frame expects it.
         let rs = &mut self.rs;
         rs.color_mask(true, true, true, true);
@@ -792,7 +941,7 @@ impl Drawing {
             hud.debug = Some(DebugLines {
                 fps: self.fps_string.clone(),
                 stats1: self.renderer.gather_stats1(),
-                stats2: self.renderer.gather_terrain_stats(),
+                stats2: self.renderer.gather_stats2(),
                 stats3: format!("P: {particles}. T: All: {}", cl.level.entities.len()),
                 stats4: String::new(),
                 light_volume: self.renderer.light_volume().gather_stats(),

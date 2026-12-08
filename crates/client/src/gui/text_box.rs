@@ -112,6 +112,16 @@ impl TextBox {
     pub fn set_max_length(&mut self, max_length: usize) {
         self.max_length = max_length;
     }
+
+    /// Where the box is: `(x, y, w, h)`.
+    pub fn bounds(&self) -> (i32, i32, i32, i32) {
+        (self.x, self.y, self.w, self.h)
+    }
+
+    /// `maxLength`: 0 for none.
+    pub fn max_length(&self) -> usize {
+        self.max_length
+    }
 }
 
 /// A string's length as Java counted it, in UTF-16 units.

@@ -63,7 +63,8 @@ fn singleplayer_sends_as_far_as_its_client_draws() {
     let (link, server_end) = memory_pair();
     let (incoming_tx, incoming) = crossbeam_channel::unbounded();
     incoming_tx.send(server_end).unwrap();
-    let settings = WorldSettings { name: "view".into(), seed: 4, username: "Tester".into(), start_time: 0 };
+    let settings =
+        WorldSettings { name: "view".into(), level_name: None, seed: 4, username: "Tester".into(), start_time: 0 };
     let options = ServerOptions {
         overworld: DimensionKind::Flat(FlatLayers::parse("7,2*3,2").unwrap()),
         ..ServerOptions::integrated(settings.clone(), None)

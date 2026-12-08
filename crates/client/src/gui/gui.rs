@@ -51,7 +51,8 @@ pub struct Gui {
     random: JavaRandom,
     /// `selectedName`: never set in b1.7.3; the chat screen adds it to the message when it is.
     pub selected_name: Option<String>,
-    tick_count: i32,
+    /// `tickCount`: the HUD's ticks, which seed the hearts' shaking.
+    pub tick_count: i32,
     now_playing_string: String,
     now_playing_time: i32,
     animate_overlay_message_color: bool,
@@ -293,8 +294,7 @@ impl Gui {
         g.color(self.tbr, self.tbr, self.tbr, 1.0);
         let rect = [0.0, 0.0, w as f64, h as f64];
         if let Some(gpu) = g.gpu() {
-            let id = gpu.textures.load_texture("%blur%/misc/vignette.png");
-            gpu.textures.bind(gpu.rs, id);
+            gpu.bind("%blur%/misc/vignette.png");
             uv_quad(gpu, rect, -90.0, [0.0, 0.0, 1.0, 1.0]);
         }
         g.depth_mask(true);
@@ -416,7 +416,7 @@ pub fn chat_alpha(ticks: i32) -> i32 {
 
 /// `"" + d`: a double as Java prints it.
 fn java_double(d: f64) -> String {
-    pc_nbt::snbt::double_to_string(d)
+    pc_core::java::double_to_string(d)
 }
 
 /// `java.awt.Color.HSBtoRGB(hue, saturation, brightness)`.

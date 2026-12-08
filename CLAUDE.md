@@ -106,6 +106,37 @@ Check what the port draws against the Java PrimeCraft drawing the same scene, si
 
 Keep these pictures under `target/` or a scratch folder, never in git.
 
+**The same world on both sides.** In a normal run each game picks its spawn with the level's random, which b1.7.3
+seeds from the clock, and trees and plants at chunk borders depend on the order the chunks were made. So two normal
+runs of one seed differ in places. For the same world, run both games in exact mode:
+- **Rust:** add `--exact`. The server logs where the player joins ("logged in ... at (x, y, z)").
+- **Java:** `minecraft/bin` is older than PrimeCraft's exact switch (`util.Randoms`, `-Dprimecraft.exact=true`). Build
+  the client from `minecraft/src` into this repository's `target/` (nothing under the Java project changes), and run
+  the harness from that build:
+
+  ```sh
+  M=D:/Downoloads/MinecraftMod; P=D:/Downoloads/PrimeCraft; mkdir -p target/java-build
+  LIBS=""; for m in lwjgl lwjgl-glfw lwjgl-opengl lwjgl-openal lwjgl-stb; do
+    d="$M/libraries/org/lwjgl/$m/3.4.3"; LIBS="$LIBS${LIBS:+;}$d/$m-3.4.3.jar;$d/$m-3.4.3-natives-windows.jar"; done
+  find $M/minecraft/src -name '*.java' > target/java-build/sources.txt
+  "C:/Program Files/Java/jdk-25/bin/javac" -nowarn -encoding UTF-8 -d target/java-build/classes \
+    -cp "$LIBS;$M/minecraft/jars/deobfuscated.jar" @target/java-build/sources.txt
+  HARNESS_GAME_JAR="$P/target/java-build/classes;$M/minecraft/src;$M/minecraft/bin;$M/minecraft/jars/deobfuscated.jar" \
+    HARNESS_JAVA_OPTS=-Dprimecraft.exact=true HARNESS_DIR="$P/target/java-harness" HARNESS_PORT=25604 \
+    HARNESS_JAVA="C:/Program Files/Java/jdk-25/bin/java.exe" \
+    $M/tools/harness/harness.sh run target/compare/scene.txt -- --seed 42 --terrain normal --size 854x480
+  ```
+
+  The paths in `HARNESS_GAME_JAR` must be Windows paths (`D:/...`). Java skips Git Bash's `/d/...` without a word and
+  runs the old classes in `minecraft/bin`; `world info` then shows a spawn other than the Rust one.
+- Put the Java player where the Rust one stands (`tp x y z yaw pitch`) and hold the time (`time set`).
+- Take the Rust frame late enough that every chunk has arrived and faded in (about `--seconds 12` with the reference
+  textures). The harness's `screenshot` waits for them.
+- The clouds still differ: they drift with the client's ticks since it started, and the harness starts them afresh
+  for each new world.
+
+Seed 42 this way, at its spawn facing south: 94% of the pixels are identical, and the rest is the clouds.
+
 ## Style
 
 - **Prose:** plain English, short sentences, in comments and docs alike. Say what a thing is and does. Explain what

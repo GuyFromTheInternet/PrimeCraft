@@ -35,7 +35,13 @@ impl Test {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let (incoming, rx) = crossbeam_channel::unbounded();
-        let settings = WorldSettings { name: "commands".into(), seed: 4, username: String::new(), start_time: 0 };
+        let settings = WorldSettings {
+            name: "commands".into(),
+            level_name: None,
+            seed: 4,
+            username: String::new(),
+            start_time: 0,
+        };
         let mut options = ServerOptions::dedicated(settings, PathBuf::new());
         options.world_dir = None;
         options.overworld = DimensionKind::Flat(FlatLayers::parse("7,2*3,2").unwrap());

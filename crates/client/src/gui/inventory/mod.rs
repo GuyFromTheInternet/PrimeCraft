@@ -6,4 +6,5 @@ pub mod container_screen;
 pub mod crafting_screen;
 pub mod furnace_screen;
 pub mod inventory_screen;
+pub mod text_edit_screen;
 pub mod trap_screen;

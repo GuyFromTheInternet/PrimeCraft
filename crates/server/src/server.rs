@@ -191,7 +191,8 @@ impl MinecraftServer {
                 (data, true)
             }
         };
-        level_data.set_level_name(options.settings.name.clone());
+        let level_name = options.settings.level_name.as_ref().unwrap_or(&options.settings.name);
+        level_data.set_level_name(level_name.clone());
         let level_data_dimension = level_data.get_dimension();
 
         let mut level = Level::new(level_info(&level_data), options.overworld.clone());
@@ -256,16 +257,16 @@ impl MinecraftServer {
             let mut data = overworld
                 .level_data
                 .clone()
-                .unwrap_or_else(|| LevelData::new(self.options.settings.seed, self.options.settings.name.clone()));
+                .unwrap_or_else(|| LevelData::new(self.options.settings.seed, self.level_name()));
             store_level_info(&mut data, &overworld.level.info);
             (data, false)
         } else {
             match self.storage.as_mut().and_then(|s| s.prepare_level()) {
                 Some(mut data) => {
-                    data.set_level_name(self.options.settings.name.clone());
+                    data.set_level_name(self.level_name());
                     (data, false)
                 }
-                None => (LevelData::new(self.options.settings.seed, self.options.settings.name.clone()), true),
+                None => (LevelData::new(self.options.settings.seed, self.level_name()), true),
             }
         };
         let mut level = Level::new(level_info(&data), DimensionKind::Hell);
@@ -282,6 +283,11 @@ impl MinecraftServer {
             nether.set_initial_spawn();
         }
         self.levels.push(nether);
+    }
+
+    /// The name `level.dat` gives the world: the one the client chose for a new world, else the folder's.
+    fn level_name(&self) -> String {
+        self.options.settings.level_name.clone().unwrap_or_else(|| self.options.settings.name.clone())
     }
 
     /// Moves what Java kept once for all its levels into level `li`, the one about to be worked on: the saved data

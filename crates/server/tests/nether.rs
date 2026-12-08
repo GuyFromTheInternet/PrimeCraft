@@ -19,7 +19,8 @@ fn start(dedicated: bool) -> (MinecraftServer, ClientLink) {
     let (client, server_end) = memory_pair();
     let (incoming_tx, incoming) = crossbeam_channel::unbounded();
     incoming_tx.send(server_end).unwrap();
-    let settings = WorldSettings { name: "nether".into(), seed: 4, username: "Tester".into(), start_time: 0 };
+    let settings =
+        WorldSettings { name: "nether".into(), level_name: None, seed: 4, username: "Tester".into(), start_time: 0 };
     let base = if dedicated {
         let mut base = ServerOptions::dedicated(settings.clone(), Default::default());
         base.world_dir = None;
