@@ -2,8 +2,11 @@
 //!
 //! ```text
 //! primecraft [--username NAME] [--world NAME] [--seed SEED] [--size WxH] [--time TICKS] [--no-vsync] [--exact]
-//!            [--connect HOST[:PORT]] [--offscreen PNG [--seconds S]]
+//!            [--connect HOST[:PORT]] [--offscreen PNG [--seconds S]] [--game-dir DIR]
 //! ```
+//!
+//! The game's folder (worlds, stats, options) is `%APPDATA%\.primecraft` on Windows, `~/.primecraft` on Linux and
+//! `~/Library/Application Support/primecraft` on macOS (`pc_client::game_dir`); `--game-dir` chooses another.
 
 use anyhow::{Context, Result, bail};
 use mimalloc::MiMalloc;
@@ -16,13 +19,16 @@ static GLOBAL: MiMalloc = MiMalloc;
 
 struct Args {
     config: ClientConfig,
+    /// `--game-dir`, as the Java harness's `Minecraft.setWorkingDirectory`.
+    game_dir: Option<PathBuf>,
     exact: bool,
     offscreen: Option<PathBuf>,
     seconds: f32,
 }
 
 fn parse_args() -> Result<Args> {
-    let mut args = Args { config: ClientConfig::default(), exact: false, offscreen: None, seconds: 1.0 };
+    let mut args =
+        Args { config: ClientConfig::default(), game_dir: None, exact: false, offscreen: None, seconds: 1.0 };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let mut value = || it.next().with_context(|| format!("{arg} needs a value"));
@@ -42,13 +48,18 @@ fn parse_args() -> Result<Args> {
             "--connect" => args.config.connect = Some(value()?),
             "--offscreen" => args.offscreen = Some(value()?.into()),
             "--seconds" => args.seconds = value()?.parse().context("--seconds takes a number")?,
+            "--game-dir" => args.game_dir = Some(value()?.into()),
             "--help" | "-h" => {
-                println!("{}", include_str!("main.rs").lines().nth(3).unwrap_or_default().trim_start_matches("//! "));
+                for line in include_str!("main.rs").lines().skip(3).take(2) {
+                    println!("{}", line.trim_start_matches("//! "));
+                }
                 std::process::exit(0);
             }
             other => bail!("unknown argument {other} (try --help)"),
         }
     }
+    let dir = pc_client::game_dir::game_dir(args.game_dir.as_deref()).context("the game's folder")?;
+    args.config.game_dir = Some(dir);
     Ok(args)
 }
 

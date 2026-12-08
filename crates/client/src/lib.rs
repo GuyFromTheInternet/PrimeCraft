@@ -8,6 +8,7 @@ pub mod app;
 pub mod config;
 pub mod connection;
 pub mod game;
+pub mod game_dir;
 pub mod gamemode;
 pub mod level;
 pub mod mouse_handler;
