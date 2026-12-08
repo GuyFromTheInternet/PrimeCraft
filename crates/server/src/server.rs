@@ -31,6 +31,7 @@ use pc_storage::level_info::level_info;
 use pc_storage::{LevelData, LevelStorage, McRegionLevelStorage, PlayerIo, SavedDataStorage};
 use pc_world::dimension::DimensionKind;
 use pc_world::level::Level;
+use pc_world::level::mob_spawner::MobSpawner;
 use pc_worldgen::population::LevelGenerator;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -140,6 +141,8 @@ pub struct MinecraftServer {
     /// The client's pause screen is open (singleplayer).
     pub paused: bool,
     stats: Arc<Stats>,
+    /// `MobSpawner`'s static set, one for all the levels, kept as long as the server runs.
+    spawner: MobSpawner,
 }
 
 impl MinecraftServer {
@@ -202,6 +205,7 @@ impl MinecraftServer {
             tick_count: 0,
             paused: false,
             stats,
+            spawner: MobSpawner::new(),
         };
         server.prepare_levels();
         Ok(server)
@@ -369,9 +373,14 @@ impl MinecraftServer {
             level.level.tick_entities();
             level.level.spawn_enemies = self.options.difficulty > 0;
             level.level.spawn_friendlies = true;
-            level.tick(storage);
-            // b1.7.3's single-player game lit the world as it drew it; the server lights it all each tick.
-            while level.level.update_lights() {}
+            level.tick(storage, &mut self.spawner);
+            if pc_core::randoms::is_exact() {
+                // b1.7.3's single-player game: one pass of the light queue a tick.
+                level.level.update_lights();
+            } else {
+                // The rest it lit as it drew the world; the server lights it all each tick.
+                while level.level.update_lights() {}
+            }
             if self.tick_count.is_multiple_of(20) {
                 let packet = time_packet(&level.level);
                 self.hub.lock().send_to_all_in(level.dimension(), packet);
@@ -381,7 +390,7 @@ impl MinecraftServer {
                 let packet = time_packet(&level.level);
                 self.hub.lock().send_to_all_in(level.dimension(), packet);
             }
-            level.tick(storage);
+            level.tick(storage, &mut self.spawner);
             while level.level.update_lights() {}
             level.level.tick_entities();
         }
@@ -701,9 +710,19 @@ impl MinecraftServer {
         let respawn_pos = old.respawn_position;
         let li = self.level_index(dimension);
         let level = &mut self.levels[li];
+        if self.options.kind == ServerKind::Integrated {
+            // `Minecraft.respawn`: singleplayer's level checked its spawn first.
+            level.validate_spawn();
+        }
         let mut player = ServerPlayer::respawned(old, &mut level.level);
         player.dimension = dimension;
         if let Some(pos) = respawn_pos {
+            // `getBedRespawnPosition` made the four chunks round the bed first.
+            for (x, z) in
+                [(pos.x - 3, pos.z - 3), (pos.x + 3, pos.z - 3), (pos.x - 3, pos.z + 3), (pos.x + 3, pos.z + 3)]
+            {
+                ensure_at(&mut level.level, &mut level.cache, x, z);
+            }
             match pc_world::entity::player::player::get_bed_respawn_position(&level.level, pos) {
                 Some(bed) => {
                     player.move_to(bed.x as f64 + 0.5, bed.y as f64 + 0.1, bed.z as f64 + 0.5, 0.0, 0.0);
@@ -716,6 +735,10 @@ impl MinecraftServer {
         while !level.level.get_cubes(&player, &player.bb).is_empty() {
             let (x, y, z) = (player.x, player.y + 1.0, player.z);
             player.set_pos(x, y, z);
+        }
+        if self.options.kind == ServerKind::Integrated {
+            // `prepareLevel("Respawning")`, round where the player now stands.
+            level.prepare_area(player.x as i32, player.z as i32, &mut |_| {});
         }
         player.send(ClientboundPacket::Respawn { dimension });
         player.set_position_here();

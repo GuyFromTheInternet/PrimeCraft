@@ -36,6 +36,9 @@ const fn in_world(x: i32, z: i32) -> bool {
 /// What hears light update requests: the layer and the box `[x0, y0, z0, x1, y1, z1]`.
 pub type LightRequestHook = Box<dyn FnMut(LightLayer, [i32; 6]) + Send>;
 
+/// A server's answer to [`Level::may_interact`]: the level, the player, and the block it would change.
+pub type InteractRule = std::sync::Arc<dyn Fn(&Level, &dyn Entity, i32, i32, i32) -> bool + Send + Sync>;
+
 /// See the module docs.
 pub struct Level {
     /// `Level.random`: what blocks and entities draw from while ticking.
@@ -129,6 +132,9 @@ pub struct Level {
     /// The server's level (`ServerLevel.tick(e, actual)`): an entity a player rides ticks when that player's move
     /// comes in, not in the level's pass; and with `spawn_friendlies` off, animals go as they tick.
     pub server_tick_rules: bool,
+    /// What [`Level::may_interact`] asks, when set: a dedicated server's spawn protection (WP11). Unset, any player
+    /// may change any block, as on b1.7.3's own `Level`.
+    pub interact_rule: Option<InteractRule>,
 }
 
 /// A place [`Level::no_update_log`] noted: what it held before a change.
@@ -203,6 +209,7 @@ impl Level {
             entities_everywhere: false,
             explosion_particles: true,
             server_tick_rules: false,
+            interact_rule: None,
         };
         level.init_weather();
         level
@@ -1851,11 +1858,13 @@ impl Level {
         self.info.time - self.skipped_ticks
     }
 
-    /// `mayInteract(player, x, y, z)`: whether the player may change the block. WP11: the server's level keeps others
-    /// off the blocks near the spawn.
+    /// `mayInteract(player, x, y, z)`: whether the player may change the block. A dedicated server's level keeps
+    /// all but its operators off the blocks near the spawn ([`Level::interact_rule`]).
     pub fn may_interact(&self, player: &dyn Entity, x: i32, y: i32, z: i32) -> bool {
-        let _ = (player, x, y, z);
-        true
+        match &self.interact_rule {
+            Some(rule) => rule(self, player, x, y, z),
+            None => true,
+        }
     }
 
     /// `setSavedData(id, data)`.
