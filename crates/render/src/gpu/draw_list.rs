@@ -204,6 +204,7 @@ struct DrawRecord {
     uniform: u32,
     material: u32,
     viewport: [u32; 4],
+    scissor: Option<[u32; 4]>,
     kind: DrawKind,
     source: Source,
 }
@@ -222,6 +223,8 @@ pub struct DrawHeader {
     pub uniform: u32,
     pub material: u32,
     pub viewport: [u32; 4],
+    /// WP19: the scissor box, if one is set.
+    pub scissor: Option<[u32; 4]>,
 }
 
 /// What a flush reads besides the list: the pipelines it indexes, group 0, and the quad indices.
@@ -421,6 +424,7 @@ impl DrawList {
             uniform: header.uniform,
             material: header.material,
             viewport: header.viewport,
+            scissor: header.scissor,
             kind,
             source,
         });
@@ -568,6 +572,7 @@ fn encode_pass(
     let mut material = u32::MAX;
     let mut uniform = u32::MAX;
     let mut viewport = [u32::MAX; 4];
+    let mut scissor = None;
     let mut vertices: Option<(u32, u64)> = None;
     let stream_slot = u32::MAX;
     for draw in &draws[pass.draws.clone()] {
@@ -590,6 +595,13 @@ fn encode_pass(
             let (x, y) = (x.min(target.width - 1), y.min(target.height - 1));
             let (w, h) = (w.min(target.width - x).max(1), h.min(target.height - y).max(1));
             rp.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
+        }
+        if draw.scissor != scissor {
+            scissor = draw.scissor;
+            // wgpu takes no box reaching past the target either.
+            let [x, y, w, h] = scissor.unwrap_or([0, 0, target.width, target.height]);
+            let (x, y) = (x.min(target.width), y.min(target.height));
+            rp.set_scissor_rect(x, y, w.min(target.width - x), h.min(target.height - y));
         }
         let stride = vertex_layout::STRIDE;
         let (buffer, slot, first, count) = match draw.source {

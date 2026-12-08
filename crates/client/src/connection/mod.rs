@@ -22,7 +22,7 @@
 //! under the server's container id; the slots, the furnace's progress and the answers to clicks fill it after. The
 //! clicks go through [`crate::gamemode::MultiPlayerGameMode::handle_inventory_mouse_click`].
 //!
-//! What waits for other packages is marked: the explosion (WP11), screens and the chat (WP19).
+//! What waits for other packages is marked: the explosion (WP11), screens (WP19).
 
 use crate::game::play::{Play, Screen};
 use crate::level::ClientLevel;
@@ -152,8 +152,7 @@ impl ClientConnection {
                 }
             }
             P::KeepAlive { id } => self.send(ServerboundPacket::KeepAlive { id }),
-            // WP19: the GUI's chat shows it (`gui.addMessage`).
-            P::Chat { message } => play.chat.push(message),
+            P::Chat { message } => play.add_message(&message),
             P::SetTime { time, tick_time, day_time_speed, fixed_day_time } => {
                 if let Some(cl) = &mut play.level {
                     cl.set_time(time, tick_time, day_time_speed, fixed_day_time);

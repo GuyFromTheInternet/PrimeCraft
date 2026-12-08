@@ -545,6 +545,7 @@ impl RenderSystem {
             uniform: self.list.uniforms(&uniforms),
             material: self.list.material(&self.material),
             viewport: self.state.get_viewport(),
+            scissor: self.state.get_scissor(),
         })
     }
 

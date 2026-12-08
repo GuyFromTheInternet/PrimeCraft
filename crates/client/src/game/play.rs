@@ -6,8 +6,10 @@
 //! the frame's side (`gameRenderer.tick()`, the item in hand, the wind and the block atlas for the particles) goes
 //! through a [`TickFrame`]; tests pass [`NoFrame`]. Tests drive it over an in-memory link.
 //!
-//! The screens, the options and the GUI are WP19's. Until they come, [`Screen`] names the screens play opens and
-//! closes, and [`PlayOptions`] holds what play reads of the options.
+//! The open screen is a [`gui::Screen`] ([`Play::screen`]); [`Screen`] names the screens play opens by itself, and
+//! [`Play::set_screen`] makes them ([`gui::screen_for`]). [`Play::open_screen`] is Java's `setScreen`. Play also holds
+//! the HUD ([`Play::gui`]) and the font the interface measures text with. [`PlayOptions`] holds what play reads of the
+//! options until WP19b's `Options` come.
 //!
 //! Where b1.7.3's singleplayer and multiplayer clients differed:
 //! - **pausing**: a pause screen stops singleplayer's world ([`ServerboundPacket::Pause`] to the client's own server);
@@ -22,6 +24,7 @@
 
 use crate::connection::ClientConnection;
 use crate::gamemode::{Ctx, MultiPlayerGameMode};
+use crate::gui::{self, gui::Gui, screen_size_calculator::ScreenSizeCalculator, slide_button::SliderOptions};
 use crate::level::{ClientLevel, LevelChange};
 use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
 use crate::particle::take_animation::TakeAnimationParticle;
@@ -34,8 +37,9 @@ use pc_audio::{ListenerPose, in_hearing_range};
 use pc_core::phys::{HitResult, Vec3};
 use pc_core::pos::BlockPos;
 use pc_core::{EntityId, mth, randoms};
-use pc_platform::{Keyboard, Mouse, keys};
+use pc_platform::{Keyboard, Mouse, MouseEvent, keys};
 use pc_protocol::{ClientLink, ServerboundPacket};
+use pc_render::font::Font;
 use pc_world::block::blocks;
 use pc_world::entity::mob::{mob_get_view_vector, mob_pick};
 use pc_world::entity::player::Player;
@@ -49,7 +53,8 @@ use pc_world::level::Level;
 use std::sync::Arc;
 use std::time::Instant;
 
-/// The screens play opens and closes. WP19: the screens themselves, which draw and take input.
+/// The screens play opens by name; [`gui::screen_for`] makes each. The open screen itself is a [`gui::Screen`], whose
+/// `kind` says which of these it is.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Screen {
     /// `ReceivingLevelScreen`: "Downloading terrain" until the server places the player.
@@ -78,14 +83,16 @@ pub enum Screen {
     Disconnected { title: &'static str, reason: String, detail: String },
 }
 
-impl Screen {
-    /// `isPauseScreen`: whether it stops a singleplayer world.
-    pub fn is_pause_screen(&self) -> bool {
-        matches!(self, Screen::Pause)
-    }
+/// A change of screen asked for while a screen was handling an event, made once the event is over.
+pub enum ScreenRequest {
+    /// `setScreen(screen)`.
+    Set(Option<Box<dyn gui::Screen>>),
+    /// `setScreen(new X(this, ...))`: a screen made with the one handling the event as the one to go back to. That
+    /// screen is removed first, as `setScreen` removed it.
+    WithParent(gui::screen::WithParent),
 }
 
-/// What play reads of `Options`. WP19: the options themselves.
+/// What play reads of `Options`. WP19b: the options themselves.
 #[derive(Clone, Debug)]
 pub struct PlayOptions {
     pub turn: TurnOptions,
@@ -103,6 +110,21 @@ pub struct PlayOptions {
     pub difficulty: i32,
     pub is_flying: bool,
     pub fly_speed: f32,
+    /// `guiScale`: 0 for as large as the window allows, else at most 1, 2 or 3.
+    pub gui_scale: i32,
+}
+
+/// The sliders change nothing until WP19b's `Options` stand in for these.
+impl SliderOptions for PlayOptions {
+    fn set(&mut self, _option: i32, _value: f32) {}
+
+    fn get_message(&self, _option: i32) -> String {
+        String::new()
+    }
+
+    fn get_progress_value(&self, _option: i32) -> f32 {
+        0.0
+    }
 }
 
 impl Default for PlayOptions {
@@ -122,6 +144,7 @@ impl Default for PlayOptions {
             difficulty: 2,
             is_flying: false,
             fly_speed: 1.0,
+            gui_scale: 0,
         }
     }
 }
@@ -147,6 +170,8 @@ pub enum WindowRequest {
     ToggleFullscreen,
     /// F3+S: the sound engine starts again.
     ReloadSound,
+    /// `Keyboard.enableRepeatEvents(on)`: a held key types again and again, as text lines want.
+    KeyRepeat(bool),
 }
 
 /// The camera entity (the local player) as the frame sees it: its place this tick and the tick before
@@ -233,11 +258,29 @@ pub struct Play {
     pub player: Option<EntityId>,
     pub game_mode: Option<MultiPlayerGameMode>,
     pub connection: Option<ClientConnection>,
-    pub screen: Option<Screen>,
+    /// `screen`: the open screen. While one handles an event it is out of here ([`Play::with_screen`]).
+    pub screen: Option<Box<dyn gui::Screen>>,
+    /// How many screen events are under way, and the changes of screen they asked for.
+    screen_busy: u32,
+    screen_requests: Vec<ScreenRequest>,
+    /// `gui`: the HUD.
+    pub gui: Gui,
+    /// The font the interface lays text out with: the client's, or the placeholder glyphs (with b1.7.3's widths)
+    /// without one.
+    pub font: Arc<Font>,
+    /// `width`, `height`: the window's size in pixels.
+    pub width: i32,
+    pub height: i32,
+    /// Where the mouse is in the window, in pixels from its top left, and which buttons are held; and whether Shift
+    /// is held. The client sets them as the window tells it; the harness may set them itself.
+    pub mouse_x: i32,
+    pub mouse_y: i32,
+    pub mouse_down: [bool; 3],
+    pub shift_down: bool,
+    /// `minecraft.stop()`: the player asked to leave the game.
+    pub stop_requested: bool,
     /// `pause`: a singleplayer world stands still.
     pub pause: bool,
-    /// The chat's new lines (`gui.addMessage`). WP19: the GUI shows them.
-    pub chat: Vec<String>,
     /// `hitResult`: what the crosshair is on.
     pub hit_result: Option<HitResult>,
     pub mouse_grabbed: bool,
@@ -280,8 +323,18 @@ impl Play {
             game_mode: None,
             connection: None,
             screen: None,
+            screen_busy: 0,
+            screen_requests: Vec::new(),
+            gui: Gui::default(),
+            font: Arc::new(Font::placeholder(false)),
+            width: 854,
+            height: 480,
+            mouse_x: 0,
+            mouse_y: 0,
+            mouse_down: [false; 3],
+            shift_down: false,
+            stop_requested: false,
             pause: false,
-            chat: Vec::new(),
             hit_result: None,
             mouse_grabbed: false,
             window_focused: false,
@@ -485,27 +538,172 @@ impl Play {
         cl.add_entity(Box::new(p));
         self.player = Some(old_id);
         // WP19: `prepareLevel("menu.respawning")`'s progress screen.
-        if self.screen == Some(Screen::Death) {
+        if self.screen_kind() == Some(Screen::Death) {
             self.set_screen(None);
         }
     }
 
-    /// `setScreen(screen)`: with no screen and no level the title screen (WP19), with a dead player the death screen.
-    /// A screen frees the mouse; no screen grabs it.
+    /// `setScreen` with a screen play names, made new ([`gui::screen_for`]): see [`Play::open_screen`].
     pub fn set_screen(&mut self, screen: Option<Screen>) {
-        self.stats.save_now();
-        // WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
-        let dead = self.player_ref().is_some_and(|p| p.health <= 0);
-        let screen = match screen {
-            None if self.level.is_some() && dead => Some(Screen::Death),
-            s => s,
-        };
-        self.screen = screen;
-        if self.screen.is_some() {
-            self.release_mouse();
-        } else {
-            self.grab_mouse();
+        self.open_screen(screen.map(gui::screen_for));
+    }
+
+    /// `setScreen(screen)`: the open screen is removed; then with no screen and no level the title screen opens, and
+    /// with a dead player the death screen. A screen frees the mouse and is laid out for the window; no screen grabs
+    /// the mouse. Asked while a screen handles an event, it is done when the event is over.
+    pub fn open_screen(&mut self, screen: Option<Box<dyn gui::Screen>>) {
+        if self.screen_busy > 0 {
+            self.screen_requests.push(ScreenRequest::Set(screen));
+            return;
         }
+        if let Some(mut old) = self.screen.take() {
+            self.screen_busy += 1;
+            old.removed(self);
+            self.screen_busy -= 1;
+        }
+        self.show_screen(screen);
+    }
+
+    /// `setScreen(new X(this, ...))`: the open screen is removed and handed to `make`, which makes the screen to open
+    /// with it as the one to go back to. Asked while a screen handles an event, that screen is the one handed over.
+    pub fn open_screen_with_parent(
+        &mut self,
+        make: impl FnOnce(Box<dyn gui::Screen>) -> Box<dyn gui::Screen> + 'static,
+    ) {
+        self.screen_requests.push(ScreenRequest::WithParent(Box::new(make)));
+        self.apply_screen_requests();
+    }
+
+    /// `setScreen`'s part after the old screen's `removed()`.
+    fn show_screen(&mut self, screen: Option<Box<dyn gui::Screen>>) {
+        self.stats.save_now();
+        let mut screen = screen;
+        if screen.is_none() && self.level.is_none() {
+            screen = gui::title_screen();
+        } else if screen.is_none() && self.player_ref().is_some_and(|p| p.health <= 0) {
+            screen = Some(gui::screen_for(Screen::Death));
+        }
+        if screen.as_ref().is_some_and(|s| s.is_title_screen()) {
+            self.gui.clear_messages();
+        }
+        match screen {
+            Some(mut s) => {
+                self.release_mouse();
+                let (w, h) = self.gui_size();
+                self.screen_busy += 1;
+                gui::screen::init_screen(&mut *s, self, w, h);
+                self.screen_busy -= 1;
+                self.screen = Some(s);
+            }
+            None => {
+                self.screen = None;
+                self.grab_mouse();
+            }
+        }
+        self.apply_screen_requests();
+    }
+
+    /// Runs `f` on the open screen, which is out of play meanwhile; the changes of screen it asks for are made after
+    /// it, in order. Nothing if no screen is open.
+    pub fn with_screen<R>(&mut self, f: impl FnOnce(&mut dyn gui::Screen, &mut Play) -> R) -> Option<R> {
+        let mut s = self.screen.take()?;
+        self.screen_busy += 1;
+        let r = f(&mut *s, self);
+        self.screen_busy -= 1;
+        self.screen = Some(s);
+        self.apply_screen_requests();
+        Some(r)
+    }
+
+    /// The changes of screen asked for during screen events, once none is under way.
+    fn apply_screen_requests(&mut self) {
+        while self.screen_busy == 0 && !self.screen_requests.is_empty() {
+            match self.screen_requests.remove(0) {
+                ScreenRequest::Set(screen) => self.open_screen(screen),
+                ScreenRequest::WithParent(make) => {
+                    let Some(mut old) = self.screen.take() else { continue };
+                    self.screen_busy += 1;
+                    old.removed(self);
+                    self.screen_busy -= 1;
+                    self.show_screen(Some(make(old)));
+                }
+            }
+        }
+    }
+
+    /// Which of the screens play names is open, if any.
+    pub fn screen_kind(&self) -> Option<Screen> {
+        self.screen.as_ref()?.kind()
+    }
+
+    /// The window's size in GUI pixels, at the GUI's scale.
+    pub fn gui_size(&self) -> (i32, i32) {
+        let ssc = ScreenSizeCalculator::new(self.gui_scale(), self.width, self.height);
+        (ssc.get_width(), ssc.get_height())
+    }
+
+    /// `options.guiScale`.
+    pub fn gui_scale(&self) -> i32 {
+        self.options.gui_scale
+    }
+
+    /// The options the sliders set (WP19b: the game's `Options`).
+    pub fn slider_options(&mut self) -> &mut dyn SliderOptions {
+        &mut self.options
+    }
+
+    /// A place in the window, in pixels, on `screen` (`Mouse.getEventX() * width / minecraft.width`).
+    pub fn to_gui(&self, x: i32, y: i32, screen: &gui::ScreenBase) -> (i32, i32) {
+        (x * screen.width / self.width.max(1), y * screen.height / self.height.max(1))
+    }
+
+    /// `resize(width, height)`: the window's new size; the open screen is laid out again.
+    pub fn resize(&mut self, width: i32, height: i32) {
+        self.width = width.max(1);
+        self.height = height.max(1);
+        let (w, h) = self.gui_size();
+        self.with_screen(|s, mc| gui::screen::init_screen(s, mc, w, h));
+    }
+
+    /// The pause menu's "Save and quit to title" (with `award`, which counts it) and "Disconnect", and the death
+    /// screen's "Title screen": the level is left and the title screen opens. b1.7.3's singleplayer saved its level
+    /// here (`setLevel(null)`); the client leaves its server, which saves its world as it stops
+    /// ([`Play::connection`] gone tells the client to stop it).
+    pub fn leave_level(&mut self, award: bool) {
+        if award
+            && let Some(s) = &mut self.stats.player_stats
+            && let Some(stat) = pc_world::stats::stats().get_stat(pc_world::stats::stats::LEAVE_GAME)
+        {
+            s.award(stat, 1);
+        }
+        if let Some(mut connection) = self.connection.take() {
+            // `MultiPlayerLevel.disconnect`.
+            connection.send_and_quit(ServerboundPacket::Disconnect { reason: "Quitting".into() });
+        }
+        self.set_level(None, None, None);
+        self.open_title_screen();
+    }
+
+    /// `setScreen(new TitleScreen())`. Without WP19b's title screen there is nowhere to go, and the game stops.
+    pub fn open_title_screen(&mut self) {
+        match gui::title_screen() {
+            Some(title) => self.open_screen(Some(title)),
+            None => {
+                self.open_screen(None);
+                self.stop_requested = true;
+            }
+        }
+    }
+
+    /// `runChatCommand(message)`: whether the client takes a message itself. PrimeCraft's took none.
+    pub fn run_chat_command(&mut self, _message: &str) -> bool {
+        false
+    }
+
+    /// `gui.addMessage(string)`: a line of chat.
+    pub fn add_message(&mut self, message: &str) {
+        let font = self.font.clone();
+        self.gui.add_message(&font, message);
     }
 
     /// A click on a slot of the open menu's screen (`AbstractContainerScreen.mouseClicked`), with the left (0) or
@@ -547,7 +745,7 @@ impl Play {
 
     /// `pauseGame`.
     pub fn pause_game(&mut self) {
-        if self.screen.is_none() {
+        if self.screen.is_none() && self.screen_busy == 0 {
             self.set_screen(Some(Screen::Pause));
         }
     }
@@ -555,7 +753,7 @@ impl Play {
     /// The frame's `pause = !isOnline() && screen.isPauseScreen()`, where the client's own server stands in for
     /// singleplayer. Tells the server when it changes.
     pub fn update_pause(&mut self) {
-        let pause = self.singleplayer && self.screen.as_ref().is_some_and(Screen::is_pause_screen);
+        let pause = self.singleplayer && self.screen.as_ref().is_some_and(|s| s.is_pause_screen());
         if pause != self.pause {
             self.pause = pause;
             if let Some(c) = &self.connection {
@@ -571,7 +769,7 @@ impl Play {
     pub fn tick(&mut self, mut input: Option<PlayInput<'_>>, frame: &mut dyn TickFrame) {
         self.ticks += 1;
         self.stats.tick();
-        // WP19: `gui.tick()`.
+        self.gui.tick();
         self.pick(1.0);
         if !self.pause && self.level.is_some() {
             self.with_game_mode(|gm, ctx| gm.tick(ctx));
@@ -588,20 +786,28 @@ impl Play {
             } else if sleeping && self.level.is_some() {
                 self.set_screen(Some(Screen::InBed));
             }
-        } else if self.screen == Some(Screen::InBed) && !self.player_ref().is_some_and(|p| p.is_sleeping()) {
+        } else if self.screen_kind() == Some(Screen::InBed) && !self.player_ref().is_some_and(|p| p.is_sleeping()) {
             self.set_screen(None);
         }
         if self.screen.is_some() {
             self.miss_time = 10000;
             self.last_click_tick = self.ticks + 10000;
         }
-        self.tick_screen();
+        if self.screen.is_some() {
+            if let Some(input) = &mut input {
+                self.screen_update_events(input);
+            }
+            self.with_screen(|s, mc| {
+                s.base_mut().particles.tick();
+                s.tick(mc);
+            });
+        }
         if self.level.is_none() {
-            // WP19: `ConnectScreen.tick` reads the connection until the level comes.
+            // `ConnectScreen.tick` read the connection until the level came: the client joined before play began.
             self.tick_connection();
         }
 
-        if self.screen.is_none() {
+        if self.screen.as_ref().is_none_or(|s| s.base().pass_events) {
             self.tick_input(input.as_mut(), frame);
         }
 
@@ -613,13 +819,22 @@ impl Play {
         self.last_tick_time = Some(Instant::now());
     }
 
-    /// The open screen's tick. WP19: the screens' own ticks; the receiving screen's is here, since it reads the
-    /// connection (b1.7.3 read it there and again in the level's tick while the screen was open). Its keep-alive every
-    /// second is left out: the server sends its own.
-    fn tick_screen(&mut self) {
-        if let Some(Screen::ReceivingLevel { tick_count }) = &mut self.screen {
-            *tick_count += 1;
-            self.tick_connection();
+    /// `screen.updateEvents()`: the mouse's events, then the keyboard's, each to the open screen while one is.
+    fn screen_update_events(&mut self, input: &mut PlayInput<'_>) {
+        while input.mouse.next() {
+            let event = MouseEvent {
+                button: input.mouse.event_button(),
+                state: input.mouse.event_button_state(),
+                wheel: input.mouse.event_dwheel(),
+                x: input.mouse.event_x(),
+                y: input.mouse.event_y(),
+            };
+            self.shift_down = input.keyboard.is_shift_down();
+            self.with_screen(|s, mc| s.mouse_event(mc, &event));
+        }
+        while let Some(event) = input.keyboard.next_event() {
+            self.shift_down = input.keyboard.is_shift_down();
+            self.with_screen(|s, mc| s.keyboard_event(mc, &event));
         }
     }
 
@@ -665,6 +880,15 @@ impl Play {
                             self.handle_grab_texture();
                         }
                     }
+                } else {
+                    let event = MouseEvent {
+                        button: input.mouse.event_button(),
+                        state: input.mouse.event_button_state(),
+                        wheel,
+                        x: input.mouse.event_x(),
+                        y: input.mouse.event_y(),
+                    };
+                    self.with_screen(|s, mc| s.mouse_event(mc, &event));
                 }
             }
         }
@@ -685,8 +909,9 @@ impl Play {
                 }
                 if self.screen.is_none() {
                     self.key_pressed(key, input.keyboard);
+                } else {
+                    self.with_screen(|s, mc| s.keyboard_event(mc, &event));
                 }
-                // WP19: an open screen's `keyboardEvent`.
                 for i in 0..9 {
                     if key == keys::KEY_1 + i {
                         self.with_player(|p, _| p.inventory.selected = i);
@@ -1005,7 +1230,9 @@ impl Play {
                         }
                     }
                     LevelChange::StreamingMusic { name, x, y, z } => {
-                        // WP19: `gui.setNowPlaying("C418 - " + name)`.
+                        if let Some(name) = &name {
+                            self.gui.set_now_playing(&format!("C418 - {name}"));
+                        }
                         self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
                     }
                     LevelChange::Event { kind, x, y, z, data, .. } => self.level_event(kind, x, y, z, data),
@@ -1106,8 +1333,10 @@ impl Play {
                 }
                 PlayerEvent::CloseScreen => self.set_screen(None),
                 PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
-                // WP19: `gui.addMessage(I18n.get(id))`.
-                PlayerEvent::ClientMessage(id) => self.chat.push(id),
+                PlayerEvent::ClientMessage(id) => {
+                    let font = self.font.clone();
+                    self.gui.display_client_message(&font, &id);
+                }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),
                 // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).

@@ -5,11 +5,15 @@
 //! It joins its integrated server (or another server) and plays through [`play::Play`], the play half of
 //! `Minecraft`: the client's level, the local player and the game mode. It draws the level through `GameRenderer`
 //! ([`GameRenderer::render_level`]) from the local player's eyes, and the sky over the spawn point until the server
-//! lets the player in. The screens, the options and the GUI arrive with WP19.
+//! lets the player in. Over the level it draws the interface: the HUD, the open screen and its particles
+//! (`GameRenderer.render`'s GUI half, [`Drawing::draw_gui`]).
 
 pub mod play;
 
 use crate::config::ClientConfig;
+use crate::gui::gui::{DebugLines, HudFrame};
+use crate::gui::screen_size_calculator::ScreenSizeCalculator;
+use crate::gui::{GuiGpu, GuiGraphics};
 use crate::level::LevelChange;
 use crate::particle::{ParticleCamera, ParticleContext, ParticleEngine};
 use crate::timer::Timer;
@@ -24,7 +28,7 @@ use pc_render::font::Font;
 use pc_render::game_renderer::{
     CameraMedium, CameraOptions, CameraView, FrameOptions, GameRenderer, LevelScene, SkyView,
 };
-use pc_render::gpu::{RenderSystem, RenderTarget, SceneTarget};
+use pc_render::gpu::{MatrixMode, RenderSystem, RenderTarget, SceneTarget};
 use pc_render::item_in_hand_renderer::ItemInHandRenderer;
 use pc_render::level_renderer::{LevelRenderer, TerrainOptions};
 use pc_render::light::{LightView, SunShadow, WorldLight};
@@ -38,7 +42,7 @@ use pc_render::weather::weather_renderer::WeatherRenderer;
 use pc_render::{Gpu, GpuError, OffscreenTarget, WindowSurface, colormap};
 use pc_world::dimension::Dimension;
 use pc_world::entity::Entity;
-use play::{Play, PlayInput, Screen, SoundCall, TickFrame, WindowRequest};
+use play::{Play, PlayInput, SoundCall, TickFrame, WindowRequest};
 use std::sync::Arc;
 use std::time::{Instant, SystemTime, UNIX_EPOCH};
 use winit::event::{DeviceEvent, WindowEvent};
@@ -81,7 +85,8 @@ struct Drawing {
     game_renderer: GameRenderer,
     entities: EntityRenderDispatcher,
     block_entities: BlockEntityRenderDispatcher,
-    font: Font,
+    /// The font, shared with play, which lays text out with it.
+    font: Arc<Font>,
     t: Tesselator,
     weather: WeatherRenderer,
     /// The map in the hand, as the level has it this frame (`MapItem.getSavedData`).
@@ -91,8 +96,15 @@ struct Drawing {
     /// Where the sky is seen from before there is a player.
     waiting_camera: SkyCamera,
     options: SkyOptions,
-    /// `options.gamma`. WP19: the Brightness option.
+    /// `options.gamma`. WP19b: the Brightness option.
     gamma: f32,
+    /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
+    gui_depth: Option<(wgpu::TextureView, u32, u32)>,
+    /// `fpsString`, for the debug screen.
+    fps_string: String,
+    /// Offscreen frames are pictures for tests and the harness: the vignette is drawn settled at the light round the
+    /// player, as the Java harness drew its pictures after `GameRenderer.settleView()`.
+    settle_vignette: bool,
 }
 
 pub struct Client {
@@ -163,6 +175,7 @@ impl Client {
         game_renderer.item_in_hand = Some(ItemInHandRenderer::new(&mut textures));
         let mut font = Font::load(&assets, false);
         font.upload(&mut textures);
+        let font = Arc::new(font);
         let dimension =
             Dimension::get_new(0, config.world.seed).ok_or_else(|| ClientError::Other("no overworld".into()))?;
         let mut waiting_sky = SkyLevelState::new(dimension, config.world.seed);
@@ -184,6 +197,9 @@ impl Client {
             waiting_camera: SkyCamera::at(0.5, 65.62, 0.5, 1.62),
             options: SkyOptions::default(),
             gamma: 0.0,
+            gui_depth: None,
+            fps_string: String::new(),
+            settle_vignette: matches!(output, Output::Offscreen { .. }),
         };
         let mut sound = SoundEngine::new();
         if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
@@ -198,6 +214,13 @@ impl Client {
             .map_err(|e| ClientError::Server(e.to_string()))?;
         let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
         play.particles = Some(particles);
+        play.font = drawing.font.clone();
+        let (width, height) = match &output {
+            Output::Window { window, .. } => (window.framebuffer_width(), window.framebuffer_height()),
+            Output::Offscreen { target, .. } => (target.width, target.height),
+        };
+        play.width = width as i32;
+        play.height = height as i32;
         if let Some(dir) = &config.game_dir {
             play.stats.open(dir, &config.world.username, &config.world.name);
         }
@@ -241,6 +264,13 @@ impl Client {
                 return;
             }
         }
+        if let Output::Window { window, .. } = &self.output {
+            // A minimised window has no pixels; the game keeps its last size until it is restored.
+            let (w, h) = (window.framebuffer_width() as i32, window.framebuffer_height() as i32);
+            if w > 0 && h > 0 && (w != self.play.width || h != self.play.height) {
+                self.play.resize(w, h);
+            }
+        }
         self.play.update_pause();
         self.timer.advance_time();
         for _ in 0..self.timer.ticks {
@@ -257,6 +287,10 @@ impl Client {
             Output::Offscreen { .. } => None,
         };
         self.play.turn(mouse);
+        if let Output::Window { window, .. } = &self.output {
+            self.play.mouse_x = window.mouse.x();
+            self.play.mouse_y = window.mouse.y();
+        }
         self.render(a);
         self.count_frame();
     }
@@ -267,6 +301,10 @@ impl Client {
         let input = match &mut self.output {
             Output::Window { window, .. } => {
                 self.play.window_focused = window.is_focused();
+                self.play.shift_down = window.keyboard.is_shift_down();
+                for (i, down) in self.play.mouse_down.iter_mut().enumerate() {
+                    *down = window.mouse.is_button_down(i as i32);
+                }
                 Some(PlayInput { keyboard: &mut window.keyboard, mouse: &mut window.mouse })
             }
             Output::Offscreen { .. } => None,
@@ -281,9 +319,13 @@ impl Client {
             }
         }
         self.apply_play_requests();
-        if let Some(Screen::Disconnected { title, reason, detail }) = &self.play.screen {
-            // WP19: the disconnected screen, and the title screen after it.
-            tracing::warn!("{title}: {reason} {detail}");
+        if self.play.connection.is_none()
+            && let Some(server) = self.server.take()
+        {
+            // The player left the level: its server saves the world and stops.
+            server.stop();
+        }
+        if self.play.stop_requested {
             self.running = false;
         }
     }
@@ -309,6 +351,7 @@ impl Client {
                 }
                 // WP20: the sound engine started again.
                 WindowRequest::ReloadSound => {}
+                WindowRequest::KeyRepeat(on) => window.keyboard.enable_repeat_events(on),
             }
         }
     }
@@ -364,6 +407,7 @@ impl Client {
         if self.second_started.elapsed().as_secs_f32() >= 1.0 {
             self.fps = self.frames;
             self.frames = 0;
+            self.drawing.fps_string = format!("{} fps, {} chunk updates", self.fps, 0);
             self.second_started = Instant::now();
             if let Output::Window { window, .. } = &self.output {
                 let status = self.server.as_ref().map(|s| s.status()).unwrap_or_default();
@@ -408,6 +452,18 @@ impl Client {
         self.sound.destroy();
         self.running = false;
     }
+}
+
+/// `GameRenderer.setupGuiScreen()`: GUI pixels across the window, from the top left, 1000 to 3000 deep, and the
+/// depth cleared.
+fn setup_gui_screen(rs: &mut RenderSystem, ssc: &ScreenSizeCalculator) {
+    rs.clear(false, true);
+    rs.matrix_mode(MatrixMode::Projection);
+    rs.load_identity();
+    rs.ortho(0.0, ssc.exact_width, ssc.exact_height, 0.0, 1000.0, 3000.0);
+    rs.matrix_mode(MatrixMode::ModelView);
+    rs.load_identity();
+    rs.translate(0.0, 0.0, -2000.0);
 }
 
 /// The sky's camera: the player's place this tick and the tick before, and its eyes' height.
@@ -460,9 +516,17 @@ impl Drawing {
         }
     }
 
-    /// Draws the frame onto `target`: with a level, `GameRenderer.renderLevel` from the local player's eyes; without
-    /// one, the sky over the spawn point.
+    /// Draws the frame onto `target`: the level ([`Drawing::draw_level`]), then the interface over it
+    /// ([`Drawing::draw_gui`]).
     fn draw(&mut self, target: &RenderTarget, a: f32, play: &mut Play) {
+        self.draw_level(target, a, play);
+        self.draw_gui(target, a, play);
+        self.rs.end_frame();
+    }
+
+    /// With a level, `GameRenderer.renderLevel` from the local player's eyes; without one, the sky over the spawn
+    /// point.
+    fn draw_level(&mut self, target: &RenderTarget, a: f32, play: &mut Play) {
         let rs = &mut self.rs;
         rs.begin_frame();
         rs.bind_target(target);
@@ -477,7 +541,6 @@ impl Drawing {
             let view = SkyView::default();
             renderer.begin(rs, scene, textures, level, camera, &view, &self.options, &NeutralLight, a, size);
             renderer.finish(rs, scene, textures, level, camera, &self.options, a, true, true);
-            rs.end_frame();
             return;
         };
         let level = &cl.level;
@@ -544,7 +607,108 @@ impl Drawing {
             now_ms,
         };
         self.game_renderer.render_level(rs, &mut self.scene, scene, cl, &cam, &NeutralLight, &options, a, size);
-        rs.end_frame();
+    }
+
+    /// `GameRenderer.render`'s GUI half: with a level, the HUD (unless F1 hid it and no screen is open); then the open
+    /// screen and its particles over everything; drawn in GUI pixels (`setupGuiScreen`) over `target`, with a depth
+    /// buffer of their own.
+    fn draw_gui(&mut self, target: &RenderTarget, a: f32, play: &mut Play) {
+        let gui_target = self.gui_target(target);
+        let rs = &mut self.rs;
+        rs.bind_target(&gui_target);
+        rs.viewport(0, 0, target.width, target.height);
+        let ssc = ScreenSizeCalculator::new(play.gui_scale(), play.width, play.height);
+        setup_gui_screen(rs, &ssc);
+        rs.disable_fog();
+        rs.disable_cull();
+        rs.set_world_lighting(false);
+        // The frame's alpha stays the level's (opaque): the vignette's blending would clear it, which a window ignores
+        // but a picture shows.
+        rs.color_mask(true, true, true, false);
+        let (w, h) = (ssc.get_width(), ssc.get_height());
+        let xm = play.mouse_x * w / play.width.max(1);
+        let ym = play.mouse_y * h / play.height.max(1);
+        let hud = self.hud_frame(play, a);
+        let mesh = self.renderer.options().mesh_settings();
+        let gpu = GuiGpu {
+            rs: &mut self.rs,
+            textures: &mut self.textures,
+            t: &mut self.t,
+            entities: &mut self.entities,
+            mesh,
+        };
+        let g = &mut GuiGraphics::new(&self.font, gpu);
+        if play.level.is_some() && (!play.options.hide_gui || play.screen.is_some()) {
+            let mut gui = std::mem::take(&mut play.gui);
+            if self.settle_vignette {
+                gui.settle_vignette(hud.luminance);
+            }
+            gui.render(play, g, &hud, a, play.screen.is_some());
+            play.gui = gui;
+        }
+        if play.screen.is_some() {
+            g.clear_depth();
+            play.with_screen(|s, mc| {
+                s.render(mc, g, xm, ym, a);
+                s.base().particles.render(g, a);
+            });
+        }
+        // Leave the state as the level's frame expects it.
+        let rs = &mut self.rs;
+        rs.color_mask(true, true, true, true);
+        rs.enable_cull();
+        rs.enable_depth_test();
+        rs.disable_blend();
+        rs.color(1.0, 1.0, 1.0, 1.0);
+    }
+
+    /// The target the interface draws into: `target`'s colour with a depth buffer of the same size.
+    fn gui_target(&mut self, target: &RenderTarget) -> RenderTarget {
+        let format = pc_render::gpu::scene_target::DEPTH_FORMAT;
+        let (w, h) = (target.width, target.height);
+        if self.gui_depth.as_ref().is_none_or(|(_, dw, dh)| (*dw, *dh) != (w, h)) {
+            let texture = self.rs.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("gui depth"),
+                size: wgpu::Extent3d { width: w.max(1), height: h.max(1), depth_or_array_layers: 1 },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                view_formats: &[],
+                texture_binding_view_dimension: None,
+            });
+            self.gui_depth = Some((texture.create_view(&Default::default()), w, h));
+        }
+        let depth = self.gui_depth.as_ref().map(|(view, _, _)| (view.clone(), format));
+        RenderTarget::new((target.color.clone(), target.formats.color), None, depth, w, h)
+    }
+
+    /// What the HUD reads of the frame: fancy graphics, how bright the light round the player looks, and the debug
+    /// screen's lines while it shows.
+    fn hud_frame(&self, play: &Play, a: f32) -> HudFrame {
+        let mut hud = HudFrame { fancy_graphics: self.options.fancy_graphics, ..HudFrame::default() };
+        let (Some(cl), Some(p)) = (&play.level, play.player_ref()) else { return hud };
+        let light = pc_world::entity::entity::entity_get_light_color(p, &cl.level);
+        let _ = a;
+        hud.luminance = match &self.game_renderer.world_light {
+            Some(world_light) => world_light.luminance(light),
+            None => pc_render::entity::world_light::luminance(light, &NeutralLight),
+        };
+        if play.options.render_debug {
+            let particles = play.particles.as_ref().map_or(0, |p| p.count_particles());
+            hud.debug = Some(DebugLines {
+                fps: self.fps_string.clone(),
+                stats1: self.renderer.gather_stats1(),
+                stats2: self.renderer.gather_terrain_stats(),
+                stats3: format!("P: {particles}. T: All: {}", cl.level.entities.len()),
+                stats4: String::new(),
+                light_volume: self.renderer.light_volume().gather_stats(),
+                sun_shadow: self.shadow.gather_stats(),
+                memory: [String::new(), String::new()],
+            });
+        }
+        hud
     }
 
     /// `GameRenderer.tick`'s sky: the atmosphere moves on, and the thunder it makes is played where it is heard
