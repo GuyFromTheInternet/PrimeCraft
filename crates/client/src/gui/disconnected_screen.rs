@@ -1,9 +1,9 @@
 //! `DisconnectedScreen`: why the server is gone, and a button back to the title screen (Java:
 //! `net.minecraft.client.multiplayer.DisconnectedScreen`).
 
+use super::GuiGraphics;
 use super::button::Button;
 use super::screen::{self, Screen, ScreenBase};
-use super::{GuiGraphics, tr, tr_with};
 use crate::game::play::{self, Play};
 
 /// See the module docs.
@@ -18,8 +18,7 @@ pub struct DisconnectedScreen {
 
 impl DisconnectedScreen {
     /// `new DisconnectedScreen(title, reason, reasonObjects...)`: `title` and `reason` are language keys (a reason
-    /// the language does not know shows as it is); `detail`, if any, fills in the reason's `%s`. The texts are looked
-    /// up as the screen opens ([`Screen::init`]), where Java's constructor read the language.
+    /// the language does not know shows as it is); `detail`, if any, fills in the reason's `%s`.
     pub fn new(title: &'static str, reason: String, detail: String) -> Self {
         DisconnectedScreen {
             base: ScreenBase::default(),
@@ -41,14 +40,14 @@ impl Screen for DisconnectedScreen {
     fn key_pressed(&mut self, _mc: &mut Play, _ch: char, _key: i32) {}
 
     fn init(&mut self, mc: &mut Play) {
+        // Java translated in the constructor; the language is the same by the time the screen is laid out.
         let (title, reason, detail) = &self.keys;
-        self.title = tr(mc, title);
-        // `reasonObjects` is never null in Java: the server's words, or none.
-        let args: &[&str] = if detail.is_empty() { &[] } else { &[detail] };
-        self.reason = tr_with(mc, reason, args);
+        self.title = mc.i18n.get(title).to_string();
+        self.reason =
+            if detail.is_empty() { mc.i18n.get(reason).to_string() } else { mc.i18n.get_with(reason, &[detail]) };
         let (w, h) = (self.base.width, self.base.height);
         self.base.buttons.clear();
-        self.base.buttons.push(Button::new(0, w / 2 - 100, h / 4 + 120 + 12, tr(mc, "gui.toMenu")));
+        self.base.buttons.push(Button::new(0, w / 2 - 100, h / 4 + 120 + 12, mc.i18n.get("gui.toMenu")));
     }
 
     fn button_clicked(&mut self, mc: &mut Play, button: usize) {

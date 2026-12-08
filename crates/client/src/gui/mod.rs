@@ -16,7 +16,8 @@
 //! The game ([`crate::game::play::Play`]) holds the open screen, the HUD and the popup; the client's frame draws them
 //! over the level ([`crate::game`]).
 //!
-//! Text goes through [`tr`] and [`tr_with`], `I18n.get` in the game's language.
+//! Text is looked up in the game's language, [`crate::game::play::Play::i18n`] (WP19b's `I18n`); [`tr`] and [`tr_with`]
+//! say so shortly.
 
 pub mod button;
 pub mod chat_screen;
@@ -32,6 +33,7 @@ pub mod gui_component;
 pub mod gui_graphics;
 pub mod gui_message;
 pub mod in_bed_screen;
+pub mod inventory;
 pub mod join_multiplayer_screen;
 pub mod language_select_screen;
 pub mod level_conflict_screen;
@@ -79,6 +81,11 @@ pub fn screen_for(kind: play::Screen) -> Box<dyn Screen> {
         play::Screen::Death => Box::new(death_screen::DeathScreen::default()),
         play::Screen::InBed => Box::new(in_bed_screen::InBedScreen::default()),
         play::Screen::Chat => Box::new(chat_screen::ChatScreen::default()),
+        play::Screen::Inventory => Box::new(inventory::inventory_screen::InventoryScreen::default()),
+        play::Screen::Container => Box::new(inventory::container_screen::ContainerScreen::default()),
+        play::Screen::Crafting => Box::new(inventory::crafting_screen::CraftingScreen::default()),
+        play::Screen::Furnace => Box::new(inventory::furnace_screen::FurnaceScreen::default()),
+        play::Screen::Trap => Box::new(inventory::trap_screen::TrapScreen::default()),
         play::Screen::Disconnected { title, reason, detail } => {
             Box::new(disconnected_screen::DisconnectedScreen::new(title, reason, detail))
         }
@@ -114,11 +121,10 @@ pub fn statistics_screen(parent: Box<dyn Screen>) -> Box<dyn Screen> {
     Box::new(PlaceholderScreen::new(None, "gui.stats".into(), Some(parent)))
 }
 
-/// A screen not drawn yet: its name, and Escape goes back.
+/// A screen not drawn yet: its name (a language key), and Escape goes back.
 struct PlaceholderScreen {
     base: ScreenBase,
     kind: Option<play::Screen>,
-    /// A language key, or a name the language does not know, which shows as it is.
     title: String,
     parent: Option<Box<dyn Screen>>,
 }
@@ -138,8 +144,8 @@ impl Screen for PlaceholderScreen {
 
     fn render(&mut self, mc: &mut play::Play, g: &mut GuiGraphics<'_>, xm: i32, ym: i32, _a: f32) {
         screen::render_background(&self.base, mc, g, 0);
-        let title = tr(mc, &self.title);
-        self.base.gc.draw_centered_string(g, &title, self.base.width / 2, self.base.height / 2, 16777215);
+        let title = mc.i18n.get(&self.title);
+        self.base.gc.draw_centered_string(g, title, self.base.width / 2, self.base.height / 2, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }
 

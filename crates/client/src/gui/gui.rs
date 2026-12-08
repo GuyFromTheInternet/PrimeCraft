@@ -363,8 +363,7 @@ impl Gui {
         self.gui_messages.truncate(50);
     }
 
-    /// `setNowPlaying(string)`: "Now playing: ..." over the hotbar for three seconds, in shifting colours, in the
-    /// game's language.
+    /// `setNowPlaying(string)`: "Now playing: ..." over the hotbar for three seconds, in shifting colours.
     pub fn set_now_playing(&mut self, i18n: &I18n, string: &str) {
         self.now_playing_string = i18n.get_with("record.nowPlaying", &[string]);
         self.now_playing_time = 60;
