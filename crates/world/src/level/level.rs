@@ -21,6 +21,7 @@ use crate::entity::Entity;
 use crate::item::ItemStack;
 use crate::light::{LightEngine, LightLayer, LightMode, LightUpdate, b173, light_color};
 use crate::material::Material;
+use crate::saved_data::{MemorySavedData, SavedData, SavedDataFactory, SavedDataStore};
 use pc_core::pos::BlockPos;
 use pc_core::{Aabb, EntityId, HitResult, JavaRandom, Vec3, mth, randoms};
 use std::collections::HashMap;
@@ -75,6 +76,11 @@ pub struct Level {
     pub info: LevelInfo,
     /// What blocks kept in fields and statics in Java.
     pub block_runtime: BlockRuntime,
+    /// `Item.random`: what items draw from (the bow's pitch, bone meal on grass). A static in Java, shared by every
+    /// level of the process; here each level has its own, as with [`BlockRuntime`].
+    pub item_random: JavaRandom,
+    /// `savedDataStorage`: the maps. One that holds them in memory until the server gives the level its own.
+    pub saved_data: Box<dyn SavedDataStore>,
     pub entities: EntityArena,
     /// `entitiesToRemove`: entities of unloaded chunks, dropped at the next entity tick.
     pub entities_to_remove: Vec<EntityId>,
@@ -90,6 +96,8 @@ pub struct Level {
     updating_tile_entities: bool,
     /// The block entity being ticked, out of its chunk: its place and serial, and whether it was removed meanwhile.
     ticking_block_entity: Option<(BlockPos, u64, bool)>,
+    /// The block entity being ticked set itself at its place again ([`Level::set_ticking_tile_entity_again`]).
+    requeue_ticking_block_entity: bool,
     next_block_entity_serial: u64,
     pub scheduled_ticks: ScheduledTicks,
     listeners: Vec<Box<dyn LevelListener>>,
@@ -97,6 +105,9 @@ pub struct Level {
     /// Hears every light update request before the light engine does, with its layer and box: for tests and tools
     /// that check the requests against Java's.
     pub light_request_hook: Option<LightRequestHook>,
+    /// Grows saplings into trees with pc-worldgen's features: the server installs it (WP09). Without it no sapling
+    /// grows.
+    pub tree_grower: Option<crate::block::sapling::TreeGrower>,
     /// The light engine (WP08): the queued boxes and what it needs to settle them. In exact runs it holds only the queue,
     /// for b1.7.3's drain (WP24, [`LightMode::B173`]).
     light: LightEngine,
@@ -141,6 +152,8 @@ impl Level {
             dimension,
             info,
             block_runtime: BlockRuntime::new(),
+            item_random: randoms::create(0x4954454D),
+            saved_data: Box::new(MemorySavedData::default()),
             entities: EntityArena::new(),
             entities_to_remove: Vec::new(),
             level_entities: Vec::new(),
@@ -150,11 +163,13 @@ impl Level {
             pending_tile_entities: Vec::new(),
             updating_tile_entities: false,
             ticking_block_entity: None,
+            requeue_ticking_block_entity: false,
             next_block_entity_serial: 1,
             scheduled_ticks: ScheduledTicks::new(),
             listeners: Vec::new(),
             chunks: ChunkMap::new(),
             light_request_hook: None,
+            tree_grower: None,
             light: LightEngine::with_mode(LightMode::for_this_run()),
         };
         level.init_weather();
@@ -1208,6 +1223,36 @@ impl Level {
         }
     }
 
+    /// `tileEntityChanged` for the block entity at its place, if there is one (its `setChanged`, for a caller that has
+    /// let go of it). Clears its [`BlockEntityBase::changed`](crate::block_entity::BlockEntityBase::changed).
+    pub fn tile_entity_changed_at(&mut self, x: i32, y: i32, z: i32) {
+        if self.has_chunk_at(x, y, z) {
+            self.with_chunk(x >> 4, z >> 4, |c| c.mark_unsaved());
+        }
+        let Some(chunk) = self.chunks.get_mut(x >> 4, z >> 4) else { return };
+        let Some(entity) = chunk.block_entities.get_mut(BlockPos::new(x & 15, y, z & 15)) else { return };
+        entity.base_mut().changed = false;
+        for l in &mut self.listeners {
+            l.tile_entity_changed(x, y, z, &**entity);
+        }
+    }
+
+    /// `te.clearRemoved(); level.setTileEntity(x, y, z, te)` where `te` is the block entity ticking now, at its own
+    /// place: the furnace's `setLit` does it to itself while its block is swapped under it. Java's ticking object was
+    /// still in its chunk and joined the pending list after the new block's fresh block entity; so here it is not
+    /// put back after its tick but goes to the end of the pending list, and ends up in its chunk with the fresh one
+    /// listed beside it, as in Java. Returns false (and does nothing) if that block entity is not ticking.
+    pub fn set_ticking_tile_entity_again(&mut self, x: i32, y: i32, z: i32) -> bool {
+        match &mut self.ticking_block_entity {
+            Some((pos, _, removed)) if self.updating_tile_entities && *pos == BlockPos::new(x, y, z) => {
+                *removed = false;
+                self.requeue_ticking_block_entity = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
     /// `LevelChunk.load()`: the chunk's block entities join the ticking list (in the chunk's order), and its entities
     /// join the level (they must be in the arena already).
     pub fn load_chunk(&mut self, cx: i32, cz: i32) {
@@ -1484,15 +1529,27 @@ impl Level {
                 self.tile_entity_list.remove(i);
                 continue;
             };
+            let mut requeue = false;
             if !entity.is_removed() {
                 self.ticking_block_entity = Some((pos, serial, false));
                 entity.tick(self);
+                requeue = std::mem::take(&mut self.requeue_ticking_block_entity);
                 if let Some((_, _, true)) = self.ticking_block_entity.take() {
                     entity.set_removed();
                 }
             }
-            let removed = entity.is_removed();
             let (ex, ey, ez) = (entity.base().x, entity.base().y, entity.base().z);
+            if entity.base().changed {
+                entity.base_mut().changed = false;
+                self.tile_entity_changed(ex, ey, ez, &*entity);
+            }
+            if requeue && !entity.is_removed() {
+                // Its chunk entry stays taken until the pending list places it again.
+                self.pending_tile_entities.push(entity);
+                i += 1;
+                continue;
+            }
+            let removed = entity.is_removed();
             if in_chunk {
                 let back = match self.get_chunk_mut(pos.x >> 4, pos.z >> 4) {
                     Some(c) => c.block_entities.put_back(local, entity),
@@ -1690,6 +1747,28 @@ impl Level {
     /// PrimeCraft's `getTickTime`: the clock less what fast time added, for what goes at the pace of the ticks.
     pub fn get_tick_time(&self) -> i64 {
         self.info.time - self.skipped_ticks
+    }
+
+    /// `mayInteract(player, x, y, z)`: whether the player may change the block. WP11: the server's level keeps others
+    /// off the blocks near the spawn.
+    pub fn may_interact(&self, player: &dyn Entity, x: i32, y: i32, z: i32) -> bool {
+        let _ = (player, x, y, z);
+        true
+    }
+
+    /// `setSavedData(id, data)`.
+    pub fn set_saved_data(&mut self, id: &str, data: Box<dyn SavedData>) {
+        self.saved_data.set_saved_data(id, data);
+    }
+
+    /// `getSavedData(clazz, id)`.
+    pub fn get_saved_data(&mut self, id: &str, make: SavedDataFactory<'_>) -> Option<&mut dyn SavedData> {
+        self.saved_data.get_saved_data(id, make)
+    }
+
+    /// `getNextSavedDataId(id)`.
+    pub fn get_next_saved_data_id(&mut self, id: &str) -> i32 {
+        self.saved_data.get_next_saved_data_id(id)
     }
 
     pub fn get_shared_spawn_pos(&self) -> BlockPos {

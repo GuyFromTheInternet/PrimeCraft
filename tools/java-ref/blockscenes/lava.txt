@@ -1,0 +1,13 @@
+# Lava: a source flows slowly, meets water (obsidian at the source, cobblestone where it flows) and sets the planks,
+# logs and wool near it alight; the fire spreads and burns them away.
+scene lava
+box -12 58 -12 12 72 12
+fill -8 64 4 8 66 4 5 0
+fill -8 64 -6 -6 66 -4 17 0
+fill 3 64 -5 5 65 -3 35 0
+fill -2 64 6 2 64 6 46 0
+lights
+set 0 64 0 10 0
+set -6 64 0 8 0
+rtick -12 58 -12 12 72 12 300
+ticks 240

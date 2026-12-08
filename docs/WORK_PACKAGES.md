@@ -38,14 +38,62 @@ wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01) 
                               WP24 b1.7.3's light for exact runs (needs WP08: started at its merge)
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
-wave 4:                       WP11 server   WP13 client play   WP19 interface   WP22 stats
+wave 4:                       WP11 server   WP13 client play (needs WP07, WP12: started at WP12's merge)
+                              WP19 interface   WP22 stats
 wave 5:                       WP21 harness, then parity sweeps over the whole game
 ```
 
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges. None is open now.
+each one when the second package merges. Open now, from the packages of wave 3 running together:
+- **WP05 + WP13** (close at WP13's merge): the client's `BlockEntityData` and `SignUpdate` handlers, marked
+  `// WP05:`, fill WP05's block entities (`SignBlockEntity::messages` and the rest).
+- **WP05 + WP17** (close at WP17's merge): the sign, mob spawner and piston piece renderers read WP05's block
+  entities, through WP17's stand-in marked `// WP05:`. The fields and methods they read are listed in
+  docs/reports/WP05.md ("For WP17").
+- **WP06 + WP09** (close at WP09's merge): bone meal on a sapling grows the tree through WP09's hook. Install the hook
+  on `item_parity`'s level and drop that action from `LEFT_TO_OTHERS`, so that it is held to Java's tree.
+- **WP06 + WP13** (close at WP13's merge): the container packets' `// WP06:` marks in the client. Menus take the
+  server's slots with `AbstractContainerMenu::set_item`, `set_all` and `set_data`, and the transaction acks with
+  `backup`, `delete_backup` and `rollback_to_backup`. The client stands its own containers in for the server's, as
+  `ContainerRef::Owned(Box::new(SimpleContainer::new(name, size)))`. A map's `ItemData` goes to
+  `MapSavedData::handle_data`.
+- **WP06 + WP17** (close at WP17's merge): the map drawer draws WP06's `MapSavedData`, read with
+  `MapItem::with_saved_data(level, &MapItem::get_saved_data_by_id(aux as i16, level), |data, _| ..)`: `data.colors`
+  is 128 × 128 bytes (a colour id times 4 plus a brightness), and `data.markers` holds the arrows.
+- **WP16 + WP17:**
+  - `crates/render/src/light/mod.rs` gets WP17's `pub mod item_lighting;`;
+  - WP17's `GameRenderer` updates the light volume and draws the sun shadow before the sky, as the Java did. WP16
+    runs them after `SkyFrame::begin` until then; the picture is the same;
+  - entity and block entity shadows go at the `// WP17:` mark at the end of `render_shadow_casters`, inside the
+    shadow pass, through the shadow programs, with `rs.set_fade` for the fade. `ShadowFit::reach` and
+    `SunShadow::render`'s partial tick `a` are there for them;
+  - falling blocks draw with `render_falling(.., Some(level_renderer.light_volume()))`;
+  - the 4096² shadow map could be drawn only when the sun, the camera's anchor or a caster moves: 0.34 ms a frame,
+    with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
+- **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
+  entry points are wired into the frame.
+
+Closed at WP06's merge:
+- **WP05 + WP06:**
+  - The chest, furnace and dispenser block entities are `Container`s (`block_entity::container::impl_container!`),
+    and the menus reach them through `inventory::container::block_entity_container`. The furnace gives the menu its
+    three values through `get_data` and `set_data`.
+  - The furnace cooks with WP06's `FurnaceRecipes`; the stand-in table is gone.
+  - The chest opens itself, or Java's nest of `CompoundContainer`s named "Large chest", with
+    `Player::open_container`. The dispenser, the furnace and the workbench open with `open_trap`, `open_furnace` and
+    `start_crafting`.
+  - Bone meal grows crops (`CropBlock::grow_crops_to_max`) and saplings (`SaplingBlock::grow_tree`), and a disc goes
+    into the jukebox (`RecordPlayerBlock::set_recording`).
+  - `item_parity` holds nine more item uses to Java's results, and runs the furnace and dispenser menus on the real
+    block entities, as Java's reference did.
+
+Closed at WP05's merge:
+- **WP02 + WP05:** `registry_parity` now checks every block's drops against the JVM's registry dump: with each data,
+  under four seeded randoms, the count and the kind (`getResourceCount`, `getResource`), and the data of what drops
+  (`getSpawnResourcesAuxValue`). WP02 had left them switched off for WP05.
+- The bed's seam for the sleep packet is WP11's now (`// WP11:` in `block/bed.rs`): `ServerPlayer` sends it.
 
 Closed at WP07's merge:
 - **WP07 + WP23:** the boat (`tick`, `positionRider`) and `Player.drop` call `pc_core::java::{sin, cos}`, and
@@ -103,24 +151,24 @@ Closed at WP02's merge:
 | WP02 | world core | done |
 | WP03 | noise, biomes, dimensions, terrain | done |
 | WP04 | GPU layer, textures, core shaders | done |
-| WP05 | block behaviour, block entities | in progress (wave 3) |
-| WP06 | items, crafting, inventories | in progress (wave 3) |
+| WP05 | block behaviour, block entities | done |
+| WP06 | items, crafting, inventories | done |
 | WP07 | entities, pathfinding | done |
 | WP08 | light engine | done |
-| WP09 | population, features, Konsent | wave 3, after WP05 |
+| WP09 | population, features, Konsent | in progress (started at WP05's merge) |
 | WP10 | storage | done |
 | WP11 | server | wave 4 |
-| WP12 | protocol | in progress (wave 3) |
-| WP13 | client play | wave 4 |
+| WP12 | protocol | done |
+| WP13 | client play | in progress (started at WP12's merge) |
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
-| WP16 | world light and shadows | in progress (wave 3) |
+| WP16 | world light and shadows | done |
 | WP17 | entity, item and hand rendering | in progress (wave 3) |
 | WP18 | weather and particles | in progress (wave 3) |
 | WP19 | interface | wave 4 |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
-| WP22 | stats and achievements | wave 4 |
+| WP22 | stats and achievements | next: can start, WP06 is merged |
 | WP23 | Java's Math.sin and Math.cos | done |
 | WP24 | b1.7.3's light for exact runs | done |
 
@@ -419,8 +467,8 @@ From WP02 (docs/reports/WP02.md):
 
 ## WP09: population, features, Konsent
 
-**Needs:** WP03, WP05 (plants' survival rules), WP07 (animals at generation). **Owns:** `pc_worldgen::feature`,
-`pc_worldgen::structure`, the `postProcess` of each level source, `MobSpawner.postProcessSpawnMobs`.
+**Needs:** WP03, WP05 (plants' survival rules, the monster room's block entities). **Owns:** `pc_worldgen::feature`,
+`pc_worldgen::structure`, the `postProcess` of each level source.
 
 From WP03 (docs/reports/WP03.md):
 - The level sources keep every noise generator as a public field, `forestNoise` included.
@@ -430,12 +478,24 @@ From WP03 (docs/reports/WP03.md):
 `BasicTree` calls `Math.sin` and `Math.cos` with random angles: use `pc_core::java::{sin, cos}` (WP23). Its
 `Math.pow(v, 2.0)` is `v * v` (PORTING.md, "Maths functions").
 
-From WP07: `postProcessSpawnMobs` makes its animals with `entity_io::new_entity`, from
-`Biome::get_mobs(MobCategory::Creature)`.
+b1.7.3 makes no animals when it populates a chunk: its `MobSpawner` has no `postProcessSpawnMobs`, which came in a
+later version. Population makes no entities. The monster room's spawner and chest are block entities (WP05).
+
+From WP05 (docs/reports/WP05.md, "For WP09"):
+- **Saplings** grow through `pc_world::block::sapling::TreeGrower`, `fn(&mut Level, TreeKind, i32, i32, i32) ->
+  bool`, kept on the level as `Level::tree_grower`.
+  - `SaplingBlock::grow_tree` makes Java's draws first (an oak is a `BasicTree` when `nextInt(10) == 0`), then calls
+    the hook.
+  - The hook draws from `level.random`, as Java's `feature.place(level, level.random, x, y, z)` did. It returns
+    whether the tree fit; when it did not, the sapling comes back.
+  - Write the hook in pc-worldgen; the server (WP11) puts it on each level. A plain `fn` is enough unless a feature
+    needs state, and it can become a boxed closure without changing the call site.
+- **Plants:** the blocks' survival rules (`may_place`, `can_survive`) are ported. The features that place flowers,
+  mushrooms, reeds, cactus and pumpkins call them, as Java's did.
 
 **Acceptance**
 - **Fully populated chunks are bit-exact against the JVM**, populated in the same order. This covers blocks, data,
-  and the spawned animals' kinds and positions.
+  and the block entities population makes (the monster room's spawner and its chest's loot).
 - **The Konsent** generates in the same places, block for block, in a test world.
 
 ---
@@ -519,6 +579,54 @@ From WP07 (docs/reports/WP07.md):
 - Entity ids come from a counter per level. `EntityArena::with_id_counter` shares one counter between the levels
   that Java's one static counter served.
 
+From WP12 (docs/reports/WP12.md, "Interfaces for WP11 and WP13"):
+- **Logging in:** b1.7.3's ban, IP ban and white lists and "The server is full!" go in a `LoginCheck`
+  (`MinecraftServer::set_login_check`), which runs on the tick thread. "You logged in from another location" needs
+  the player list: move the call there if that is simpler.
+- **Packets:** `crates/server/src/session.rs` stands in for `PlayerPacketListener`: it takes up to 101 packets a tick
+  and answers keep-alives. Its `match` on packets becomes yours.
+- **The tracker** sends b1.7.3's values, to keep its numbers: positions as `floor(x*32)/32`, motion as
+  `(int)(xd*8000)/8000` clamped to ±3.9, angles as their byte value turned back into degrees. The encoding sends values
+  on those grids in as few bytes as b1.7.3 did, and anything else exactly.
+- **Chunk pacing:** `Link::delayed_count` counts the chunk, block and sign packets not yet taken. b1.7.3's
+  `ServerPlayer` sent a chunk only while fewer than 4 waited. Over the in-memory link that paces chunks to the client's
+  frames: decide whether singleplayer keeps the rule.
+
+From WP05 (docs/reports/WP05.md, "For WP11"):
+- **Explosions:** `Level::explode` is still a stub. The block side is ready: `Block::get_explosion_resistance(source)`,
+  `spawn_resources_odds(level, x, y, z, data, 0.3)` and `Block::was_exploded`, where TNT primes itself with a fuse of
+  10–29 ticks.
+- **Random ticks:** `Level.tickTiles` calls `blocks().block(id).tick(level, x, y, z)` for each picked block with
+  `blocks().should_tick[id]`. Scheduled ticks already reach `Block::tick` through `Level::tick_pending_ticks`.
+- **Block events:** `Level::tile_event` runs `trigger_event`. The server's level also broadcasts the block event
+  packet, as `ServerLevel.tileEvent` did.
+- **Block entities:** one that sets `base.changed` reaches the listeners as `tile_entity_changed`;
+  `Level::tile_entity_changed_at` does the same for a caller not holding it.
+- **Trees:** put WP09's `TreeGrower` on each level (`Level::tree_grower`). Without it saplings never grow.
+- **Beds:** `ServerPlayer`'s `startSleepInBed` override tells the players round it with WP12's `UseBed`, at the
+  `// WP11:` mark in `block/bed.rs`.
+- **Block state shared by the levels:** Java kept the block state in static fields (the chest random, the torches'
+  burn-out list, the pistons' and the dust's flags), so the overworld and the Nether shared it. Here each level has
+  its own `BlockRuntime`. Share one between the server's levels, which tick in turn, so that the draws stay Java's
+  (WP05's open question 1). The same holds for `Item.random`, which is `level.item_random` here (WP06's open
+  question 1).
+
+From WP06 (docs/reports/WP06.md, "For WP11"):
+- **Saved data:** put pc-storage's `SavedDataStorage` into `level.saved_data` (a `Box<dyn SavedDataStore>`). The
+  level holds a `MemorySavedData` until then. Share one store between the levels if b1.7.3's server did.
+- **The spawn:** `Level::may_interact(player, x, y, z)` says yes. The server's level keeps other players off the
+  spawn, as Java's did.
+- **The server player's menus:** implement `Player::open_container`, `start_crafting`, `open_furnace` and
+  `open_trap`, making the menus with `ContainerMenu::with_size(container, size)`, `CraftingMenu::new(x, y, z)`,
+  `FurnaceMenu::new(furnace)` and `TrapMenu::new(trap)`, and set `container_menu`. Add the player as a
+  `ContainerListener` with `add_slot_listener(listener, p, level)` after `interact` returns: a chest minecart opens
+  its menu from its own `interact`, while it is out of the arena, and the first refresh would see it empty.
+- **Clicks:** `with_open_menu(p, level, |menu, p, level| menu.clicked(slot, button, shift, p, level))`, then
+  `broadcast_changes(p, level)`, with `set_synched(player_id, bool)` and `is_synched(player_id)`. The player's tick
+  already closes a menu that fails `still_valid`.
+- **Maps:** `MapItem::get_data(stack, level, player)` gives an `ItemData` packet's bytes.
+  `MapItem::draw_surroundings` reads only the chunks the level has; Java's server loaded or made the rest.
+
 **Acceptance**
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
@@ -560,15 +668,40 @@ From WP24 (docs/reports/WP24.md): the client's level drains light once a frame, 
 drawing. In exact runs it hears `tile_changed` for each light value set, and `LevelRenderer::tile_changed` marks the
 blocks round it dirty, as Java's did.
 
-From WP14 (docs/reports/WP14.md, "Open questions"), the client's frame in `Drawing::draw`:
+From WP14 (docs/reports/WP14.md, "Open questions") and WP16 (docs/reports/WP16.md, "Interfaces"), the client's frame
+in `Drawing::draw`. `crates/render/examples/light_scene.rs` does it all:
 - make the `LevelRenderer` before the atlas loads, and call `pc_render::colormap::load` after it;
 - call `set_level` when the level changes and `set_options` when the options do;
-- each frame: `prepare_frame`, WP16's shadow pass (`render_shadow_casters`), `SkyFrame::begin`, `render_level`,
-  `SkyFrame::finish`;
-- the level's listener calls `tile_changed`, `set_tiles_dirty` and `falling_block_moved`.
+- each frame:
+  1. set the world light's `view` (`LightView`) from the options and the player;
+  2. `prepare_frame`;
+  3. `SkyFrame::begin`;
+  4. `light_volume_mut().update(..)`;
+  5. `SunShadow::render(.., !has_ceiling, x, y, z, a)`;
+  6. `rs.upload_frame()`;
+  7. `render_level`;
+  8. `SkyFrame::finish`.
+
+  WP17's `GameRenderer` moves steps 4 and 5 before the sky, as the Java had them;
+- the level's listener forwards `tile_changed`, `set_tiles_dirty` and `falling_block_moved`, and keeps
+  `section_light_changed`'s default, which marks the section's blocks dirty so that the light volume reads them again.
 
 From WP07 (docs/reports/WP07.md): the client defines its own players (`LocalPlayer`, `RemotePlayer`) on the `Player`
 trait, with the macros `crates/world/tests/entity_parity.rs` uses for its player.
+
+From WP12 (docs/reports/WP12.md, "Interfaces for WP11 and WP13"):
+- The client's `game.rs` handles `Welcome`, `KeepAlive`, `SetTime` and `Disconnect`, and logs the other packets at
+  trace level. The others are yours: `ClientConnection`'s handlers.
+- A link is the same over memory and TCP: `send`, `try_recv`, `drain`, `flush`, `close`, `close_after_flush`,
+  `delayed_count`, `close_reason`, `is_open`, `is_closed`, `remote_address`. `primecraft --connect HOST[:PORT]` joins a
+  dedicated server.
+- A chunk arrives as `ChunkData(Arc<ChunkSnapshot>)`. `ChunkSnapshot::to_level_chunk` builds it with its heightmap
+  (b1.7.3's client ran `recalcHeightmapOnly`) and its light `Joined`. Other boxes arrive as a `BlockRegion`
+  (`BlockRegion::apply`). Entities' synched data come through `EntityData::from_packed`, items through
+  `NetItem::to_stack`.
+- Left open: the in-memory link has no cap on its backlog; `estimated_size` is high for small packets, so a link
+  overflows at about 0.6 MiB of entity packets where b1.7.3 let about 2 MiB build up; the keep-alive's id could
+  measure latency.
 
 **Delivers**
 - the client's level and chunk cache, filled from packets;
@@ -799,6 +932,18 @@ make them by name through `Level::add_particle`, which the level's listener pass
   (docs/reports/WP04.md);
 - screenshots and crash reports.
 
+From WP16 (docs/reports/WP16.md): the debug screen's light lines come from `gather_stats` on the light volume and
+on the sun shadow.
+
+From WP12 (docs/reports/WP12.md): the pause menu and the effects screen reach the integrated server through the
+`Pause`, `Effect` and `GiveItem` packets.
+
+From WP06 (docs/reports/WP06.md, "For WP19"):
+- **Container screens** read the open menu: `menu.slots` gives each slot's `x` and `y`, `menu.slot_get(i, p, level)`
+  the stack in it, `Slot::get_no_item_icon()` the empty armour slots' icons, and `p.player().inventory.carried` the
+  stack under the mouse. Clicks go through `menu.clicked`.
+- **The sign editor** opens at `Player::open_text_edit(level, x, y, z)`, which the local player implements.
+
 **Acceptance**
 - widget positions match the JVM's for each screen at several window sizes;
 - `options.txt` round-trips with the Java game's;
@@ -839,6 +984,8 @@ make them by name through `Level::add_particle`, which the level's listener pass
 From WP24 (docs/reports/WP24.md): A/B runs should drive both games through a schedule that is deterministic in Java:
 `tickbench` with `light=frame` or `light=drain`, or `step` and `wait` where no tick queues more than 499 light boxes.
 
+From WP16 (docs/reports/WP16.md): the shadow's light direction for the harness is `SunShadow::light_y` and `light_z`.
+
 **Acceptance**
 - the Java suites pass;
 - A/B runs against the Java game's harness agree on world hashes in exact mode.
@@ -858,6 +1005,17 @@ From WP24 (docs/reports/WP24.md): A/B runs should drive both games through a sch
 
 From WP07 (docs/reports/WP07.md): `Player::award_stat` does nothing by default, and `PlayerStat` names what the player
 counts. The tool wear (`snap`) is marked `// WP22:` in `player.rs`.
+
+From WP05 (docs/reports/WP05.md, "Seams"): `awardStat(Stats.blockMined[id])` is marked `// WP22:` where a player
+breaks a block: `Tile.playerDestroy` in `block/mod.rs`, and the overrides in `ice.rs`, `leaf.rs` (twice) and
+`top_snow.rs`.
+
+From WP06 (docs/reports/WP06.md, "Seams"): the `itemUsed`, `itemCrafted` and `itemBroken` awards are marked `WP22:` in
+`item/item_stack.rs` and `entity/player/player.rs`. The crafting and furnace result slots already award the
+achievements they unlock, through ten achievement variants of `PlayerStat`.
+
+WP22 can start before WP19 and WP17. Its three screens (`AchievementPopup`, `AchievementScreen`, `StatisticsScreen`)
+need WP19's `Screen` and WP17's `Font`, so they are done after WP19's merge.
 
 **Acceptance**
 - ids and requirements match a JVM dump;

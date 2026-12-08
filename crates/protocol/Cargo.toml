@@ -8,10 +8,20 @@ publish.workspace = true
 
 [dependencies]
 pc-core.workspace = true
+pc-nbt.workspace = true
 pc-world.workspace = true
 crossbeam-channel.workspace = true
+flate2.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+pc-worldgen.workspace = true                   # real terrain for the size table and the benchmark (tests only)
+
+[[bench]]
+name = "codec"
+harness = false
 
 [lints]
 workspace = true

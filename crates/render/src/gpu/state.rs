@@ -191,6 +191,21 @@ pub struct DrawState {
     /// The normal matrix of the model-view at a version, worked out again only when it changes.
     normal_matrix: [[f32; 4]; 3],
     normal_version: u64,
+    /// WP16: the state as it was when the sun's shadow pass began, while it lasts ([`DrawState::begin_shadow_pass`]).
+    shadow_pass: Option<ShadowSaved>,
+}
+
+/// What `RenderSystem.beginShadowPass` kept, to put back at its end.
+#[derive(Clone, Copy, Debug)]
+struct ShadowSaved {
+    flags: i32,
+    alpha_threshold: f32,
+    blend: bool,
+    cull: bool,
+    depth_test: bool,
+    depth_mask: bool,
+    depth_func: wgpu::CompareFunction,
+    viewport: [u32; 4],
 }
 
 impl Default for DrawState {
@@ -234,7 +249,58 @@ impl DrawState {
             viewport: [0, 0, 1, 1],
             normal_matrix: matrix::normal_matrix(&Mat4::IDENTITY),
             normal_version,
+            shadow_pass: None,
         }
+    }
+
+    // ------------------------------------------------------------------------------------------------ WP16: shadows
+
+    /// Draws only depth from now until [`Self::end_shadow_pass`], into the bound target, a square of `size` texels
+    /// (`RenderSystem.beginShadowPass`): everything drawn casts its shadow into the sun's shadow map, both its sides,
+    /// and none where its texture is cut out; the world's plants, torches and fire cast none (see
+    /// [`Self::set_terrain`]). Lines are not drawn. The state the pass changes is put back when it ends.
+    pub fn begin_shadow_pass(&mut self, size: u32) {
+        self.shadow_pass = Some(ShadowSaved {
+            flags: self.flags,
+            alpha_threshold: self.alpha_threshold,
+            blend: self.blend,
+            cull: self.cull,
+            depth_test: self.depth_test,
+            depth_mask: self.depth_mask,
+            depth_func: self.depth_func,
+            viewport: self.viewport,
+        });
+        self.viewport(0, 0, size, size);
+        self.enable_depth_test();
+        self.depth_mask(true);
+        self.depth_func(wgpu::CompareFunction::LessEqual);
+        self.disable_cull();
+        self.disable_blend();
+        self.enable_texture();
+        self.enable_alpha_test();
+        self.alpha_threshold(0.1);
+    }
+
+    /// Ends the shadow pass, putting back the state it changed (`RenderSystem.endShadowPass`).
+    pub fn end_shadow_pass(&mut self) {
+        let Some(saved) = self.shadow_pass.take() else { return };
+        self.flags = saved.flags;
+        self.alpha_threshold = saved.alpha_threshold;
+        if saved.blend {
+            self.enable_blend();
+        } else {
+            self.disable_blend();
+        }
+        self.cull = saved.cull;
+        self.depth_test = saved.depth_test;
+        self.depth_mask = saved.depth_mask;
+        self.depth_func = saved.depth_func;
+        self.viewport = saved.viewport;
+    }
+
+    /// Whether the shadow pass is on (`RenderSystem.isShadowPass`).
+    pub fn is_shadow_pass(&self) -> bool {
+        self.shadow_pass.is_some()
     }
 
     // ------------------------------------------------------------------------------------------------ matrices

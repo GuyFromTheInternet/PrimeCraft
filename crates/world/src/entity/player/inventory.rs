@@ -1,12 +1,13 @@
 //! `world.entity.player.Inventory`: a player's 36 slots and 4 armour slots, and which hotbar slot is selected.
 //!
-//! WP07 ported what a player needs of it (picking items up, digging and attack speeds, armour, dropping, saving).
-//! WP06 owns the class: its `Container` side (the menus, `getItem` by slot for screens, the carried stack) comes with
-//! the containers. What needs the player as well (`tick`, `hurtArmor`, `dropAll`) is in
-//! [`crate::entity::player::player`].
+//! It is a [`Container`] of 40 slots for the menus: the 36 of `items`, then the 4 of `armor`. The stack the mouse
+//! carries in a menu is here too ([`set_carried`] tells the player it changed). What needs the player as well
+//! (`tick`, `hurtArmor`, `dropAll`) is in [`crate::entity::player::player`].
 
 use crate::block::Block;
 use crate::entity::Entity;
+use crate::entity::player::Player;
+use crate::inventory::Container;
 use crate::item::ItemStack;
 use crate::item::armor::ArmorItem;
 use pc_nbt::{CompoundTag, ListTag};
@@ -178,6 +179,12 @@ impl Inventory {
         Some(i)
     }
 
+    /// The stack in a slot, to change in place.
+    pub fn get_item_mut(&mut self, slot: i32) -> Option<&mut ItemStack> {
+        let (pile, slot) = self.pile(slot);
+        pile[slot].as_mut()
+    }
+
     /// `setItem(slot, item)`.
     pub fn set_item(&mut self, slot: i32, item: Option<ItemStack>) {
         let (pile, slot) = self.pile(slot);
@@ -295,4 +302,56 @@ impl Inventory {
     pub fn contains(&self, b: &ItemStack) -> bool {
         self.armor.iter().chain(self.items.iter()).flatten().any(|i| i.matches_this(b))
     }
+}
+
+/// `Inventory`'s `Container` side, through the methods above.
+impl Container for Inventory {
+    /// `getContainerSize`: the 36 slots and the 4 of armour.
+    fn get_container_size(&self) -> i32 {
+        self.items.len() as i32 + 4
+    }
+
+    fn get_item(&self, slot: i32) -> Option<&ItemStack> {
+        Inventory::get_item(self, slot)
+    }
+
+    fn get_item_mut(&mut self, slot: i32) -> Option<&mut ItemStack> {
+        Inventory::get_item_mut(self, slot)
+    }
+
+    fn remove_item(&mut self, slot: i32, count: i32) -> Option<ItemStack> {
+        Inventory::remove_item(self, slot, count)
+    }
+
+    fn set_item(&mut self, slot: i32, item: Option<ItemStack>) {
+        Inventory::set_item(self, slot, item)
+    }
+
+    /// `getName`.
+    fn get_name(&self) -> &str {
+        "Inventory"
+    }
+
+    fn get_max_stack_size(&self) -> i32 {
+        Inventory::get_max_stack_size(self)
+    }
+
+    fn set_changed(&mut self) {
+        Inventory::set_changed(self)
+    }
+
+    /// `stillValid(player)`: Java's inventory knew its player and checked that it was not gone and that the player
+    /// asking was within 8 blocks of it. Here it does not know its player, so `player` is taken to be its own. No
+    /// b1.7.3 menu asks.
+    fn still_valid(&self, level: &crate::level::Level, player: &dyn Entity) -> bool {
+        let _ = level;
+        !player.base().removed
+    }
+}
+
+/// `Inventory.setCarried(carried)`: the stack the mouse carries, and the player told of it (`carriedChanged`).
+pub fn set_carried(p: &mut dyn Player, carried: Option<ItemStack>) {
+    p.player_mut().inventory.carried = carried;
+    let carried = p.player().inventory.carried.clone();
+    p.carried_changed(carried.as_ref());
 }

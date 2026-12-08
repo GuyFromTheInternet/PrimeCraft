@@ -8,6 +8,7 @@
 
 use pc_nbt::CompoundTag;
 use std::any::Any;
+use std::collections::HashMap;
 
 /// `SavedData`'s fields: its id, which names its file (`data/<id>.dat`), and whether it changed since it was saved.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -85,4 +86,30 @@ pub trait SavedDataStore: Send {
 
     /// `getNextSavedDataId(id)`: the next number for `id` (0 first), counted in `data/idcounts.dat`.
     fn get_next_saved_data_id(&mut self, id: &str) -> i32;
+}
+
+/// A store that only holds its data, with no files: Java's `SavedDataStorage` made without a level storage (the
+/// client's levels, and a level before the server gives it its own). Nothing is ever read, and the counters start at
+/// 0 and wrap as shorts.
+#[derive(Default)]
+pub struct MemorySavedData {
+    data: HashMap<String, Box<dyn SavedData>>,
+    id_counts: HashMap<String, i16>,
+}
+
+impl SavedDataStore for MemorySavedData {
+    fn get_saved_data(&mut self, id: &str, make: SavedDataFactory<'_>) -> Option<&mut dyn SavedData> {
+        let _ = make;
+        self.data.get_mut(id).map(|data| &mut **data as &mut dyn SavedData)
+    }
+
+    fn set_saved_data(&mut self, id: &str, data: Box<dyn SavedData>) {
+        self.data.insert(id.to_owned(), data);
+    }
+
+    fn get_next_saved_data_id(&mut self, id: &str) -> i32 {
+        let count = self.id_counts.get(id).map_or(0, |count| count.wrapping_add(1));
+        self.id_counts.insert(id.to_owned(), count);
+        count as i32
+    }
 }

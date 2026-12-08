@@ -1,9 +1,14 @@
-//! `world.level.tile.CakeTile`: the cake, a slice shorter for each bite (data 0-5). Eating is WP05's.
+//! `world.level.tile.CakeTile`: the cake, a slice shorter for each bite (data 0-5). A bite heals 3 to a hurt player;
+//! the sixth finishes it.
 
+use super::tile_may_place;
 use super::{Block, BlockProps, Icon, shape};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
+use pc_core::JavaRandom;
 
 pub struct CakeBlock {
     props: BlockProps,
@@ -12,6 +17,21 @@ pub struct CakeBlock {
 impl CakeBlock {
     pub fn new(id: i32) -> Self {
         CakeBlock { props: BlockProps::new(id, &material::CAKE, false).set_ticking(true) }
+    }
+
+    /// `eat`: a bite, if the player is hurt.
+    fn eat(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) {
+        let Some(mob) = player.as_mob_mut() else { return };
+        if mob.mob().health < 20 {
+            mob.mob_mut().heal(3);
+            let age = level.get_data(x, y, z) + 1;
+            if age >= 6 {
+                level.set_tile(x, y, z, 0);
+            } else {
+                level.set_data(x, y, z, age);
+                level.set_tile_dirty(x, y, z);
+            }
+        }
     }
 }
 
@@ -22,6 +42,40 @@ fn bitten(data: i32) -> f32 {
 
 impl Block for CakeBlock {
     block_props!();
+
+    fn use_(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) -> bool {
+        self.eat(level, x, y, z, player);
+        true
+    }
+
+    fn attack(&self, level: &mut Level, x: i32, y: i32, z: i32, player: &mut dyn Entity) {
+        self.eat(level, x, y, z, player);
+    }
+
+    fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        tile_may_place(level, x, y, z) && self.can_survive(level, x, y, z)
+    }
+
+    fn neighbor_changed(&self, level: &mut Level, x: i32, y: i32, z: i32, _type: i32) {
+        if !self.can_survive(level, x, y, z) {
+            let data = level.get_data(x, y, z);
+            self.spawn_resources(level, x, y, z, data);
+            level.set_tile(x, y, z, 0);
+        }
+    }
+
+    /// On something solid.
+    fn can_survive(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        level.get_material(x, y - 1, z).is_solid()
+    }
+
+    fn get_resource_count(&self, _random: &mut JavaRandom) -> i32 {
+        0
+    }
+
+    fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {
+        0
+    }
 
     fn get_shape(&self, level: &dyn LevelSource, x: i32, y: i32, z: i32) -> Aabb {
         let data = level.get_data(x, y, z);

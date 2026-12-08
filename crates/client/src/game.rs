@@ -120,7 +120,10 @@ impl Client {
         let mut rs = RenderSystem::new(&gpu, &assets)?;
         let scene = SceneTarget::new(&gpu, &assets)?;
         let textures = Textures::new(&rs, assets.clone());
-        let sky = SkyFrame::new(&mut rs, &assets)?;
+        let mut sky = SkyFrame::new(&mut rs, &assets)?;
+        // WP16: the world's light lights the frame, in NeutralLight's place. WP13: its view (the Brightness option, the
+        // camera under water or lava) from the options and the player.
+        sky.world_light = Some(pc_render::light::WorldLight::new());
         let dimension =
             Dimension::get_new(0, config.world.seed).ok_or_else(|| ClientError::Other("no overworld".into()))?;
         let mut level = SkyLevelState::new(dimension, config.world.seed);
@@ -262,7 +265,7 @@ impl Client {
                 }
             };
             match packet {
-                ClientboundPacket::Welcome { entity, level_time, spawn } => {
+                ClientboundPacket::Welcome { entity, level_time, spawn, .. } => {
                     tracing::info!("joined as entity {} at {:?}", entity.0, spawn);
                     self.player = Some(entity);
                     self.level_time = level_time;
@@ -273,13 +276,15 @@ impl Client {
                 ClientboundPacket::KeepAlive { id } => {
                     let _ = connection.send(ServerboundPacket::KeepAlive { id });
                 }
-                ClientboundPacket::SetTime { time } => self.level_time = time,
+                ClientboundPacket::SetTime { time, .. } => self.level_time = time,
                 ClientboundPacket::Disconnect { reason } => {
                     tracing::warn!("disconnected: {reason}");
                     self.connection = None;
                     self.running = false;
                     break;
                 }
+                // The level, its entities and the player's own state are WP13's to handle.
+                other => tracing::trace!("not handled yet: {}", pc_protocol::PacketInfo::name(&other)),
             }
         }
     }
@@ -354,6 +359,7 @@ impl Client {
     pub fn shutdown(&mut self) {
         if let Some(connection) = self.connection.take() {
             let _ = connection.send(ServerboundPacket::Disconnect { reason: "Quitting".into() });
+            connection.close_after_flush();
         }
         if let Some(server) = self.server.take() {
             server.stop();
@@ -374,8 +380,10 @@ impl Drawing {
         let size = (target.width, target.height);
         let (scene, textures, level, camera) = (&mut self.scene, &mut self.textures, &self.level, &self.camera);
         self.sky.begin(rs, scene, textures, level, camera, &self.view, &self.options, &NeutralLight, a, size);
-        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers), and WP16's light
-        // takes NeutralLight's place above.
+        // WP14: the terrain draws here (LevelRenderer: cull, chunk updates, the terrain's layers). WP16: with a level,
+        // the light volume (LevelRenderer::light_volume_mut().update) and the sun's shadow (SunShadow::render) come
+        // first, then the frame uploaded (rs.upload_frame); the world's light (SkyFrame::world_light) already takes
+        // NeutralLight's place above.
         // WP18: with the particles, through `render_level_with(.., &mut particles.frame(camera, a))`; then the rain and
         // the snow (`WeatherRenderer::render_weather`), before `finish`. docs/reports/WP18.md has the ticks' calls.
         // WP13: the client's level and player give the sky its level, camera and view, and the options their values.

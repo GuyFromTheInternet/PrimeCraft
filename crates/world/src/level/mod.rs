@@ -33,8 +33,9 @@
 //!   `use_`, `attack` and the rest, and `&Level` (or `&dyn LevelSource` for shapes) where Java only read. Per-level
 //!   block state goes in [`BlockRuntime`]; `Level::random` is the level random. Block entities are made by
 //!   `Block::new_tile_entity` and placed with [`Level::set_tile_entity`].
-//! - **WP06 (items):** `use_on` and `use_` get `&mut Level`; dropping an item goes through
-//!   [`Level::spawn_item_entity`].
+//! - **WP06 (items), done:** `use_on` and `use_` get `&mut Level`; dropping an item goes through
+//!   [`Level::spawn_item_entity`]. Items draw from [`Level::item_random`], and maps keep their data in
+//!   [`Level::saved_data`], which the server replaces with its own store.
 //! - **WP07 (entities), done:** entities live in the level's [`EntityArena`] and act taken out of it
 //!   ([`Level::with_entity`]). [`Level::get_cubes_into`] and [`Level::get_entities_into`] are the collision queries;
 //!   [`Level::clip`] is the ray pick.

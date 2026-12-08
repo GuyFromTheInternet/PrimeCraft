@@ -104,7 +104,7 @@ fn save_again(from: &Path, out: &Path) {
     let mut data = old.prepare_level().unwrap();
     let player = old.player_io().unwrap().load_player_tag("Tester").unwrap();
     let mut old_saved = SavedDataStorage::for_storage(&old);
-    let map = old_saved.get("map_0", &RawSavedData::boxed).unwrap();
+    let map = old_saved.get("map_0", &MapSavedData::boxed).unwrap();
     let mut map_tag = CompoundTag::new();
     map.save(&mut map_tag);
 
@@ -115,7 +115,7 @@ fn save_again(from: &Path, out: &Path) {
     new.player_io().unwrap().save("Tester", player);
     let mut saved = SavedDataStorage::for_storage(&new);
     assert_eq!(saved.get_next_id("map"), 0);
-    let mut map = RawSavedData::boxed("map_0");
+    let mut map = MapSavedData::boxed("map_0");
     map.load(&map_tag);
     map.set_dirty();
     saved.set("map_0", map);

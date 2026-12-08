@@ -1,4 +1,5 @@
-//! `world.item.ArmorItem`: helmets, chestplates, leggings and boots. Wearing them is WP06's and WP07's.
+//! `world.item.ArmorItem`: helmets, chestplates, leggings and boots. The inventory menu's armour slots take them
+//! (`crate::inventory::SlotKind::Armor`), and the player wears them (`Inventory.getArmorValue`).
 
 use super::{Item, ItemProps, item_props};
 

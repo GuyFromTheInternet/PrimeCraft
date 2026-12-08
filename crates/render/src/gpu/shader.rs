@@ -23,6 +23,11 @@ pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("sky/milky_way.wgsl", &[]),
     ("sky/deep_sky.wgsl", &[]),
     ("sky/stars.wgsl", &[]),
+    // WP16: the sun's shadow map, and the compute passes that blur it.
+    ("shadow.wgsl", &[]),
+    ("shadow.wgsl", &["TERRAIN"]),
+    ("shadow/moments.wgsl", &[]),
+    ("shadow/blur.wgsl", &[]),
     ("weather/snow.wgsl", &[]),
 ];
 
