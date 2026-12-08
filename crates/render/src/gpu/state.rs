@@ -188,6 +188,9 @@ pub struct DrawState {
     color_mask: wgpu::ColorWrites,
     glow_mask: bool,
     viewport: [u32; 4],
+    /// WP19: the scissor box, in pixels from the target's top left, while one is set (`glScissor` with
+    /// `GL_SCISSOR_TEST`).
+    scissor: Option<[u32; 4]>,
     /// The normal matrix of the model-view at a version, worked out again only when it changes.
     normal_matrix: [[f32; 4]; 3],
     normal_version: u64,
@@ -247,6 +250,7 @@ impl DrawState {
             color_mask: wgpu::ColorWrites::ALL,
             glow_mask: true,
             viewport: [0, 0, 1, 1],
+            scissor: None,
             normal_matrix: matrix::normal_matrix(&Mat4::IDENTITY),
             normal_version,
             shadow_pass: None,
@@ -619,6 +623,22 @@ impl DrawState {
 
     pub fn get_viewport(&self) -> [u32; 4] {
         self.viewport
+    }
+
+    /// WP19: draws from now on reach only the box (x, y, width, height), in pixels from the target's top left, until
+    /// [`Self::disable_scissor`] (`glScissor` and `glEnable(GL_SCISSOR_TEST)`; OpenGL's box went from the bottom left).
+    pub fn enable_scissor(&mut self, x: u32, y: u32, width: u32, height: u32) {
+        self.scissor = Some([x, y, width, height]);
+    }
+
+    /// WP19: `glDisable(GL_SCISSOR_TEST)`.
+    pub fn disable_scissor(&mut self) {
+        self.scissor = None;
+    }
+
+    /// WP19: the scissor box while one is set.
+    pub fn get_scissor(&self) -> Option<[u32; 4]> {
+        self.scissor
     }
 
     pub fn get_viewport_width(&self) -> u32 {

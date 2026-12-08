@@ -163,8 +163,8 @@ impl PathfinderMob for Creeper {
             self.swell += 1;
             if self.swell >= 30 {
                 let r = if self.is_powered() { 6.0 } else { 3.0 };
-                let (id, x, y, z) = (self.id, self.x, self.y, self.z);
-                level.explode(Some(id), x, y, z, r, false);
+                let (x, y, z) = (self.x, self.y, self.z);
+                level.explode(Some(self), x, y, z, r, false);
                 self.remove(level);
             }
             self.hold_ground = true;

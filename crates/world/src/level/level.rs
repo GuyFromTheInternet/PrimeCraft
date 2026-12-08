@@ -122,6 +122,10 @@ pub struct Level {
     /// entity bookkeeping sees this; blocks, light and drawing still see the chunks there are. Set by the client's
     /// level (WP13).
     pub entities_everywhere: bool,
+    /// What [`Level::explode`] passes to `Explosion.addParticles`: true as b1.7.3's `Level` (singleplayer, and so the
+    /// integrated server), false on a dedicated server's level, as `ServerLevel.explode` passed (WP11 sets it). It
+    /// decides whether the explosion draws its smoke's numbers from the level's random.
+    pub explosion_particles: bool,
 }
 
 /// A place [`Level::no_update_log`] noted: what it held before a change.
@@ -194,6 +198,7 @@ impl Level {
             light: LightEngine::with_mode(LightMode::for_this_run()),
             no_update_log: None,
             entities_everywhere: false,
+            explosion_particles: true,
         };
         level.init_weather();
         level

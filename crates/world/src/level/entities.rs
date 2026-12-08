@@ -1,6 +1,6 @@
 //! `Level`'s entity side (WP07): acting on an entity in the arena, the searches (`getNearestPlayer`,
 //! `getEntitiesOfClass`, `isUnobstructed`), the liquid and fire checks entities move by, the sleeping players, paths,
-//! and the seams to explosions (WP11) and entity events (WP12).
+//! and the seam to entity events (WP12). Explosions are in [`super::explosion`].
 
 use super::Level;
 use crate::block::{blocks, liquid};
@@ -277,11 +277,6 @@ impl Level {
         for l in self.listeners_mut() {
             l.entity_event(id, event);
         }
-    }
-
-    /// `explode(source, x, y, z, r, fire)`. The explosion is WP11's: until it is ported, nothing happens.
-    pub fn explode(&mut self, source: Option<EntityId>, x: f64, y: f64, z: f64, r: f32, fire: bool) {
-        let _ = (source, x, y, z, r, fire);
     }
 
     /// `mayPlace(tile, x, y, z, ignoreEntities, face)`: whether a block may be placed here: the place is free of
