@@ -84,6 +84,10 @@ pub struct JavaHashSet<K> {
     /// The buckets: the first node of each, or `NIL`. Empty until the first add, as Java's `table` is null.
     table: Vec<u32>,
     nodes: Vec<Node<K>>,
+    /// Nodes of removed keys, for new keys to reuse.
+    free: Vec<u32>,
+    /// `size`: the keys held.
+    size: usize,
     threshold: usize,
 }
 
@@ -96,15 +100,15 @@ impl<K: JavaHash> Default for JavaHashSet<K> {
 impl<K: JavaHash> JavaHashSet<K> {
     /// `new HashSet<>()`: no table yet.
     pub const fn new() -> Self {
-        Self { table: Vec::new(), nodes: Vec::new(), threshold: 0 }
+        Self { table: Vec::new(), nodes: Vec::new(), free: Vec::new(), size: 0, threshold: 0 }
     }
 
     pub fn len(&self) -> usize {
-        self.nodes.len()
+        self.size
     }
 
     pub fn is_empty(&self) -> bool {
-        self.nodes.is_empty()
+        self.size == 0
     }
 
     /// The table's size (0 before the first add).
@@ -114,10 +118,12 @@ impl<K: JavaHash> JavaHashSet<K> {
 
     /// `clear()`: empty, keeping the table, so the next fill iterates as a table of this size does.
     pub fn clear(&mut self) {
-        if !self.nodes.is_empty() {
+        if self.size > 0 {
             self.table.fill(NIL);
-            self.nodes.clear();
         }
+        self.nodes.clear();
+        self.free.clear();
+        self.size = 0;
     }
 
     /// The keys in Java's iteration order: bucket by bucket, each bucket's list in order.
@@ -185,9 +191,59 @@ impl<K: JavaHash> JavaHashSet<K> {
                 bin_count += 1;
             }
         }
-        if self.nodes.len() > self.threshold {
+        self.size += 1;
+        if self.size > self.threshold {
             self.resize();
         }
+        true
+    }
+
+    /// `remove(key)` (`HashMap.removeNode`): whether the key was there. The other keys keep Java's order: a tree
+    /// bucket is rebalanced as Java's is, or turned back into a list when it gets too small.
+    pub fn remove(&mut self, key: &K) -> bool {
+        if self.table.is_empty() {
+            return false;
+        }
+        let hash = spread(key.java_hash_code());
+        let index = self.index_for(hash);
+        let mut p = self.table[index];
+        if p == NIL {
+            return false;
+        }
+        let mut node = NIL;
+        if self.matches(p, hash, key) {
+            node = p;
+        } else {
+            let mut e = self.n(p).next;
+            if e != NIL {
+                if self.n(p).tree {
+                    let root = if self.n(p).parent != NIL { self.root_of(p) } else { p };
+                    node = self.find(root, hash, key);
+                } else {
+                    while e != NIL {
+                        if self.matches(e, hash, key) {
+                            node = e;
+                            break;
+                        }
+                        p = e;
+                        e = self.n(e).next;
+                    }
+                }
+            }
+        }
+        if node == NIL {
+            return false;
+        }
+        if self.n(node).tree {
+            self.remove_tree_node(node);
+        } else if node == p {
+            self.table[index] = self.n(node).next;
+        } else {
+            let next = self.n(node).next;
+            self.m(p).next = next;
+        }
+        self.size -= 1;
+        self.free.push(node);
         true
     }
 
@@ -221,17 +277,12 @@ impl<K: JavaHash> JavaHashSet<K> {
     }
 
     fn new_node(&mut self, key: K, hash: i32, next: u32) -> u32 {
-        self.nodes.push(Node {
-            key,
-            hash,
-            next,
-            parent: NIL,
-            left: NIL,
-            right: NIL,
-            prev: NIL,
-            red: false,
-            tree: false,
-        });
+        let node = Node { key, hash, next, parent: NIL, left: NIL, right: NIL, prev: NIL, red: false, tree: false };
+        if let Some(i) = self.free.pop() {
+            self.nodes[i as usize] = node;
+            return i;
+        }
+        self.nodes.push(node);
         (self.nodes.len() - 1) as u32
     }
 
@@ -676,6 +727,236 @@ impl<K: JavaHash> JavaHashSet<K> {
                     if xpp != NIL {
                         self.m(xpp).red = true;
                         root = self.rotate_left(root, xpp);
+                    }
+                }
+            }
+        }
+    }
+
+    /// `TreeNode.removeTreeNode(map, tab, true)`: takes node `this` out of its tree bucket's list and its tree.
+    fn remove_tree_node(&mut self, this: u32) {
+        let index = self.index_for(self.n(this).hash);
+        let mut first = self.table[index];
+        // Java's `root` starts as the bucket's first node before the removal, which may be `this` itself.
+        let mut root = first;
+        let succ = self.n(this).next;
+        let pred = self.n(this).prev;
+        if pred == NIL {
+            self.table[index] = succ;
+            first = succ;
+        } else {
+            self.m(pred).next = succ;
+        }
+        if succ != NIL {
+            self.m(succ).prev = pred;
+        }
+        if first == NIL {
+            return;
+        }
+        if self.n(root).parent != NIL {
+            root = self.root_of(root);
+        }
+        let too_small = self.n(root).right == NIL || {
+            let rl = self.n(root).left;
+            rl == NIL || self.n(rl).left == NIL
+        };
+        if too_small {
+            self.table[index] = self.untreeify(first);
+            return;
+        }
+        let p = this;
+        let (pl, pr) = (self.n(p).left, self.n(p).right);
+        let replacement;
+        if pl != NIL && pr != NIL {
+            // The successor `s` takes `p`'s place in the tree, and `p` takes `s`'s.
+            let mut s = pr;
+            loop {
+                let sl = self.n(s).left;
+                if sl == NIL {
+                    break;
+                }
+                s = sl;
+            }
+            let c = self.n(s).red;
+            let p_red = self.n(p).red;
+            self.m(s).red = p_red;
+            self.m(p).red = c;
+            let sr = self.n(s).right;
+            let pp = self.n(p).parent;
+            if s == pr {
+                self.m(p).parent = s;
+                self.m(s).right = p;
+            } else {
+                let sp = self.n(s).parent;
+                self.m(p).parent = sp;
+                if sp != NIL {
+                    if s == self.n(sp).left {
+                        self.m(sp).left = p;
+                    } else {
+                        self.m(sp).right = p;
+                    }
+                }
+                self.m(s).right = pr;
+                if pr != NIL {
+                    self.m(pr).parent = s;
+                }
+            }
+            self.m(p).left = NIL;
+            self.m(p).right = sr;
+            if sr != NIL {
+                self.m(sr).parent = p;
+            }
+            self.m(s).left = pl;
+            if pl != NIL {
+                self.m(pl).parent = s;
+            }
+            self.m(s).parent = pp;
+            if pp == NIL {
+                root = s;
+            } else if p == self.n(pp).left {
+                self.m(pp).left = s;
+            } else {
+                self.m(pp).right = s;
+            }
+            replacement = if sr != NIL { sr } else { p };
+        } else if pl != NIL {
+            replacement = pl;
+        } else if pr != NIL {
+            replacement = pr;
+        } else {
+            replacement = p;
+        }
+        if replacement != p {
+            let pp = self.n(p).parent;
+            self.m(replacement).parent = pp;
+            if pp == NIL {
+                root = replacement;
+                self.m(replacement).red = false;
+            } else if p == self.n(pp).left {
+                self.m(pp).left = replacement;
+            } else {
+                self.m(pp).right = replacement;
+            }
+            let pn = self.m(p);
+            pn.left = NIL;
+            pn.right = NIL;
+            pn.parent = NIL;
+        }
+
+        let r = if self.n(p).red { root } else { self.balance_deletion(root, replacement) };
+
+        if replacement == p {
+            // Detach.
+            let pp = self.n(p).parent;
+            self.m(p).parent = NIL;
+            if pp != NIL {
+                if p == self.n(pp).left {
+                    self.m(pp).left = NIL;
+                } else if p == self.n(pp).right {
+                    self.m(pp).right = NIL;
+                }
+            }
+        }
+        self.move_root_to_front(r);
+    }
+
+    /// `TreeNode.balanceDeletion(root, x)`: restores the red-black rules after a removal; gives the root.
+    fn balance_deletion(&mut self, mut root: u32, mut x: u32) -> u32 {
+        loop {
+            if x == NIL || x == root {
+                return root;
+            }
+            let mut xp = self.n(x).parent;
+            if xp == NIL {
+                self.m(x).red = false;
+                return x;
+            }
+            if self.n(x).red {
+                self.m(x).red = false;
+                return root;
+            }
+            let xpl = self.n(xp).left;
+            if xpl == x {
+                let mut xpr = self.n(xp).right;
+                if self.is_red(xpr) {
+                    self.m(xpr).red = false;
+                    self.m(xp).red = true;
+                    root = self.rotate_left(root, xp);
+                    xp = self.n(x).parent;
+                    xpr = if xp == NIL { NIL } else { self.n(xp).right };
+                }
+                if xpr == NIL {
+                    x = xp;
+                } else {
+                    let (sl, sr) = (self.n(xpr).left, self.n(xpr).right);
+                    if !self.is_red(sr) && !self.is_red(sl) {
+                        self.m(xpr).red = true;
+                        x = xp;
+                    } else {
+                        if !self.is_red(sr) {
+                            if sl != NIL {
+                                self.m(sl).red = false;
+                            }
+                            self.m(xpr).red = true;
+                            root = self.rotate_right(root, xpr);
+                            xp = self.n(x).parent;
+                            xpr = if xp == NIL { NIL } else { self.n(xp).right };
+                        }
+                        if xpr != NIL {
+                            let red = xp != NIL && self.n(xp).red;
+                            self.m(xpr).red = red;
+                            let sr = self.n(xpr).right;
+                            if sr != NIL {
+                                self.m(sr).red = false;
+                            }
+                        }
+                        if xp != NIL {
+                            self.m(xp).red = false;
+                            root = self.rotate_left(root, xp);
+                        }
+                        x = root;
+                    }
+                }
+            } else {
+                // The mirror image.
+                let mut xpl = xpl;
+                if self.is_red(xpl) {
+                    self.m(xpl).red = false;
+                    self.m(xp).red = true;
+                    root = self.rotate_right(root, xp);
+                    xp = self.n(x).parent;
+                    xpl = if xp == NIL { NIL } else { self.n(xp).left };
+                }
+                if xpl == NIL {
+                    x = xp;
+                } else {
+                    let (sl, sr) = (self.n(xpl).left, self.n(xpl).right);
+                    if !self.is_red(sl) && !self.is_red(sr) {
+                        self.m(xpl).red = true;
+                        x = xp;
+                    } else {
+                        if !self.is_red(sl) {
+                            if sr != NIL {
+                                self.m(sr).red = false;
+                            }
+                            self.m(xpl).red = true;
+                            root = self.rotate_left(root, xpl);
+                            xp = self.n(x).parent;
+                            xpl = if xp == NIL { NIL } else { self.n(xp).left };
+                        }
+                        if xpl != NIL {
+                            let red = xp != NIL && self.n(xp).red;
+                            self.m(xpl).red = red;
+                            let sl = self.n(xpl).left;
+                            if sl != NIL {
+                                self.m(sl).red = false;
+                            }
+                        }
+                        if xp != NIL {
+                            self.m(xp).red = false;
+                            root = self.rotate_right(root, xp);
+                        }
+                        x = root;
                     }
                 }
             }
