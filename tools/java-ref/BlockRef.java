@@ -199,12 +199,21 @@ public class BlockRef {
 
     /** A player that only stands where it is put: no input, nothing in its hands, not in the level. */
     static class RefPlayer extends Player {
+        /** The stats every RefPlayer was awarded, by id, for AwardsRef. Nothing here prints them. */
+        static final java.util.TreeMap<Integer, Integer> AWARDS = new java.util.TreeMap<>();
+
         RefPlayer(Level level) {
             super(level);
             this.name = "ref";
         }
 
         public void prepareForTick() {
+        }
+
+        public void awardStat(net.minecraft.stats.Stat stat, int count) {
+            if (stat != null) {
+                AWARDS.merge(stat.id, count, Integer::sum);
+            }
         }
     }
 

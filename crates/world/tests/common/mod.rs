@@ -9,8 +9,11 @@
 
 use pc_core::{Aabb, HitResult};
 use pc_world::block::Icon;
+use pc_world::stats::PlayerStat;
+use std::collections::BTreeMap;
 use std::fmt::Display;
 use std::io::Read;
+use std::sync::Mutex;
 
 /// The reference file `tests/data/<name>`, ungzipped.
 pub fn read_gz(name: &str) -> String {
@@ -19,6 +22,38 @@ pub fn read_gz(name: &str) -> String {
     let mut text = String::new();
     flate2::read::GzDecoder::new(file).read_to_string(&mut text).expect("gzip");
     text
+}
+
+/// The stats a scene's players were awarded, by stat id, as `tools/java-ref/AwardsRef.java` counts Java's.
+pub struct Awards(Mutex<BTreeMap<i32, i32>>);
+
+impl Awards {
+    pub const fn new() -> Self {
+        Awards(Mutex::new(BTreeMap::new()))
+    }
+
+    /// A reference player's `awardStat`: a stat Java had as null is passed over.
+    pub fn record(&self, stat: PlayerStat, count: i32) {
+        if let Some(stat) = stat.stat() {
+            let mut awards = self.0.lock().unwrap();
+            let total = awards.entry(stat.id).or_insert(0);
+            *total = total.wrapping_add(count);
+        }
+    }
+
+    /// The awards so far, as "id=count ..." by id; none are left after.
+    pub fn take(&self) -> String {
+        let awards = std::mem::take(&mut *self.0.lock().unwrap());
+        awards.iter().map(|(id, count)| format!("{id}={count}")).collect::<Vec<_>>().join(" ")
+    }
+}
+
+/// What Java's players were awarded in a scene, from `stats_awards.txt.gz`: the line `awards <scene> = ...`.
+pub fn java_awards(scene: &str) -> String {
+    read_gz("stats_awards.txt.gz")
+        .lines()
+        .find_map(|l| l.strip_prefix("awards ")?.strip_prefix(scene)?.strip_prefix(" =").map(|a| a.trim().to_owned()))
+        .unwrap_or_else(|| panic!("no awards for {scene}"))
 }
 
 /// One Rust value, to compare with one Java token.

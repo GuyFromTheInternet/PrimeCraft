@@ -58,6 +58,11 @@ fn blocks_match_java() {
         i = j;
     }
     assert!(scenes.len() >= 10, "the scenes: {scenes:?}");
+    // The blocks the players broke, as the stats they were awarded (from tools/java-ref/AwardsRef.java).
+    let (java, rust) = (common::java_awards("BlockRef scenes tools/java-ref/blockscenes"), block_scene::take_awards());
+    if java != rust {
+        failures.push(format!("the stats awarded in the scenes:\n    java: {java}\n    rust: {rust}"));
+    }
     if !failures.is_empty() {
         panic!("{} of {} scenes differ from Java:\n{}", failures.len(), scenes.len(), failures.join("\n"));
     }
