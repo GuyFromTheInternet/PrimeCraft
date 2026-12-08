@@ -38,8 +38,8 @@ use super::terrain::{self, TerrainParticle};
 use super::{LocalWind, Particle, ParticleView, max_d, min_d};
 use pc_core::{EntityId, JavaRandom, Vec3, mth, randoms};
 use pc_render::gpu::{BlendFunc, RenderSystem};
-use pc_render::particle::ParticleLayers;
 use pc_render::particle::particle_sprites::ParticleSprites;
+use pc_render::particle::{EntityPainter, ParticleLayers};
 use pc_render::terrain::block_icons::BlockIcons;
 use pc_render::terrain::block_renderer::MeshSettings;
 use pc_render::tesselator::Tesselator;
@@ -1045,7 +1045,8 @@ impl ParticleEngine {
         Ok(())
     }
 
-    /// `renderLit`: the particles drawn with the entities, each its own way.
+    /// `renderLit`: the particles drawn with the entities, each its own way; those drawn as entities only with the
+    /// entities' renderers (`painter`).
     pub fn render_lit(
         &mut self,
         rs: &mut RenderSystem,
@@ -1053,6 +1054,7 @@ impl ParticleEngine {
         level: &Level,
         camera: &ParticleCamera,
         a: f32,
+        mut painter: Option<&mut EntityPainter<'_>>,
     ) {
         if self.particles[3].is_empty() {
             return;
@@ -1075,7 +1077,7 @@ impl ParticleEngine {
         };
         let t = &mut self.tesselator;
         for p in self.particles[3].iter_mut() {
-            p.render_lit(rs, textures, t, &view, a);
+            p.render_lit(rs, textures, t, &view, a, painter.as_deref_mut());
         }
         let generation = self.particle_generation.load(Ordering::Acquire);
         self.sprites = Some((generation, sprites));
@@ -1212,7 +1214,18 @@ impl ParticleLayers for ParticleFrame<'_> {
         textures: &mut Textures,
         level: &Level,
     ) -> Result<(), StitcherError> {
-        self.engine.render_lit(rs, textures, level, &self.camera, self.a);
+        self.engine.render_lit(rs, textures, level, &self.camera, self.a, None);
+        Ok(())
+    }
+
+    fn render_lit_with(
+        &mut self,
+        rs: &mut RenderSystem,
+        textures: &mut Textures,
+        level: &Level,
+        painter: &mut EntityPainter<'_>,
+    ) -> Result<(), StitcherError> {
+        self.engine.render_lit(rs, textures, level, &self.camera, self.a, Some(painter));
         Ok(())
     }
 

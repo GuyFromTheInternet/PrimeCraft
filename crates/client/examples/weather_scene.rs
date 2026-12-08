@@ -215,7 +215,7 @@ fn main() -> Result<(), Error> {
             // WP16's light_scene draws them.
             renderer.light_volume_mut().update(&mut rs, &level, x, y, z, a);
             if shadows {
-                shadow.render(&mut rs, &mut renderer, &mut textures, &frame.atmosphere, sky, x, y, z, a)?;
+                shadow.render(&mut rs, &mut renderer, &mut textures, &frame.atmosphere, sky, x, y, z, a, None)?;
             }
             rs.upload_frame();
         }

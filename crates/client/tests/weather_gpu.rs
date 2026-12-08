@@ -145,7 +145,7 @@ impl Rig {
         let [x, y, z] = EYE;
         self.renderer.light_volume_mut().update(rs, level, x, y, z, 0.0);
         let atmosphere = &self.frame.atmosphere;
-        self.shadow.render(rs, &mut self.renderer, textures, atmosphere, true, x, y, z, 0.0).unwrap();
+        self.shadow.render(rs, &mut self.renderer, textures, atmosphere, true, x, y, z, 0.0, None).unwrap();
         rs.upload_frame();
         let particle_camera = ParticleCamera::still(EYE[0], EYE[1], EYE[2], view.y_rot, view.x_rot);
         let mut layers = self.engine.frame(particle_camera, 0.0);

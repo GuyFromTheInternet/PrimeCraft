@@ -113,7 +113,7 @@ impl BlockIcons {
         let uv =
             |s: &crate::texture::AtlasSprite| IconUv { u0: s.get_u0(), u1: s.get_u1(), v0: s.get_v0(), v1: s.get_v1() };
         let mut by_name = NameMap::default();
-        for name in BLOCK_TEXTURES {
+        for name in BLOCK_TEXTURES.iter().chain(&crate::level_renderer::DESTROY_STAGES) {
             if let Some(sprite) = atlas.find_sprite(name) {
                 by_name.insert(*name, uv(&sprite));
             }

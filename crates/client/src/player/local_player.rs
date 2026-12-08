@@ -44,7 +44,7 @@ pub enum PlayerEvent {
     OpenScreen(Screen),
     /// `displayClientMessage(id)`: a line of the language file for the player to read.
     ClientMessage(String),
-    /// `take(e, count)`: the player picked `item` up. WP18: `TakeAnimationParticle` flies it to the player.
+    /// `take(e, count)`: the player picked `item` up; play flies it to the player (`TakeAnimationParticle`).
     Took { item: EntityId },
     /// `awardStat(stat, count)`: play counts it in its stats (`PlayStats::award_from_player`).
     AwardStat(PlayerStat, i32),

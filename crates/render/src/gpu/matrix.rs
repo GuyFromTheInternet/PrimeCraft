@@ -58,8 +58,9 @@ pub fn rotate(m: &mut Mat4, degrees: f32, x: f32, y: f32, z: f32) {
     }
     let (x, y, z) = (x / len, y / len, z / len);
     let rad = (degrees as f64).to_radians();
-    let c = rad.cos() as f32;
-    let s = rad.sin() as f32;
+    // The JVM's Math.cos and Math.sin, not the platform's: near a right angle they differ in more than the last bit.
+    let c = pc_core::java::cos(rad) as f32;
+    let s = pc_core::java::sin(rad) as f32;
     let t = 1.0 - c;
     // The rotation as columns, then this = this * R, using only the 3x3 part.
     let (r00, r10, r20) = (t * x * x + c, t * x * y + s * z, t * x * z - s * y);

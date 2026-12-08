@@ -1,0 +1,47 @@
+# WP17 at its merge with main: the scenes WP16's world light and shadows changed, for the Java harness. The sign at
+# noon, a map held (WP06's map data, drawn from the land round the player for two seconds), the mobs at noon (the
+# clouds and the grass) and in the morning sun (their shadows). Compare with crates/render/examples/entity_scene.rs:
+# --scene blocks, --scene map, --scene mobs, and --scene mobs --time 1000.
+freeze on
+time set noon
+hud off
+tp 0.5 64 -12
+setblock -2 64 4 sign:8
+tileentity -2 64 4 {Text1:"Hello",Text2:"from the",Text3:"port",Text4:""}
+setblock 2 64 4 mobSpawner
+tileentity 2 64 4 {EntityId:"Pig",Delay:20s}
+camera set 0.5 65.62 -2 0 10
+settle
+screenshot blocks nohud
+setblock -2 64 4 air
+setblock 2 64 4 air
+tp 0.5 64 -2
+camera player
+look 0 10
+hud on
+hold map
+freeze off
+wait 40
+freeze on
+settle
+screenshot map
+hold none
+hud off
+tp 0.5 64 -12
+spawn Pig -4.5 64 5.5 180 0 frozen
+spawn Sheep -2.5 64 5.5 180 0 frozen
+spawn Cow -0.5 64 5.5 180 0 frozen
+spawn Chicken 1.5 64 5.5 180 0 frozen
+spawn Wolf 3.5 64 5.5 180 0 frozen
+spawn Squid 5.5 64 5.5 180 0 frozen
+spawn Zombie -4.5 64 9.5 180 0 frozen
+spawn Skeleton -2.5 64 9.5 180 0 frozen
+spawn Creeper -0.5 64 9.5 180 0 frozen
+spawn Spider 1.5 64 9.5 180 0 frozen
+spawn Slime 3.5 64 9.5 180 0 frozen
+spawn PigZombie 5.5 64 9.5 180 0 frozen
+camera set 0.5 65.62 -2 0 10
+settle
+screenshot mobs nohud
+time set 1000
+screenshot mobs-morning nohud steady

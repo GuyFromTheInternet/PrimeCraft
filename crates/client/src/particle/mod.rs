@@ -38,6 +38,7 @@ pub use particle_engine::{ParticleCamera, ParticleContext, ParticleEngine, Parti
 
 use pc_core::{EntityId, mth, randoms};
 use pc_render::gpu::RenderSystem;
+use pc_render::particle::EntityPainter;
 use pc_render::particle::particle_sprites::{ParticleSprite, ParticleSprites};
 use pc_render::tesselator::Tesselator;
 use pc_render::texture::{IconRef, TextureAtlas};
@@ -607,7 +608,8 @@ pub trait Particle: Entity {
     }
 
     /// `render` for the particles drawn with the entities (`renderLit`, texture 3), which draw themselves their own
-    /// way. The rest are drawn as Java drew them there, facing nowhere: as nothing.
+    /// way, some through the entities' renderers (`painter`, when the frame has them). The rest are drawn as Java drew
+    /// them there, facing nowhere: as nothing.
     fn render_lit(
         &mut self,
         rs: &mut RenderSystem,
@@ -615,8 +617,9 @@ pub trait Particle: Entity {
         t: &mut Tesselator,
         view: &ParticleView<'_>,
         a: f32,
+        painter: Option<&mut EntityPainter<'_>>,
     ) {
-        let _ = (rs, textures);
+        let _ = (rs, textures, painter);
         self.render(t, view, a);
     }
 

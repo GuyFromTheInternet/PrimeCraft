@@ -2,8 +2,9 @@
 //! connection, and the client tick that runs them in b1.7.3's order ([`Play::tick`]).
 //!
 //! [`Play`] needs no window, GPU or sound card: it queues what it plays ([`Play::sounds`]) and what the level's
-//! renderer must hear ([`Play::render_changes`]), and the frame ([`crate::game`]) passes them on. Tests drive it over
-//! an in-memory link.
+//! renderer must hear ([`Play::render_changes`]), and the frame ([`crate::game`]) passes them on. What its tick asks of
+//! the frame's side (`gameRenderer.tick()`, the item in hand, the wind and the block atlas for the particles) goes
+//! through a [`TickFrame`]; tests pass [`NoFrame`]. Tests drive it over an in-memory link.
 //!
 //! The screens, the options and the GUI are WP19's. Until they come, [`Screen`] names the screens play opens and
 //! closes, and [`PlayOptions`] holds what play reads of the options.
@@ -23,9 +24,12 @@ use crate::connection::ClientConnection;
 use crate::gamemode::{Ctx, MultiPlayerGameMode};
 use crate::level::{ClientLevel, LevelChange};
 use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
+use crate::particle::take_animation::TakeAnimationParticle;
+use crate::particle::{ParticleContext, ParticleEngine};
 use crate::player::{KeyboardInput, LocalPlayer, MovementKeys, PlayerEvent};
 use crate::stats::PlayStats;
 use crate::user::User;
+use crate::weather::Weather;
 use pc_audio::{ListenerPose, in_hearing_range};
 use pc_core::phys::{HitResult, Vec3};
 use pc_core::pos::BlockPos;
@@ -159,7 +163,7 @@ pub struct CameraPose {
     pub x_rot: f32,
     /// `getHeadHeight()`.
     pub head_height: f32,
-    /// `GameRenderer.getFov(a)` without the speed's widening (WP17).
+    /// `GameRenderer.getFov(a)` without the speed's widening (the frame's is `GameRenderer::get_fov`).
     pub fov: f32,
     pub under_water: bool,
     pub under_lava: bool,
@@ -175,6 +179,39 @@ impl CameraPose {
             self.z_old + (self.z - self.z_old) * a,
         ]
     }
+}
+
+/// What play's tick asks of the frame's side, at its places in `Minecraft.tick`: the client's drawing
+/// ([`crate::game`]), or [`NoFrame`].
+pub trait TickFrame {
+    /// `gameRenderer.tick()`, before the level's tick while not paused: the camera's easing and the item in hand, the
+    /// snow and the rain round the camera ([`Play::weather`]), and the sky.
+    fn tick_game_renderer(&mut self, play: &mut Play);
+
+    /// What the particles read of the frame's side: the wind they drift in, the block atlas blocks break into chips
+    /// of, and how blocks are drawn. Play fills in the camera.
+    fn particle_context(&self) -> ParticleContext<'_>;
+
+    /// `itemInHandRenderer.itemPlaced()`: a block went from the stack in hand.
+    fn item_placed(&mut self);
+
+    /// `itemInHandRenderer.itemUsed()`.
+    fn item_used(&mut self);
+}
+
+/// No frame: play by itself, as tests run it. The particles tick in still air and break blocks into no chips.
+pub struct NoFrame;
+
+impl TickFrame for NoFrame {
+    fn tick_game_renderer(&mut self, _play: &mut Play) {}
+
+    fn particle_context(&self) -> ParticleContext<'_> {
+        ParticleContext::default()
+    }
+
+    fn item_placed(&mut self) {}
+
+    fn item_used(&mut self) {}
 }
 
 /// The keyboard and mouse a tick reads.
@@ -222,6 +259,11 @@ pub struct Play {
     pub options_changed: bool,
     pub sounds: Vec<SoundCall>,
     pub window_requests: Vec<WindowRequest>,
+    /// `particleEngine`: the particles in the level. None for play without a frame (tests), as the reference programs
+    /// ran b1.7.3's client without one; the client sets it.
+    pub particles: Option<ParticleEngine>,
+    /// `GameRenderer.tick`'s weather: the rain's splashes round the camera, and the ticks its streaks scroll by.
+    pub weather: Weather,
     /// `stats`: the player's stats, and the achievements for the popup.
     pub stats: PlayStats,
 }
@@ -255,6 +297,8 @@ impl Play {
             options_changed: false,
             sounds: Vec::new(),
             window_requests: Vec::new(),
+            particles: None,
+            weather: Weather::new(),
             stats: PlayStats::default(),
         }
     }
@@ -369,7 +413,9 @@ impl Play {
         };
         let id = player.id();
         self.player = Some(id);
-        // WP18: `particleEngine.setLevel(level)`.
+        if let Some(particles) = &mut self.particles {
+            particles.set_level();
+        }
         new.add_entity(player);
         self.level = Some(new);
         let keys = self.options.movement;
@@ -520,9 +566,9 @@ impl Play {
 
     // ---- The tick ---------------------------------------------------------------------------------------------------
 
-    /// `Minecraft.tick`'s play half, in its order. The frame does the rest: the animated textures
-    /// ([`Play::animation_world`], skipped while paused) and the sky (`gameRenderer.tick`).
-    pub fn tick(&mut self, mut input: Option<PlayInput<'_>>) {
+    /// `Minecraft.tick`'s play half, in its order, with `frame` for what it asks of the frame's side. The frame does
+    /// the animated textures itself ([`Play::animation_world`], skipped while paused).
+    pub fn tick(&mut self, mut input: Option<PlayInput<'_>>, frame: &mut dyn TickFrame) {
         self.ticks += 1;
         self.stats.tick();
         // WP19: `gui.tick()`.
@@ -556,11 +602,11 @@ impl Play {
         }
 
         if self.screen.is_none() {
-            self.tick_input(input.as_mut());
+            self.tick_input(input.as_mut(), frame);
         }
 
         if self.level.is_some() {
-            self.tick_level();
+            self.tick_level(frame);
         }
         self.take_level_changes();
         self.take_player_events();
@@ -588,7 +634,7 @@ impl Play {
     }
 
     /// The mouse and keys, when no screen is open.
-    fn tick_input(&mut self, mut input: Option<&mut PlayInput<'_>>) {
+    fn tick_input(&mut self, mut input: Option<&mut PlayInput<'_>>, frame: &mut dyn TickFrame) {
         if let Some(input) = &mut input {
             let recent = self.last_tick_time.is_none_or(|t| t.elapsed().as_millis() <= 200);
             while input.mouse.next() {
@@ -608,11 +654,11 @@ impl Play {
                         self.grab_mouse();
                     } else {
                         if button == 0 && down {
-                            self.handle_mouse_click(0);
+                            self.handle_mouse_click(0, frame);
                             self.last_click_tick = self.ticks;
                         }
                         if button == 1 && down {
-                            self.handle_mouse_click(1);
+                            self.handle_mouse_click(1, frame);
                             self.last_click_tick = self.ticks;
                         }
                         if button == 2 && down {
@@ -655,18 +701,18 @@ impl Play {
             if self.screen.is_none() {
                 let held = self.ticks - self.last_click_tick >= 5 && self.mouse_grabbed;
                 if input.mouse.is_button_down(0) && held {
-                    self.handle_mouse_click(0);
+                    self.handle_mouse_click(0, frame);
                     self.last_click_tick = self.ticks;
                 }
                 if input.mouse.is_button_down(1) && self.ticks - self.last_click_tick >= 5 && self.mouse_grabbed {
-                    self.handle_mouse_click(1);
+                    self.handle_mouse_click(1, frame);
                     self.last_click_tick = self.ticks;
                 }
             }
         }
         let down =
             self.screen.is_none() && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0)) && self.mouse_grabbed;
-        self.handle_mouse_down(0, down);
+        self.handle_mouse_down(0, down, frame);
     }
 
     /// A key pressed with no screen open.
@@ -705,7 +751,7 @@ impl Play {
 
     /// The level's part of the tick: the player kept in the level, the entities, then the level's own tick with the
     /// server's packets in it, then the blocks' display ticks round the player.
-    fn tick_level(&mut self) {
+    fn tick_level(&mut self, frame: &mut dyn TickFrame) {
         if let Some(id) = self.player {
             self.recheck_player_in += 1;
             if self.recheck_player_in == 30 {
@@ -719,7 +765,11 @@ impl Play {
         // `difficulty = options.difficulty`, then 3 for a level the server runs: the client's level hurts nothing
         // itself, and lightning on it lights fires as the server's does on hard.
         cl.level.difficulty = 3;
-        // WP17: `gameRenderer.tick()`; WP14: `levelRenderer.tick()`.
+        if !self.pause {
+            frame.tick_game_renderer(self);
+        }
+        // WP14: `levelRenderer.tick()`.
+        let Some(cl) = &mut self.level else { return };
         if !self.pause {
             if cl.level.lightning_flash > 0 {
                 cl.level.lightning_flash -= 1;
@@ -741,13 +791,29 @@ impl Play {
                 animate_tick(&mut cl.level, x, y, z);
             }
         }
-        // WP18: `particleEngine.tick()`.
+        if !self.pause {
+            // What the level's ticks asked for (`LevelRenderer.addParticle`, the chips of `levelEvent`) is made
+            // first, as Java made it as it was asked for, then the particles move on.
+            self.take_level_changes();
+            let ctx = self.particle_context(frame);
+            if let (Some(cl), Some(particles)) = (&mut self.level, &mut self.particles) {
+                particles.tick(&mut cl.level, &ctx);
+            }
+        }
+    }
+
+    /// The particles' context from `frame`, with the camera entity's place, where particles asked for by name are made
+    /// within 16 blocks of.
+    fn particle_context<'f>(&self, frame: &'f dyn TickFrame) -> ParticleContext<'f> {
+        let camera = self.player_ref().map(|p| [p.x, p.y, p.z]);
+        ParticleContext { camera, ..frame.particle_context() }
     }
 
     // ---- Clicks --------------------------------------------------------------------------------------------------
 
-    /// `GameRenderer.pick(a)`: the block or entity under the crosshair, within reach. WP17: `GameRenderer` keeps
-    /// `hovered` for itself.
+    /// `GameRenderer.pick(a)`: the block or entity under the crosshair, within reach. The client calls it each frame
+    /// before it draws, and the tick at a = 1. (Java kept the entity found in `GameRenderer.hovered`, which nothing
+    /// else read.)
     pub fn pick(&mut self, a: f32) {
         let Some(gm) = &self.game_mode else { return };
         let creative = gm.creative;
@@ -808,8 +874,9 @@ impl Play {
         }
     }
 
-    /// `handleMouseDown(button, down)`: digging goes on while the left button is held on a block.
-    pub fn handle_mouse_down(&mut self, button: i32, down: bool) {
+    /// `handleMouseDown(button, down)`: digging goes on while the left button is held on a block, and each blow
+    /// knocks a chip off it.
+    pub fn handle_mouse_down(&mut self, button: i32, down: bool, frame: &mut dyn TickFrame) {
         if self.game_mode.as_ref().is_none_or(|gm| gm.insta_build()) {
             return;
         }
@@ -818,9 +885,15 @@ impl Play {
         }
         if button != 0 || self.miss_time <= 0 {
             match self.hit_result {
-                Some(HitResult::Tile { x, y, z, face, .. }) if down && button == 0 => {
+                Some(HitResult::Tile { x, y, z, face, pos }) if down && button == 0 => {
                     self.with_game_mode(|gm, ctx| gm.continue_destroy_block(ctx, x, y, z, face));
-                    // WP18: `particleEngine.crack(x, y, z, face, pos)`.
+                    // The chip flies from where the blow lands, under the crosshair.
+                    let ctx = frame.particle_context();
+                    if let (Some(cl), Some(particles), Some(atlas)) =
+                        (&self.level, &mut self.particles, ctx.block_atlas)
+                    {
+                        particles.crack(&cl.level, atlas, ctx.mesh, x, y, z, face, Some(pos));
+                    }
                 }
                 _ => {
                     if let Some(gm) = &mut self.game_mode {
@@ -833,7 +906,7 @@ impl Play {
 
     /// `handleMouseClick(button)`: the left button swings and hits or starts digging; the right uses the block or the
     /// held item.
-    pub fn handle_mouse_click(&mut self, button: i32) {
+    pub fn handle_mouse_click(&mut self, button: i32, frame: &mut dyn TickFrame) {
         if button == 0 && self.miss_time > 0 {
             return;
         }
@@ -868,19 +941,22 @@ impl Play {
                     if !had_item {
                         return;
                     }
-                    if self.selected_count() == Some(0) {
+                    let count = self.selected_count();
+                    if count == Some(0) {
                         self.with_player(|p, _| {
                             let slot = p.inventory.selected as usize;
                             p.inventory.items[slot] = None;
                         });
+                    } else if count != old_count {
+                        frame.item_placed();
                     }
-                    // WP17: a count that changed tells the item in hand (`itemInHandRenderer.itemPlaced()`).
                 }
             }
         }
         if may_use && button == 1 && self.selected_count().is_some() {
-            self.with_game_mode(|gm, ctx| gm.use_item(ctx));
-            // WP17: an item used tells the item in hand (`itemInHandRenderer.itemUsed()`).
+            if self.with_game_mode(|gm, ctx| gm.use_item(ctx)) == Some(true) {
+                frame.item_used();
+            }
         }
     }
 
@@ -922,8 +998,12 @@ impl Play {
                     LevelChange::Sound { name, x, y, z, volume, pitch } => {
                         self.play_sound(name, x, y, z, volume, pitch)
                     }
-                    // WP18: `LevelRenderer.addParticle` makes it, within 16 blocks of the camera.
-                    LevelChange::Particle { .. } => {}
+                    // `LevelRenderer.addParticle`: the engine makes it, within 16 blocks of the camera.
+                    LevelChange::Particle { name, x, y, z, xa, ya, za } => {
+                        if let Some(particles) = &self.particles {
+                            particles.sink().add_particle(&name, x, y, z, xa, ya, za);
+                        }
+                    }
                     LevelChange::StreamingMusic { name, x, y, z } => {
                         // WP19: `gui.setNowPlaying("C418 - " + name)`.
                         self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
@@ -943,8 +1023,8 @@ impl Play {
         }
     }
 
-    /// `LevelRenderer.levelEvent`: the sounds of doors, bows, fizz, records and broken blocks, and a dispenser's
-    /// smoke (2000) as particles. WP18: the bits of a broken block (2001).
+    /// `LevelRenderer.levelEvent`: the sounds of doors, bows, fizz, records and broken blocks, a dispenser's smoke
+    /// (2000) as particles, and the chips of a broken block (2001, `particleEngine.destroy`).
     fn level_event(&mut self, kind: i32, x: i32, y: i32, z: i32, data: i32) {
         let Some(cl) = &mut self.level else { return };
         let level = &mut cl.level;
@@ -971,7 +1051,7 @@ impl Play {
                 }
             }
             // The smoke goes to the level's listener like any particle: the level's random is drawn as b1.7.3 drew
-            // it, and WP18 makes the particles in `take_level_changes`.
+            // it, and the particle engine makes them from `take_level_changes`.
             2000 => {
                 let xd = (data % 3 - 1) as f64;
                 let zd = (data / 3 % 3 - 1) as f64;
@@ -1005,7 +1085,11 @@ impl Play {
                         pitch: sound.get_pitch() * 0.8,
                     });
                 }
-                // WP18: `particleEngine.destroy(x, y, z, data & 0xFF, data >> 8 & 0xFF)`.
+                // `particleEngine.destroy(x, y, z, data & 0xFF, data >> 8 & 0xFF)`, when the particles next take
+                // their requests.
+                if let Some(particles) = &self.particles {
+                    particles.sink().level_event(kind, x, y, z, data);
+                }
             }
             _ => {}
         }
@@ -1024,8 +1108,8 @@ impl Play {
                 PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 // WP19: `gui.addMessage(I18n.get(id))`.
                 PlayerEvent::ClientMessage(id) => self.chat.push(id),
-                // WP18: `TakeAnimationParticle` flies the item to the player.
-                PlayerEvent::Took { .. } => {}
+                // `LocalPlayer.take`: the item flies to the player.
+                PlayerEvent::Took { item } => self.take_animation(item, self.player),
                 // WP19: the popup shows `stats.unlocked` and `stats.hint` (`AchievementPopup`).
                 PlayerEvent::AwardStat(stat, count) => self.stats.award_from_player(stat, count),
                 PlayerEvent::InventoryHint => self.stats.inventory_hint(),
@@ -1045,6 +1129,15 @@ impl Play {
         }
     }
 
+    /// `particleEngine.add(new TakeAnimationParticle(level, item, taker, -0.5F))`: the item entity flies to its taker,
+    /// while it is still to be found.
+    pub fn take_animation(&mut self, item: EntityId, taker: Option<EntityId>) {
+        let (Some(cl), Some(particles), Some(taker)) = (&self.level, &mut self.particles, taker) else { return };
+        let Some(e) = cl.level.entities.get(item) else { return };
+        let id = particles.next_id();
+        particles.add(Box::new(TakeAnimationParticle::new(id, e.base(), taker, -0.5)));
+    }
+
     // ---- The frame ---------------------------------------------------------------------------------------------------
 
     /// `GameRenderer.render`'s turning: while the mouse is grabbed, its movement turns the player. Each frame.
@@ -1061,9 +1154,8 @@ impl Play {
         self.smooth_turn = smooth;
     }
 
-    /// What the frame is drawn from: the local player at the partial tick `a`. WP17: `GameRenderer` adds the bobbing,
-    /// the hurt shake and the third-person view; it reads them from the player (`walk_dist`, `bob`, `o_bob`, `tilt`,
-    /// `o_tilt`, `hurt_time`, `hurt_duration`, `hurt_dir`).
+    /// Where the local player's eyes are at the partial tick `a`, for the sound and the sky. The frame reads the
+    /// player itself (`pc_render::game_renderer::CameraView::of_entity`), with its bobbing and hurt shake.
     pub fn camera(&self, a: f32) -> Option<CameraPose> {
         let cl = self.level.as_ref()?;
         let p = self.player_ref()?;
@@ -1117,7 +1209,7 @@ impl Play {
 }
 
 /// `Level.animateTick(x, y, z)`: a thousand places round the player, each block there asked for its display tick
-/// (smoke, flames, drips, the portal's sound). WP18: the particles they make.
+/// (smoke, flames, drips, the portal's sound). Their particles reach the engine through the level's listener.
 fn animate_tick(level: &mut Level, xt: i32, yt: i32, zt: i32) {
     let r = 16;
     let mut animate_random = randoms::create(0x414E_494D);
