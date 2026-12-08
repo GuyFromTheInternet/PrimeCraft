@@ -13,6 +13,7 @@ pub mod gamemode;
 pub mod gui;
 pub mod level;
 pub mod mouse_handler;
+pub mod options;
 pub mod particle;
 pub mod player;
 pub mod stats;

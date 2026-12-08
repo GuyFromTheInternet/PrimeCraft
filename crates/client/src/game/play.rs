@@ -8,8 +8,8 @@
 //!
 //! The open screen is a [`gui::Screen`] ([`Play::screen`]); [`Screen`] names the screens play opens by itself, and
 //! [`Play::set_screen`] makes them ([`gui::screen_for`]). [`Play::open_screen`] is Java's `setScreen`. Play also holds
-//! the HUD ([`Play::gui`]) and the font the interface measures text with. [`PlayOptions`] holds what play reads of the
-//! options until WP19b's `Options` come.
+//! the HUD ([`Play::gui`]) and the font the interface measures text with. The options are WP19b's [`Options`], with
+//! the game's language ([`I18n`]).
 //!
 //! Where b1.7.3's singleplayer and multiplayer clients differed:
 //! - **pausing**: a pause screen stops singleplayer's world ([`ServerboundPacket::Pause`] to the client's own server);
@@ -26,10 +26,11 @@ use crate::connection::ClientConnection;
 use crate::gamemode::{Ctx, MultiPlayerGameMode};
 use crate::gui::{self, gui::Gui, screen_size_calculator::ScreenSizeCalculator, slide_button::SliderOptions};
 use crate::level::{ClientLevel, LevelChange};
-use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
+use crate::mouse_handler::{MouseHandler, SmoothTurn};
+use crate::options::{GameOption, Options};
 use crate::particle::take_animation::TakeAnimationParticle;
 use crate::particle::{ParticleContext, ParticleEngine};
-use crate::player::{KeyboardInput, LocalPlayer, MovementKeys, PlayerEvent};
+use crate::player::{KeyboardInput, LocalPlayer, PlayerEvent};
 use crate::stats::PlayStats;
 use crate::user::User;
 use crate::weather::Weather;
@@ -50,7 +51,7 @@ use pc_world::item::ItemStack;
 use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
-use pc_world::locale::I18n;
+use pc_world::locale::{I18n, Language};
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -93,60 +94,25 @@ pub enum ScreenRequest {
     WithParent(gui::screen::WithParent),
 }
 
-/// What play reads of `Options`. WP19b: the options themselves.
-#[derive(Clone, Debug)]
-pub struct PlayOptions {
-    pub turn: TurnOptions,
-    pub movement: MovementKeys,
-    pub key_inventory: i32,
-    pub key_drop: i32,
-    pub key_chat: i32,
-    pub key_fog: i32,
-    pub key_effects: i32,
-    pub hide_gui: bool,
-    pub render_debug: bool,
-    pub third_person_view: bool,
-    /// 0 far to 3 tiny.
-    pub view_distance: i32,
-    pub difficulty: i32,
-    pub is_flying: bool,
-    pub fly_speed: f32,
-    /// `guiScale`: 0 for as large as the window allows, else at most 1, 2 or 3.
-    pub gui_scale: i32,
+/// The options as the sliders see them: the game's [`Options`], with the language their labels are in.
+pub struct OptionSliders<'a> {
+    pub options: &'a mut Options,
+    pub language: &'a Language,
 }
 
-/// The sliders change nothing until WP19b's `Options` stand in for these.
-impl SliderOptions for PlayOptions {
-    fn set(&mut self, _option: i32, _value: f32) {}
-
-    fn get_message(&self, _option: i32) -> String {
-        String::new()
-    }
-
-    fn get_progress_value(&self, _option: i32) -> f32 {
-        0.0
-    }
-}
-
-impl Default for PlayOptions {
-    fn default() -> Self {
-        PlayOptions {
-            turn: TurnOptions::default(),
-            movement: MovementKeys::default(),
-            key_inventory: keys::KEY_A + 4,
-            key_drop: keys::KEY_A + 16,
-            key_chat: keys::KEY_A + 19,
-            key_fog: keys::KEY_A + 5,
-            key_effects: keys::KEY_A + 15,
-            hide_gui: false,
-            render_debug: false,
-            third_person_view: false,
-            view_distance: 0,
-            difficulty: 2,
-            is_flying: false,
-            fly_speed: 1.0,
-            gui_scale: 0,
+impl SliderOptions for OptionSliders<'_> {
+    fn set(&mut self, option: i32, value: f32) {
+        if let Some(item) = GameOption::get_item(option) {
+            self.options.set(item, value);
         }
+    }
+
+    fn get_message(&self, option: i32) -> String {
+        GameOption::get_item(option).map(|item| self.options.get_message(item, self.language)).unwrap_or_default()
+    }
+
+    fn get_progress_value(&self, option: i32) -> f32 {
+        GameOption::get_item(option).map_or(0.0, |item| self.options.get_progress_value(item))
     }
 }
 
@@ -249,7 +215,10 @@ pub struct PlayInput<'a> {
 /// See the module docs.
 pub struct Play {
     pub user: User,
-    pub options: PlayOptions,
+    /// The player's settings (`options.txt`).
+    pub options: Options,
+    /// The game's text in the options' language.
+    pub i18n: I18n,
     /// The client runs its own server: a pause screen pauses it.
     pub singleplayer: bool,
     /// The game mode is creative's (WP11 and WP19 decide when).
@@ -266,8 +235,6 @@ pub struct Play {
     screen_requests: Vec<ScreenRequest>,
     /// `gui`: the HUD.
     pub gui: Gui,
-    /// `I18n`: the game's text in the chosen language (WP19b's).
-    pub i18n: I18n,
     /// The font the interface lays text out with: the client's, or the placeholder glyphs (with b1.7.3's widths)
     /// without one.
     pub font: Arc<Font>,
@@ -318,7 +285,8 @@ impl Play {
     pub fn new(user: User, singleplayer: bool) -> Self {
         Play {
             user,
-            options: PlayOptions::default(),
+            options: Options::new(),
+            i18n: I18n::new(),
             singleplayer,
             creative: false,
             level: None,
@@ -329,7 +297,6 @@ impl Play {
             screen_busy: 0,
             screen_requests: Vec::new(),
             gui: Gui::default(),
-            i18n: I18n::new(),
             font: Arc::new(Font::placeholder(false)),
             width: 854,
             height: 480,
@@ -475,7 +442,7 @@ impl Play {
         }
         new.add_entity(player);
         self.level = Some(new);
-        let keys = self.options.movement;
+        let keys = self.options.movement_keys();
         let game_mode = self.game_mode.clone();
         self.with_player(|p, _| {
             p.input = Box::new(KeyboardInput::new(keys));
@@ -533,7 +500,7 @@ impl Play {
         if let Some(gm) = &self.game_mode {
             gm.init_player(&mut p);
         }
-        p.input = Box::new(KeyboardInput::new(self.options.movement));
+        p.input = Box::new(KeyboardInput::new(self.options.movement_keys()));
         p.id = old_id;
         p.prepare_for_tick(&mut cl.level);
         if let Some(gm) = &self.game_mode {
@@ -651,9 +618,9 @@ impl Play {
         self.options.gui_scale
     }
 
-    /// The options the sliders set (WP19b: the game's `Options`).
-    pub fn slider_options(&mut self) -> &mut dyn SliderOptions {
-        &mut self.options
+    /// The options the sliders set: the game's [`Options`], labelled in the game's language.
+    pub fn slider_options(&mut self) -> OptionSliders<'_> {
+        OptionSliders { options: &mut self.options, language: &self.i18n }
     }
 
     /// A place in the window, in pixels, on `screen` (`Mouse.getEventX() * width / minecraft.width`).
@@ -921,9 +888,9 @@ impl Play {
                         self.with_player(|p, _| p.inventory.selected = i);
                     }
                 }
-                if key == self.options.key_fog {
+                if key == self.options.key(Options::KEY_FOG) {
                     let step = if input.keyboard.is_shift_down() { -1 } else { 1 };
-                    self.options.view_distance = (self.options.view_distance + step) & 3;
+                    self.options.toggle(GameOption::RenderDistance, step);
                     self.options_changed = true;
                 }
             }
@@ -944,6 +911,13 @@ impl Play {
         self.handle_mouse_down(0, down, frame);
     }
 
+    /// The controls screen changed a binding: the player's keyboard input takes the new keys at once, as Java's
+    /// `KeyboardInput` read the options' mappings as it went.
+    pub fn update_key_mappings(&mut self) {
+        let keys = self.options.movement_keys();
+        self.with_player(|p, _| p.input = Box::new(KeyboardInput::new(keys)));
+    }
+
     /// A key pressed with no screen open.
     fn key_pressed(&mut self, key: i32, keyboard: &Keyboard) {
         if key == keys::KEY_ESCAPE {
@@ -962,18 +936,18 @@ impl Play {
             self.options.third_person_view = !self.options.third_person_view;
         }
         if key == keys::KEY_F1 + 7 {
-            self.options.turn.smooth_camera = !self.options.turn.smooth_camera;
+            self.options.smooth_camera = !self.options.smooth_camera;
         }
-        if key == self.options.key_inventory {
+        if key == self.options.key(Options::KEY_INVENTORY) {
             self.set_screen(Some(Screen::Inventory));
         }
-        if key == self.options.key_effects {
+        if key == self.options.key(Options::KEY_EFFECTS) {
             self.set_screen(Some(Screen::Effects));
         }
-        if key == self.options.key_drop {
+        if key == self.options.key(Options::KEY_DROP) {
             self.with_player(|p, _| p.drop_item());
         }
-        if self.is_online() && key == self.options.key_chat {
+        if self.is_online() && key == self.options.key(Options::KEY_CHAT) {
             self.set_screen(Some(Screen::Chat));
         }
     }
@@ -1381,7 +1355,7 @@ impl Play {
         if let Some(mouse) = mouse {
             self.mouse_handler.poll(mouse);
         }
-        let (handler, options) = (self.mouse_handler, self.options.turn);
+        let (handler, options) = (self.mouse_handler, self.options.turn_options());
         let mut smooth = std::mem::take(&mut self.smooth_turn);
         self.with_player(|p, _| crate::mouse_handler::turn(&handler, &options, &mut smooth, p));
         self.smooth_turn = smooth;

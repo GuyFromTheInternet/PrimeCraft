@@ -1,0 +1,121 @@
+# Nether portals (WP11b): where PortalForcer puts an entity, and the portal it builds where there is none. Each
+# "portal" prints the entity's place, turn and motion after (=t), and the box shows the blocks built.
+
+# Two portals: the entity goes to the nearer, to the middle of its lowest portal block pulled half a block toward
+# the next, keeps its turn, looks level and stops. Nothing is built.
+scene portal_find
+fill 20 63 5 20 67 8 49 0
+fill 20 64 6 20 66 7 90 0
+fill -35 70 -30 -32 74 -30 49 0
+fill -34 71 -30 -33 73 -30 90 0
+box -40 60 -35 25 80 12
+portal 3.5 64.0 2.5 37.5
+portal -20.5 90.0 -20.5 -45.0
+
+# No portal within 128 blocks: one is built on the grass near the entity, facing a random way, and the entity goes
+# to it. A second entity 40 blocks off finds that one.
+scene portal_build
+box -16 60 -30 26 80 12
+portal 5.5 64.0 -7.5 123.0
+portal 45.5 64.0 -7.5 200.0
+
+# The entity high in the air: the portal is still built on the ground, at the nearest place with room.
+scene portal_build_high
+box -16 60 -16 16 80 16
+portal -0.5 100.0 0.5 0.0
+
+# Strips of air one block wide between stone walls along z: no room for a portal with ground in front of it,
+# so the second search looks for the portal's plane alone, from the random direction, stopping at the first that
+# does not fit.
+scene portal_strips_z
+fill -18 64 -18 -18 70 18 1 0
+fill -16 64 -18 -16 70 18 1 0
+fill -14 64 -18 -14 70 18 1 0
+fill -12 64 -18 -12 70 18 1 0
+fill -10 64 -18 -10 70 18 1 0
+fill -8 64 -18 -8 70 18 1 0
+fill -6 64 -18 -6 70 18 1 0
+fill -4 64 -18 -4 70 18 1 0
+fill -2 64 -18 -2 70 18 1 0
+fill 0 64 -18 0 70 18 1 0
+fill 2 64 -18 2 70 18 1 0
+fill 4 64 -18 4 70 18 1 0
+fill 6 64 -18 6 70 18 1 0
+fill 8 64 -18 8 70 18 1 0
+fill 10 64 -18 10 70 18 1 0
+fill 12 64 -18 12 70 18 1 0
+fill 14 64 -18 14 70 18 1 0
+fill 16 64 -18 16 70 18 1 0
+fill 18 64 -18 18 70 18 1 0
+box -20 60 -20 20 80 20
+portal 0.5 64.0 0.5 10.0
+
+# Strips of air one block wide between stone walls along x: no room for a portal with ground in front of it,
+# so the second search looks for the portal's plane alone, from the random direction, stopping at the first that
+# does not fit.
+scene portal_strips_x
+fill -18 64 -18 18 70 -18 1 0
+fill -18 64 -16 18 70 -16 1 0
+fill -18 64 -14 18 70 -14 1 0
+fill -18 64 -12 18 70 -12 1 0
+fill -18 64 -10 18 70 -10 1 0
+fill -18 64 -8 18 70 -8 1 0
+fill -18 64 -6 18 70 -6 1 0
+fill -18 64 -4 18 70 -4 1 0
+fill -18 64 -2 18 70 -2 1 0
+fill -18 64 0 18 70 0 1 0
+fill -18 64 2 18 70 2 1 0
+fill -18 64 4 18 70 4 1 0
+fill -18 64 6 18 70 6 1 0
+fill -18 64 8 18 70 8 1 0
+fill -18 64 10 18 70 10 1 0
+fill -18 64 12 18 70 12 1 0
+fill -18 64 14 18 70 14 1 0
+fill -18 64 16 18 70 16 1 0
+fill -18 64 18 18 70 18 1 0
+box -20 60 -20 20 80 20
+portal 0.5 64.0 0.5 10.0
+
+# Stone up to the top but for shafts one block wide: no room at all, so the portal is built where the entity is, at
+# y 70 or more, on an obsidian ledge with the air cleared in front of it.
+scene portal_platform
+fill -18 64 -18 -18 127 18 1 0
+fill -16 64 -18 -16 127 18 1 0
+fill -14 64 -18 -14 127 18 1 0
+fill -12 64 -18 -12 127 18 1 0
+fill -10 64 -18 -10 127 18 1 0
+fill -8 64 -18 -8 127 18 1 0
+fill -6 64 -18 -6 127 18 1 0
+fill -4 64 -18 -4 127 18 1 0
+fill -2 64 -18 -2 127 18 1 0
+fill 0 64 -18 0 127 18 1 0
+fill 2 64 -18 2 127 18 1 0
+fill 4 64 -18 4 127 18 1 0
+fill 6 64 -18 6 127 18 1 0
+fill 8 64 -18 8 127 18 1 0
+fill 10 64 -18 10 127 18 1 0
+fill 12 64 -18 12 127 18 1 0
+fill 14 64 -18 14 127 18 1 0
+fill 16 64 -18 16 127 18 1 0
+fill 18 64 -18 18 127 18 1 0
+fill -18 64 -18 18 127 -18 1 0
+fill -18 64 -16 18 127 -16 1 0
+fill -18 64 -14 18 127 -14 1 0
+fill -18 64 -12 18 127 -12 1 0
+fill -18 64 -10 18 127 -10 1 0
+fill -18 64 -8 18 127 -8 1 0
+fill -18 64 -6 18 127 -6 1 0
+fill -18 64 -4 18 127 -4 1 0
+fill -18 64 -2 18 127 -2 1 0
+fill -18 64 0 18 127 0 1 0
+fill -18 64 2 18 127 2 1 0
+fill -18 64 4 18 127 4 1 0
+fill -18 64 6 18 127 6 1 0
+fill -18 64 8 18 127 8 1 0
+fill -18 64 10 18 127 10 1 0
+fill -18 64 12 18 127 12 1 0
+fill -18 64 14 18 127 14 1 0
+fill -18 64 16 18 127 16 1 0
+fill -18 64 18 18 127 18 1 0
+box -20 60 -20 20 90 20
+portal 0.5 64.0 0.5 10.0

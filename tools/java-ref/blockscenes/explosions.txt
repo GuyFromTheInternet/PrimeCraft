@@ -1,0 +1,106 @@
+# Explosions (WP11b): TNT in stone, in dirt under sand, by water, next to other TNT, with entities in reach, a creeper
+# by a player and a wolf, blasts with fire, and a fireball flying into the ground. Each scene compares the blocks
+# blown, the drops and other entities (with "entities": their motion and health), the sounds, the particles and block
+# changes where printed, and the level random's state after ("rand").
+
+# TNT's blast inside stone, where its block was (a blast in a solid block hardly gets out of it): the rays, the drops,
+# the bang and the smoke.
+scene explode_stone
+box -9 51 -9 9 69 9
+fill 0 58 0 0 58 0 0 0
+particles
+explode 0.5 58.5 0.5 4.0 0
+particles
+entities
+rand
+ticks 3
+rand
+
+# Dirt under sand: the sand above the crater falls in.
+scene explode_dirt_sand
+box -9 54 -9 9 72 9
+fill -4 59 -4 4 63 4 3 0
+fill -4 64 -4 4 67 4 12 0
+fill 0 61 0 0 61 0 0 0
+explode 0.5 61.5 0.5 4.0 0
+entities
+ticks 30
+entities
+rand
+
+# Beside calm water, which the rays do not pass and which then flows into the crater.
+scene explode_water
+box -9 54 -9 9 70 9
+fill 2 60 -3 6 63 3 9 0
+explode 0.5 61.5 0.5 4.0 0
+ticks 30
+rand
+
+# TNT round the blast is primed with short fuses and goes off in turn.
+scene explode_tnt_chain
+box -12 54 -12 12 70 12
+set 3 64 0 46 0
+set -3 64 1 46 0
+set 0 64 3 46 0
+set 1 63 -2 46 0
+set 6 64 6 46 0
+explode 0.5 64.5 0.5 4.0 0
+entities
+ticks 45
+entities
+rand
+
+# Mobs, a player, items and a minecart in reach: damage, push, items destroyed, deaths.
+scene explode_entities
+box -9 58 -9 9 70 9
+difficulty 2
+player 5.5 64.0 0.5
+mob Pig -2.5 64.0 1.5 0.0
+mob Zombie 0.5 64.0 -3.5 90.0
+mob Sheep 4.5 64.0 4.5 0.0
+mob Creeper -4.5 64.0 -4.5 0.0
+drop 1.5 64.5 1.5 4 10 0
+drop -1.5 64.5 -0.5 264 1 0
+cart 0.5 64.0 5.5 0.0 0.0
+entities
+explode 0.5 64.5 0.5 4.0 0
+entities
+ticks 20
+entities
+rand
+
+# A creeper (id 2) goes off by a player, a wolf and a chicken: damage from a monster, scaled by the difficulty.
+scene explode_creeper
+box -9 58 -9 9 70 9
+difficulty 3
+player 2.5 64.0 0.5
+mob Creeper 0.5 64.0 0.5 0.0
+mob Wolf -1.5 64.0 2.5 0.0
+mob Chicken 0.5 64.0 3.5 0.0
+entities
+explodeby 2 3.0 0
+entities
+ticks 10
+entities
+rand
+
+# Blasts with fire, on a floor of planks. b1.7.3 sets fire in a third of the empty blown places over solid blocks,
+# then clears every blown place, fire too, so no fire is left; the block changes show it set and cleared.
+scene explode_fire
+box -9 58 -9 9 72 9
+fill -6 64 -6 6 64 6 5 0
+changes
+explode 0.5 65.5 0.5 1.0 1
+explode -3.5 65.5 3.5 5.0 1
+changes
+entities
+ticks 5
+rand
+
+# A fireball with no owner falls into the grass and blows up with fire.
+scene explode_fireball
+box -9 58 -9 9 75 9
+fireball 0.5 70.5 0.5 0.0 -1.0 0.0
+ticks 30
+entities
+rand

@@ -150,7 +150,7 @@ impl Button {
     /// `renderBg(minecraft, xm, ym)`: a slider's handle, which follows the mouse while held.
     fn render_bg(&mut self, mc: &mut Play, g: &mut GuiGraphics<'_>, xm: i32, _ym: i32) {
         if let ButtonKind::Slide { .. } = self.kind {
-            slide_button::render_bg(self, mc.slider_options(), g, xm);
+            slide_button::render_bg(self, &mut mc.slider_options(), g, xm);
         }
     }
 
@@ -166,7 +166,7 @@ impl Button {
     pub fn clicked(&mut self, mc: &mut Play, mx: i32, my: i32) -> bool {
         let on = self.active && mx >= self.x && my >= self.y && mx < self.x + self.w && my < self.y + self.h;
         if on && matches!(self.kind, ButtonKind::Slide { .. }) {
-            slide_button::clicked(self, mc.slider_options(), mx);
+            slide_button::clicked(self, &mut mc.slider_options(), mx);
         }
         on
     }
