@@ -47,6 +47,16 @@ A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
 each one when the second package merges. Open now, from the packages of wave 3 running together:
+- **Being closed by WP13's follow-up round** (WP13 merged first, so that the game is on main sooner): WP05 + WP13
+  and WP06 + WP13 below.
+- **WP13 + WP17 + WP18** (WP17's round): the client draws its frame through WP17's `GameRenderer`, which absorbs
+  WP13's interim `Drawing::draw` in `crates/client/src/game.rs`, with the entities, the hand, the block outline and
+  cracks, and WP18's particles and weather; `Play` ticks the particles at WP13's `// WP18:` marks.
+- **WP09 + WP11, WP11b + WP11, WP11 + WP13** (close at WP11's merge): population and the tree grower on the server's
+  levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them; what the
+  client expects of the server (docs/reports/WP13.md, "WP11").
+- **WP13 + WP22** (close at WP22's merge): the client's `// WP22:` marks in `connection/mod.rs`, `local_player.rs`
+  and `gamemode/mod.rs`.
 - **WP05 + WP13** (close at WP13's merge): the client's `BlockEntityData` and `SignUpdate` handlers, marked
   `// WP05:`, fill WP05's block entities (`SignBlockEntity::messages` and the rest).
 - **WP05 + WP17** (close at WP17's merge): the sign, mob spawner and piston piece renderers read WP05's block
@@ -73,7 +83,13 @@ each one when the second package merges. Open now, from the packages of wave 3 r
   - the 4096² shadow map could be drawn only when the sun, the camera's anchor or a caster moves: 0.34 ms a frame,
     with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
 - **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
-  entry points are wired into the frame.
+  entry points are wired into the frame (WP17's round, above).
+
+Closed at WP18's merge:
+- **WP05 + WP18:** the cobweb holds the chips that fly into it, and flowing water carries floating leaves; both are
+  held to the JVM by `particle_parity`.
+- **WP16 + WP18:** the particles, the rain and the snow are lit by the world's light; the pictures match the Java
+  frames' brightness (docs/reports/WP18.md, "At the merge with main").
 
 Closed at WP06's merge:
 - **WP05 + WP06:**
@@ -157,18 +173,19 @@ Closed at WP02's merge:
 | WP08 | light engine | done |
 | WP09 | population, features, Konsent | in progress (started at WP05's merge) |
 | WP10 | storage | done |
-| WP11 | server | wave 4 |
+| WP11 | server | in progress (started at WP13's merge; explosions, spawning and portals split off as WP11b) |
+| WP11b | explosions, mob spawning, portals | in progress (started at WP13's merge) |
 | WP12 | protocol | done |
-| WP13 | client play | in progress (started at WP12's merge) |
+| WP13 | client play | done (a follow-up round closes its joins with WP05 and WP06) |
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
 | WP16 | world light and shadows | done |
-| WP17 | entity, item and hand rendering | in progress (wave 3) |
-| WP18 | weather and particles | in progress (wave 3) |
+| WP17 | entity, item and hand rendering | in progress (wave 3; now also the client's whole frame) |
+| WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
 | WP19 | interface | wave 4 |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
-| WP22 | stats and achievements | next: can start, WP06 is merged |
+| WP22 | stats and achievements | in progress (started at WP06's merge) |
 | WP23 | Java's Math.sin and Math.cos | done |
 | WP24 | b1.7.3's light for exact runs | done |
 
@@ -631,6 +648,24 @@ From WP06 (docs/reports/WP06.md, "For WP11"):
 - **Exact runs:** a scripted singleplayer session in exact mode gives the same world hash after N ticks as the Java
   game's harness running the same script.
 - **Load:** the bot load test of RESEARCH.md §8 (100 bots) holds 20 TPS, with p99 tick time reported.
+
+---
+
+## WP11b: explosions, mob spawning, portals
+
+Split off from WP11 at WP13's merge, so that two agents build the server side at once.
+
+**Needs:** WP05, WP07. **Owns:** `pc_world::level::{explosion, mob_spawner, portal_forcer}`.
+
+**Delivers**
+- `Explosion`, both halves (`explode` and `finalizeExplosion`), behind `Level::explode`; the client's Explode packet
+  runs it as b1.7.3's client did;
+- `MobSpawner`: natural spawning each tick and the spawning while players sleep;
+- `PortalForcer`: finding or building the portal on arrival.
+
+WP11's `ServerLevel` and `ServerPlayers` call them where Java's server did.
+
+**Acceptance:** explosions, spawning ticks and portal arrivals match JVM dumps, with seeded randoms.
 
 ---
 

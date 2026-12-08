@@ -70,6 +70,13 @@ The client predicts only what b1.7.3's multiplayer client predicted: its own pla
 server, as b1.7.3 did. Everything else it draws comes from the server, interpolated between ticks the way b1.7.3's
 multiplayer client interpolates.
 
+**The game's folder** holds the worlds (`saves/`), the stats (`stats/`), the options and the player's pack. It is
+found as Java's `Minecraft.getWorkingDirectory` found its own, with the name `primecraft` in place of `minecraft`:
+`%APPDATA%\.primecraft` on Windows, `~/.primecraft` on Linux, `~/Library/Application Support/primecraft` on macOS.
+`--game-dir` overrides it, as the harness's `setWorkingDirectory` did. It is not Java's `.minecraft`, so the port
+never writes into the Java game's saves. The client finds it (`pc_client::game_dir`) and gives the integrated server
+its world folder.
+
 ## Threads
 
 **The game's process**
