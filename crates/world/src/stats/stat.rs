@@ -85,6 +85,15 @@ pub struct Stat {
     pub kind: StatKind,
 }
 
+/// Java compared stats by identity; ids are unique, so the same stat is the same id.
+impl PartialEq for Stat {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+    }
+}
+
+impl Eq for Stat {}
+
 impl Stat {
     /// A stat before `register()`, which fills in its map id.
     pub(crate) fn new(id: i32, name: StatName, value_format: StatValueFormat, kind: StatKind) -> Self {

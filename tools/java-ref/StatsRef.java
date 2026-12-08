@@ -55,9 +55,11 @@ import net.minecraft.stats.Stats;
  * formats: each value format on chosen and random values. Stat's DecimalFormat takes its decimal separator from the
  * machine's locale, so this runs under en_US and under ru_RU ("1.50 km" and "1,50 km").
  *
- * files: SaltedMD5 on strings; PlayerStats.toJson on maps in a chosen order; PlayerStats.parse on good and bad
- * files; and the real PlayerStats and StatsSyncher on a folder under the given one: a player awards stats and saves,
- * and a second start loads them back with a stats file beside them.
+ * files: SaltedMD5 on strings ("md5 salt text hash", in hex); PlayerStats.toJson on maps in a chosen order ("json
+ * name sessionid id:count,... file"); PlayerStats.parse on good and bad files ("parse file result", the result being
+ * "null", "throws <exception>" or "map id=count ..." by id); and the real PlayerStats and StatsSyncher on a folder
+ * under the given one: a player awards stats and saves, and a second start finds the saved file and a stats file in
+ * the working folder under its old, capitalised names, loads them, awards more and saves again.
  */
 public class StatsRef {
     static final StringBuilder out = new StringBuilder();
@@ -242,8 +244,12 @@ public class StatsRef {
 
     static void json(String name, String sid, LinkedHashMap<Stat, Integer> map) {
         String json = PlayerStats.toJson(name, sid, map);
+        StringBuilder entries = new StringBuilder();
+        for (Map.Entry<Stat, Integer> e : map.entrySet()) {
+            entries.append(entries.length() == 0 ? "" : ",").append(e.getKey().id).append(':').append(e.getValue());
+        }
         out.append("json ").append(name == null ? "-" : hex(name)).append(' ').append(sid == null ? "-" : hex(sid))
-            .append(' ').append(hex(json)).append('\n');
+            .append(' ').append(entries.length() == 0 ? "-" : entries).append(' ').append(hex(json)).append('\n');
     }
 
     static byte[] read(File f) throws Exception {
@@ -380,6 +386,17 @@ public class StatsRef {
         parse("{\"checksum\":\"" + empty + "\",\"stats-change\":[]}");
         parse("{\"stats-change\":[{\"2020\":-0}],\"checksum\":\"" + new SaltedMD5("local").hash(Stats.getStat(2020).mapId + ",0,") + "\"}");
         parse("{\"stats-change\":[{\"5242880\":1, \"x\":2}],\"checksum\":\"" + new SaltedMD5("local").hash(Stats.getStat(5242880).mapId + ",1,") + "\"}");
+        // Which field of an object comes first: only "2020" is a number, so the result says whether it was first.
+        for (int size : new int[] {2, 3, 4, 5, 6, 7, 8, 12, 13, 14, 25}) {
+            for (int at : new int[] {0, size / 2, size - 1}) {
+                StringBuilder fields = new StringBuilder();
+                for (int i = 0, k = 0; i < size; i++) {
+                    fields.append(i == 0 ? "" : ",");
+                    fields.append(i == at ? "\"2020\":5" : "\"k" + (k++ * 7) + "\":1");
+                }
+                parse("{\"stats-change\":[{" + fields + "}],\"checksum\":\"" + sum + "\"}");
+            }
+        }
 
         // The real PlayerStats and StatsSyncher: a first start awards and saves.
         deleteTree(base);

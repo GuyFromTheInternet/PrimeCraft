@@ -7,6 +7,7 @@
 pub mod app;
 pub mod config;
 pub mod game;
+pub mod stats;
 pub mod timer;
 
 pub use app::{run_offscreen, run_windowed};
