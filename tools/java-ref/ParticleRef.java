@@ -68,7 +68,8 @@ import net.minecraft.world.phys.Vec3;
  * and a row of blocks to break), the wind gusting and turning, and every kind of particle made in it by name, as
  * LevelRenderer.addParticle makes them, beside the camera; blocks broken into chips and knocked by blows. The script
  * is printed as it runs, for the Rust test to replay: each tick a hash of every particle's state, and every
- * particle's place, motion, age and size on some ticks.
+ * particle's place, motion, age and size on some ticks. Then a layer filled to its cap, a cobweb's chips held in it,
+ * and falling leaves carried off by a stream.
  *
  * weather: the wind in the open at sampled points and times; LocalWind round the test world's buildings for eight
  * ways of the wind; GameRenderer.tickRain's splashes and sounds round four places; renderWeather's rain streaks, read
@@ -874,7 +875,7 @@ public class ParticleRef {
         }
     }
 
-    /** Chips of a cobweb, which stick in it (WebTile.entityInside): pc-world's web holds entities once WP05 lands. */
+    /** Chips of a cobweb, which stick in it (WebTile.entityInside). */
     static void web() throws Exception {
         level = buildLevel(0, 0);
         Wind wind = new Wind();
@@ -891,6 +892,38 @@ public class ParticleRef {
             tickWind(wind, 0.4F, 1.2F);
             engine.tick();
             tickLine(tick, engine, tick <= 3 || tick == 12);
+        }
+    }
+
+    /**
+     * Falling leaves come down on a stream and float off along it: the water pushes what is in it along its flow
+     * (Level.checkAndHandleWater, LiquidTile.handleEntityInside).
+     */
+    static void stream() throws Exception {
+        level = buildLevel(0, 0);
+        Wind wind = new Wind();
+        engine = engine(level, wind);
+        mc.particleEngine = engine;
+        renderer = levelRenderer(level);
+        level.addListener(new Listener(renderer));
+        resetRandoms();
+        line("stream");
+        // A channel cut into the grass at z 22, from its source at x -24 eastwards, a step shallower each block.
+        for (int i = 0; i < 8; i++) {
+            line("set", -24 + i, 63, 22, 8, i);
+            level.setTileAndDataRaw(-24 + i, 63, 22, 8, i);
+        }
+
+        moveCamera(-20.5, 65.62, 18.5);
+        for (int i = 0; i < 6; i++) {
+            spawn("leaf", -23.3 + i * 0.7, 64.1, 22.5 + jitter(0.2), 0.0, 0.0, 0.0);
+        }
+
+        for (int tick = 1; tick <= 80; tick++) {
+            line("wind", 0.15F, 2.0F);
+            tickWind(wind, 0.15F, 2.0F);
+            engine.tick();
+            tickLine(tick, engine, tick % 10 == 0);
         }
     }
 
@@ -1219,6 +1252,7 @@ public class ParticleRef {
                 particles();
                 cap();
                 web();
+                stream();
                 break;
             case "weather":
                 wind();

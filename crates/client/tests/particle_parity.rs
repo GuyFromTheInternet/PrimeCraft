@@ -1,7 +1,7 @@
 //! The particles and the weather against the Java game: every kind of particle made by name in a test world, ticking
-//! in a gusting wind, tick by tick; blocks broken into chips and knocked by blows; the 4000 cap of a layer; the wind
-//! in the open and round buildings (LocalWind); the rain's splashes, sounds and streaks; and SnowFall's map of columns
-//! and its flakes' motion.
+//! in a gusting wind, tick by tick; blocks broken into chips and knocked by blows; the 4000 cap of a layer; a
+//! cobweb's chips held in it; falling leaves carried off by a stream; the wind in the open and round buildings
+//! (LocalWind); the rain's splashes, sounds and streaks; and SnowFall's map of columns and its flakes' motion.
 //!
 //! Regenerate the data with (see tools/java-ref/ParticleRef.java and tools/java-ref/agent/EntityRefAgent.java):
 //!
@@ -463,13 +463,7 @@ fn particles(atlas: &TextureAtlas, m: &mut Mismatches) {
                     "the made-up block atlas differs: nothing else can match"
                 );
             }
-            "web" if !web_holds() => {
-                // WP05: chips stick in a cobweb (WebTile.entityInside) once pc-world's web holds what is in it. Until
-                // then this scene cannot match, and is left out.
-                eprintln!("the cobweb scene is left out: pc-world's web does not hold entities yet (WP05)");
-                return;
-            }
-            "cap" | "web" => {
+            "cap" | "web" | "stream" => {
                 randoms::set_exact(true);
                 level = build_level(0, 0);
                 engine = ParticleEngine::new(None);
@@ -543,15 +537,6 @@ fn particles(atlas: &TextureAtlas, m: &mut Mismatches) {
             _ => panic!("unknown line {line}"),
         }
     }
-}
-
-/// Whether pc-world's cobweb holds what is in it, as `WebTile.entityInside` does (`makeStuckInWeb`).
-fn web_holds() -> bool {
-    let mut level = Level::new(LevelInfo::new(42, "web"), DimensionKind::Normal);
-    let mut probe = pc_client::particle::PlainParticle::new(EntityId(FIRST_ID), 0.5, 64.5, 0.5, 0.0, 0.0, 0.0);
-    let web = pc_world::block::blocks().block(pc_world::ids::block::WEB);
-    web.entity_inside(&mut level, 0, 64, 0, &mut probe);
-    pc_world::entity::Entity::base(&probe).hovered
 }
 
 // ---- Weather -------------------------------------------------------------------------------------------------------
