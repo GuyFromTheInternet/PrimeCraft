@@ -6,6 +6,7 @@
 //! thread in the client's process ([`start_integrated`]); the dedicated server runs it alone ([`run_dedicated`]).
 
 pub mod chunk_cache;
+pub mod command;
 pub mod dedicated;
 pub mod hub;
 pub mod integrated;
@@ -17,6 +18,8 @@ pub mod server_game_mode;
 pub mod server_level;
 pub mod server_level_listener;
 pub mod server_player;
+pub mod server_players;
+pub mod server_properties;
 pub mod stats;
 pub mod tracker;
 

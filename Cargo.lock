@@ -1695,6 +1695,7 @@ dependencies = [
 name = "pc-server"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "crossbeam-channel",
  "parking_lot",
  "pc-core",
@@ -1864,7 +1865,6 @@ dependencies = [
  "anyhow",
  "mimalloc",
  "pc-core",
- "pc-protocol",
  "pc-server",
  "tracing",
  "tracing-subscriber",

@@ -15,13 +15,16 @@
 //! multiplayer client, so the player still moves, digs and uses items through the packets.
 
 use crate::chunk_cache::{CacheKind, ServerChunkCache, ensure_at};
+use crate::command::{CommandIssuer, QueuedCommand};
 use crate::hub::{Hub, HubPlayer, HubRef, dim_index};
-use crate::net::{AcceptAll, LoggedIn, LoginCheck, PendingConnection};
+use crate::net::{AcceptAll, LoggedIn, LoginCheck, LoginRequest, LoginVerdict, PendingConnection};
 use crate::player_view_map::ChunkWork;
 use crate::server_level::ServerLevel;
 use crate::server_player::{PlayerRules, ServerPlayer, send_chunk};
+use crate::server_players::PlayerLists;
+use crate::server_properties::ServerProperties;
 use crate::stats::Stats;
-use crossbeam_channel::Receiver;
+use crossbeam_channel::{Receiver, Sender};
 use pc_core::EntityId;
 use pc_core::pos::BlockPos;
 use pc_core::pos::ChunkPos;
@@ -149,6 +152,14 @@ pub struct MinecraftServer {
     shared_at: usize,
     /// Singleplayer: the level the player is in, the one that runs. b1.7.3's single-player game had one level at a time.
     active: usize,
+    /// The dedicated server's lists of banned players and addresses, operators and the white-listed.
+    pub lists: Option<PlayerLists>,
+    /// The dedicated server's `server.properties`, which the white-list command writes to.
+    pub properties: Option<ServerProperties>,
+    /// `pendingCommands`: from the console's thread and from operators, run at the end of a tick.
+    commands: (Sender<QueuedCommand>, Receiver<QueuedCommand>),
+    /// The `stop` command was given: the loop ends after this tick.
+    stop_requested: bool,
 }
 
 impl MinecraftServer {
@@ -215,6 +226,10 @@ impl MinecraftServer {
             spawner: MobSpawner::new(),
             shared_at: 0,
             active: 0,
+            lists: None,
+            properties: None,
+            commands: crossbeam_channel::unbounded(),
+            stop_requested: false,
         };
         if server.options.kind == ServerKind::Dedicated || start_dimension == -1 {
             server.add_nether();
@@ -314,6 +329,87 @@ impl MinecraftServer {
         self.login_check = check;
     }
 
+    /// The dedicated server's files: its settings and its lists of names, which decide who may log in and who is an
+    /// operator.
+    pub fn set_files(&mut self, properties: ServerProperties, lists: PlayerLists) {
+        self.properties = Some(properties);
+        self.lists = Some(lists);
+        self.refresh_ops();
+    }
+
+    /// `queueCommand(command, issuer)`.
+    pub fn queue_command(&self, command: impl Into<String>, issuer: CommandIssuer) {
+        let _ = self.commands.0.send(QueuedCommand::new(command, issuer));
+    }
+
+    /// Where another thread (the console) queues its commands.
+    pub fn command_sender(&self) -> Sender<QueuedCommand> {
+        self.commands.0.clone()
+    }
+
+    /// `runCommands()`: the commands queued so far, in order. One that fails as Java's threw leaves the rest for the
+    /// next tick.
+    pub fn run_commands(&mut self) {
+        while let Ok(queued) = self.commands.1.try_recv() {
+            if let Err(e) = crate::command::handle(self, queued) {
+                tracing::warn!("Unexpected exception while parsing console command: {}", e.0);
+                break;
+            }
+        }
+    }
+
+    /// `stop()`, as the command gives it: the loop ends after this tick.
+    pub fn request_stop(&mut self) {
+        self.stop_requested = true;
+    }
+
+    /// Whether the `stop` command was given.
+    pub fn stop_requested(&self) -> bool {
+        self.stop_requested
+    }
+
+    /// How the loop keeps up.
+    pub fn stats(&self) -> &Stats {
+        &self.stats
+    }
+
+    /// Marks the players on the operators' list as operators, and only them. Singleplayer's player always is one.
+    pub fn refresh_ops(&mut self) {
+        let integrated = self.is_integrated();
+        let mut hub = self.hub.lock();
+        for p in &mut hub.players {
+            p.op = integrated || self.lists.as_ref().is_some_and(|l| l.is_op(&p.name));
+        }
+    }
+
+    /// The connection of the player of that name on now, in any case: the first, or (`last`) the last.
+    pub fn connection_named(&self, name: &str, last: bool) -> Option<usize> {
+        let mut found =
+            self.connections.iter().enumerate().filter(|(_, c)| !c.gone && c.name.eq_ignore_ascii_case(name));
+        if last { found.next_back() } else { found.next() }.map(|(i, _)| i)
+    }
+
+    /// `savePlayers()`: each player's file.
+    pub fn save_players(&mut self) {
+        for i in 0..self.connections.len() {
+            let c = &self.connections[i];
+            if !c.gone && !self.is_integrated() {
+                let (id, name, li) = (c.id, c.name.clone(), self.level_index(c.dimension));
+                self.save_player(li, id, &name);
+            }
+        }
+    }
+
+    /// Every level saved, as `save-all` does: `level.dat` and the chunks, written out before it returns.
+    pub fn save_all_levels(&mut self) {
+        for i in 0..self.levels.len() {
+            self.share_with(i);
+            let level = &mut self.levels[i];
+            level.save(true, self.storage.as_deref_mut());
+            level.cache.flush();
+        }
+    }
+
     /// The ticks a connection has to log in; b1.7.3's 600 unless changed (tests).
     pub fn set_login_timeout(&mut self, ticks: u32) {
         self.login_timeout = ticks;
@@ -342,7 +438,7 @@ impl MinecraftServer {
     pub fn run(mut self, stop: &AtomicBool) {
         tracing::info!("server started: world \"{}\", seed {}", self.options.settings.name, self.options.settings.seed);
         let mut next_tick = Instant::now();
-        while !stop.load(Ordering::Acquire) {
+        while !stop.load(Ordering::Acquire) && !self.stop_requested {
             let now = Instant::now();
             if now < next_tick && !self.all_players_sleeping() {
                 std::thread::sleep(next_tick - now);
@@ -432,7 +528,7 @@ impl MinecraftServer {
                 hub.trackers[d].tick(&mut level.level, &hub.players);
             }
         }
-        // WP11: console and operator commands (`runCommands`).
+        self.run_commands();
 
         if self.tick_count.is_multiple_of(20) {
             // PrimeCraft's keep-alive: b1.7.3's server meant to send one every second, but its counter never moved.
@@ -507,8 +603,14 @@ impl MinecraftServer {
             self.pending.push(PendingConnection::with_timeout(link, self.login_timeout));
         }
         let mut logged_in = Vec::new();
+        let (lists, extra) = (&self.lists, &mut self.login_check);
+        // `login`: the lists first, then whatever else was asked for.
+        let mut check = |r: &LoginRequest| match lists.as_ref().map(|l| l.check(r)) {
+            Some(LoginVerdict::Refuse(reason)) => LoginVerdict::Refuse(reason),
+            _ => extra.check(r),
+        };
         for pending in &mut self.pending {
-            if let Some(l) = pending.tick(&mut *self.login_check) {
+            if let Some(l) = pending.tick(&mut check) {
                 logged_in.push(l);
             }
         }
@@ -581,6 +683,7 @@ impl MinecraftServer {
             self.hub.lock().send_to_all(ClientboundPacket::Chat { message: format!("§e{username} joined the game.") });
         }
         self.connections.push(Connection { id, name: username.clone(), link: link.clone(), dimension, gone: false });
+        let op = self.is_integrated() || self.lists.as_ref().is_some_and(|l| l.is_op(&username));
         self.hub.lock().players.push(HubPlayer {
             id,
             name: username,
@@ -593,7 +696,7 @@ impl MinecraftServer {
             z_view: 0.0,
             unsent_chunks: Vec::new(),
             visible_chunks: Default::default(),
-            op: self.is_integrated(),
+            op,
         });
         self.player_joined(li, player);
         self.send_near_chunks(li, id);

@@ -1853,6 +1853,13 @@ impl Level {
         self.info.time = time;
     }
 
+    /// `setTimeAndMoveTicks(time)`: the clock jumps, and the waiting block ticks with it, so each stays as far off.
+    pub fn set_time_and_move_ticks(&mut self, time: i64) {
+        let by = time - self.info.time;
+        self.scheduled_ticks.shift(by);
+        self.set_time(time);
+    }
+
     /// PrimeCraft's `getTickTime`: the clock less what fast time added, for what goes at the pace of the ticks.
     pub fn get_tick_time(&self) -> i64 {
         self.info.time - self.skipped_ticks

@@ -7,6 +7,7 @@
 //! Singleplayer ([`ServerKind::Integrated`](crate::server::ServerKind)) checks nothing of the player's moves, as the
 //! single-player game had no server to check them: no kicks, no putting the player back. The spawn is not protected.
 
+use crate::command::CommandIssuer;
 use crate::player_view_map::tile_update;
 use crate::server::MinecraftServer;
 use crate::server_level::ServerLevel;
@@ -616,8 +617,12 @@ pub fn acceptable_letter(c: char) -> bool {
     !c.is_control() && c != '§'
 }
 
-/// `handleChat(packet)`.
+/// `handleChat(packet)`. Singleplayer's chat went nowhere: b1.7.3's single-player `LocalPlayer.chat` did nothing, so
+/// its server neither shows a line nor runs a command.
 fn handle_chat(server: &mut MinecraftServer, i: usize, message: &str) {
+    if server.is_integrated() {
+        return;
+    }
     if message.chars().count() > 100 {
         server.disconnect(i, "Chat message too long");
         return;
@@ -666,7 +671,8 @@ fn run_chat_command(server: &mut MinecraftServer, i: usize, name: &str, message:
     } else if is_op(server, i) {
         let command = &message[1..];
         tracing::info!("{name} issued server command: {command}");
-        // WP11: the command queue (`queueCommand`), with this player as the issuer.
+        let issuer = CommandIssuer::Player { id: server.connections[i].id, name: name.to_owned() };
+        server.queue_command(command, issuer);
     } else {
         tracing::info!("{name} tried command: {}", &message[1..]);
     }

@@ -13,6 +13,7 @@ pc-world.workspace = true
 pc-worldgen.workspace = true
 pc-storage.workspace = true
 pc-protocol.workspace = true
+chrono.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 rayon.workspace = true
