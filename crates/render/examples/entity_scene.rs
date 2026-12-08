@@ -445,6 +445,9 @@ fn main() -> Result<(), Error> {
     std::fs::write(&out_path, encode_png(&image))?;
     let _ = mth::floor_f64(x);
     println!("wrote {out_path} ({width}x{height}): {} entities in the level", level.entities.order.len());
+    if frames > 0 && shadows {
+        println!("sun shadow, smoothed over the frames: {}", sun_shadow.gather_stats());
+    }
     Ok(())
 }
 
