@@ -57,8 +57,9 @@ pub enum MissingChunks {
     Air,
 }
 
-/// Reads a chunk from storage, or `None` to generate it (`ServerChunkCache.load`).
-pub type ChunkLoader = Box<dyn FnMut(&Level, i32, i32) -> Option<Box<LevelChunk>> + Send>;
+/// Reads a chunk from storage, or `None` to generate it (`ServerChunkCache.load`). It takes the level mutably: a
+/// stored chunk's entities go into the level's arena as it is read (`pc_storage::chunk::finish_load`).
+pub type ChunkLoader = Box<dyn FnMut(&mut Level, i32, i32) -> Option<Box<LevelChunk>> + Send>;
 
 /// A dimension's level source with its state between calls. See the module docs.
 pub struct LevelGenerator {

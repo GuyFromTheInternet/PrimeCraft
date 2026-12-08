@@ -86,6 +86,9 @@ pub trait SavedDataStore: Send {
 
     /// `getNextSavedDataId(id)`: the next number for `id` (0 first), counted in `data/idcounts.dat`.
     fn get_next_saved_data_id(&mut self, id: &str) -> i32;
+
+    /// `save()`: writes the data that changed (the level's save, `saveLevelData`). A store without files keeps it.
+    fn save_all(&mut self) {}
 }
 
 /// A store that only holds its data, with no files: Java's `SavedDataStorage` made without a level storage (the
