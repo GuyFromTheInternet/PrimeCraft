@@ -25,5 +25,6 @@ pub mod material;
 pub mod pathfinder;
 pub mod progress;
 pub mod saved_data;
+pub mod shared_constants;
 pub mod stats;
 pub mod synth;
