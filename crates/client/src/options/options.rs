@@ -514,8 +514,8 @@ impl Options {
                 return;
             }
         };
-        // `FileReader`: the machine's charset, UTF-8 since JDK 18; bad bytes become U+FFFD.
-        let text = String::from_utf8_lossy(&bytes).into_owned();
+        // `FileReader`: the machine's charset, UTF-8 since JDK 18; bad bytes become U+FFFD as Java's decoder makes them.
+        let text = pc_core::java::decode_utf8(&bytes);
         for line in self.load_text(&text) {
             tracing::info!("Skipping bad option: {line}");
         }

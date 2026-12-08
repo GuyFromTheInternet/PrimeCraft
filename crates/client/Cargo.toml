@@ -20,6 +20,8 @@ thiserror.workspace = true
 tracing.workspace = true
 winit.workspace = true
 wgpu.workspace = true
+chrono.workspace = true                        # local time: screenshot names, crash reports, the world list's dates
+png.workspace = true                           # writes screenshots
 
 [dev-dependencies]
 flate2.workspace = true                        # the parity data is gzipped
