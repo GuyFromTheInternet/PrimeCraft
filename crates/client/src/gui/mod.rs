@@ -24,6 +24,7 @@ pub mod gui_component;
 pub mod gui_graphics;
 pub mod gui_message;
 pub mod in_bed_screen;
+pub mod inventory;
 pub mod pause_screen;
 pub mod receiving_level_screen;
 pub mod screen;
@@ -50,6 +51,11 @@ pub fn screen_for(kind: play::Screen) -> Box<dyn Screen> {
         play::Screen::Death => Box::new(death_screen::DeathScreen::default()),
         play::Screen::InBed => Box::new(in_bed_screen::InBedScreen::default()),
         play::Screen::Chat => Box::new(chat_screen::ChatScreen::default()),
+        play::Screen::Inventory => Box::new(inventory::inventory_screen::InventoryScreen::default()),
+        play::Screen::Container => Box::new(inventory::container_screen::ContainerScreen::default()),
+        play::Screen::Crafting => Box::new(inventory::crafting_screen::CraftingScreen::default()),
+        play::Screen::Furnace => Box::new(inventory::furnace_screen::FurnaceScreen::default()),
+        play::Screen::Trap => Box::new(inventory::trap_screen::TrapScreen::default()),
         play::Screen::Disconnected { title, reason, detail } => {
             Box::new(disconnected_screen::DisconnectedScreen::new(title, reason, detail))
         }
