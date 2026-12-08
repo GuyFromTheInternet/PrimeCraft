@@ -252,6 +252,9 @@ impl Level {
         explosion.explode(self, source);
         let particles = self.explosion_particles;
         explosion.add_particles(self, particles);
+        // WP11: the server's listener sends `ExplodePacket(x, y, z, r, toBlow)` to the players within 64 blocks in
+        // this dimension (`ServerLevel.explode`'s `sendToAllNear`), and a dedicated server's level sets
+        // `explosion_particles` to false.
         if !self.listeners_mut().is_empty() {
             let to_blow = explosion.blocks();
             for l in self.listeners_mut() {
