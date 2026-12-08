@@ -4,6 +4,7 @@
 //! In Java these belonged to the block objects, shared by every level of the process (the overworld and the Nether
 //! drew from the same chest random). Here each level has its own. WP05 uses them as it ports the behaviour.
 
+use crate::block_entity::BlockEntity;
 use crate::chunk::TilePosMap;
 use pc_core::{JavaRandom, randoms};
 
@@ -26,6 +27,9 @@ pub struct BlockRuntime {
     pub furnace_randoms: [JavaRandom; 2],
     /// `FurnaceTile.noDrop`: set while a furnace swaps lit and unlit, so its contents stay.
     pub furnace_no_drop: bool,
+    /// The block entity a furnace let go of while `furnace_no_drop` was set, for `setLit` to put back (Java's `setLit`
+    /// held it in a local variable).
+    pub furnace_kept: Option<Box<dyn BlockEntity>>,
     /// `NotGateTile.recentToggles`: torches that burn out when toggled too often.
     pub not_gate_recent_toggles: Vec<NotGateToggle>,
     /// `PistonBaseTile.moving` of the sticky and the normal piston, in that order.
@@ -54,6 +58,7 @@ impl BlockRuntime {
             dispenser_random: randoms::create(0x4449535054),
             furnace_randoms: [randoms::next(0x46), randoms::next(0x46)],
             furnace_no_drop: false,
+            furnace_kept: None,
             not_gate_recent_toggles: Vec::new(),
             piston_moving: [false; 2],
             dust_should_signal: true,

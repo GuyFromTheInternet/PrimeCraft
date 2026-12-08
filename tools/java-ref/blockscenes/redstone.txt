@@ -1,0 +1,74 @@
+# Redstone: a torch tower switched by a lever, a wire network with branches and repeaters of each delay, a piston
+# powered only from two blocks up (quasi-connectivity), and a torch wired into its own block that burns out.
+scene redstone
+box -14 60 -14 14 74 14
+# the tower
+fill 0 64 0 0 64 0 1 0
+lights
+set 0 65 0 76 5
+set 0 66 0 1 0
+set 0 67 0 76 5
+set 0 68 0 1 0
+set 0 69 0 76 5
+set -1 64 0 69 2
+# the network: a floor lever, wire east with a branch north, repeaters of delay 4 and 1, wire on and up a step
+set -6 64 -6 69 5
+set -5 64 -6 55 0
+set -4 64 -6 55 0
+set -3 64 -6 55 0
+set -2 64 -6 55 0
+set -1 64 -6 55 0
+set 0 64 -6 55 0
+set 1 64 -6 55 0
+set 2 64 -6 55 0
+set 0 64 -7 55 0
+set 0 64 -8 55 0
+set 0 64 -9 55 0
+set -1 64 -9 55 0
+set 3 64 -6 93 13
+set 4 64 -6 55 0
+set 5 64 -6 93 1
+set 6 64 -6 55 0
+set 7 64 -6 55 0
+set 8 64 -6 1 0
+set 8 65 -6 55 0
+set 9 64 -6 1 0
+set 9 65 -6 55 0
+set 7 64 -5 93 6
+set 7 64 -4 55 0
+# a repeater chain of delays 2 and 3 north from the branch
+set -1 64 -10 93 6
+set -1 64 -11 93 10
+set -1 64 -12 55 0
+# quasi-connectivity: a torch two above the piston, on a pillar a lever switches
+fill -1 64 10 -1 66 10 1 0
+lights
+set 0 66 10 76 1
+set 0 64 10 33 5
+set -2 66 10 69 2
+# the burn-out loop
+set 8 64 8 1 0
+set 8 64 9 76 3
+set 8 64 10 55 0
+set 9 64 10 55 0
+set 10 64 10 55 0
+set 10 64 9 55 0
+set 10 64 8 55 0
+set 9 64 8 55 0
+ticks 40
+use -1 64 0
+ticks 12
+use -6 64 -6
+ticks 14
+use -2 66 10
+ticks 6
+use -1 64 0
+use -6 64 -6
+ticks 14
+use -2 66 10
+ticks 6
+use -6 64 -6
+tick
+use -6 64 -6
+ticks 12
+ticks 150

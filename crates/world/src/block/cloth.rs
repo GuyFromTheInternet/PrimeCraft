@@ -66,6 +66,11 @@ impl ClothBlock {
 impl Block for ClothBlock {
     block_props!();
 
+    /// The wool's colour: its data.
+    fn get_spawn_resources_aux_value(&self, data: i32) -> i32 {
+        data
+    }
+
     fn get_texture(&self, _face: i32) -> Icon {
         Icon::new(ICONS[0])
     }

@@ -1,7 +1,7 @@
 //! `primecraft-server`: the dedicated server. Type `stop` to stop it, `tps` to see how it keeps up.
 //!
 //! ```text
-//! primecraft-server [--world NAME] [--seed SEED] [--exact]
+//! primecraft-server [--world NAME] [--seed SEED] [--ip ADDRESS] [--port PORT] [--exact]
 //! ```
 
 use anyhow::{Context, Result, bail};
@@ -18,6 +18,9 @@ fn main() -> Result<()> {
 
     let mut settings = WorldSettings { name: "world".into(), seed: 0, username: String::new(), start_time: 0 };
     let mut exact = false;
+    // b1.7.3's server.properties: server-ip (every interface when empty) and server-port.
+    let mut ip: std::net::IpAddr = std::net::Ipv4Addr::UNSPECIFIED.into();
+    let mut port = pc_protocol::DEFAULT_PORT;
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -26,6 +29,8 @@ fn main() -> Result<()> {
                 let text = it.next().context("--seed needs a value")?;
                 settings.seed = text.trim().parse().unwrap_or_else(|_| pc_core::java::string_hash(&text) as i64);
             }
+            "--ip" => ip = it.next().context("--ip needs an address")?.parse().context("--ip needs an IP address")?,
+            "--port" => port = it.next().context("--port needs a number")?.parse().context("--port needs a number")?,
             "--exact" => exact = true,
             other => bail!("unknown argument {other}"),
         }
@@ -33,6 +38,6 @@ fn main() -> Result<()> {
 
     pc_core::randoms::set_exact(exact || std::env::var_os("PRIMECRAFT_EXACT").is_some());
     pc_core::mth::init();
-    pc_server::run_dedicated(settings);
-    Ok(())
+    let address = std::net::SocketAddr::new(ip, port);
+    pc_server::run_dedicated(settings, address).with_context(|| format!("could not listen on {address}"))
 }

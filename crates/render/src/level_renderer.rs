@@ -18,6 +18,7 @@ use crate::culling::{Culler, Frustum, FrustumCuller};
 use crate::gpu::frame_profiler::{CHUNK_UPDATE, CULL, TERRAIN, TRANSLUCENT};
 use crate::gpu::state::BlendFunc;
 use crate::gpu::{RenderSystem, SceneTarget};
+use crate::light::{LightVolume, WorldLight};
 use crate::terrain::block_icons::{self, BlockIcons};
 use crate::terrain::block_renderer::MeshSettings;
 use crate::terrain::terrain_renderer::TerrainRenderer;
@@ -26,7 +27,6 @@ use crate::textures::{AtlasKind, Textures};
 use pc_core::mth;
 use pc_world::block::blocks;
 use pc_world::level::Level;
-use pc_world::light::light_color;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Instant;
@@ -93,6 +93,8 @@ pub struct LevelRenderer {
     pub destroy_progress: f32,
     /// `noEntityRenderFrames`: frames left, after the grid is made, before entities are drawn.
     no_entity_render_frames: i32,
+    /// WP16: the light round the camera, which changed blocks are read into again (`lightVolume`).
+    light_volume: LightVolume,
 }
 
 impl LevelRenderer {
@@ -120,7 +122,18 @@ impl LevelRenderer {
             all_changed: false,
             destroy_progress: 0.0,
             no_entity_render_frames: 2,
+            light_volume: LightVolume::new(),
         }
+    }
+
+    /// WP16: the light round the camera (`lightVolume`), which the frame brings up to date before drawing
+    /// ([`LightVolume::update`]) and the falling blocks' renderer lights them by (it is their `FallingCover`).
+    pub fn light_volume(&self) -> &LightVolume {
+        &self.light_volume
+    }
+
+    pub fn light_volume_mut(&mut self) -> &mut LightVolume {
+        &mut self.light_volume
     }
 
     /// The terrain's renderer, for tests that look inside it.
@@ -154,6 +167,8 @@ impl LevelRenderer {
         camera: Option<[f64; 3]>,
     ) {
         self.has_level = level.is_some();
+        // WP16: the light volume starts over for the new level (lightVolume.setLevel).
+        self.light_volume.set_level();
         self.terrain.set_counter(rs.profiler.chunk_counter());
         self.terrain.set_level(level);
         if self.has_level {
@@ -250,9 +265,7 @@ impl LevelRenderer {
         rs.enable_fog();
         textures.bind_block_atlas(rs)?;
         rs.disable_lighting();
-        // WP16: worldLight.turnOn().
-        rs.set_world_lighting(true);
-        rs.set_light(light_color::FULL_BRIGHT);
+        WorldLight::turn_on(rs);
         rs.alpha_threshold(textures.block_cutout());
         let drawn = self.render(rs, 0, camera);
         if self.is_fading() {
@@ -309,8 +322,10 @@ impl LevelRenderer {
         rs.enable_cull();
         rs.disable_blend();
         rs.end_section(TRANSLUCENT);
-        // The cracks and the outline over the block looked at, unlit (`render_hit`, `render_hit_outline`), are the
-        // caller's next. WP16: worldLight.turnOff() there.
+        // The crack and the outline are drawn over the world as they are, not lit (worldLight.turnOff()), and so are
+        // the clouds after them. The cracks and the outline over the block looked at (`render_hit`,
+        // `render_hit_outline`) are the caller's next.
+        WorldLight::turn_off(rs);
         Ok(())
     }
 
@@ -397,13 +412,13 @@ impl LevelRenderer {
 
     /// A block changed (`tileChanged`): its section and those of the blocks round it are built again.
     pub fn tile_changed(&mut self, x: i32, y: i32, z: i32) {
-        // WP16: lightVolume.blocksChanged.
+        self.light_volume.blocks_changed(x, y, z, x, y, z);
         self.set_dirty(x - 1, y - 1, z - 1, x + 1, y + 1, z + 1);
     }
 
     /// The blocks from x0, y0, z0 to x1, y1, z1 changed (`setTilesDirty`).
     pub fn set_tiles_dirty(&mut self, x0: i32, y0: i32, z0: i32, x1: i32, y1: i32, z1: i32) {
-        // WP16: lightVolume.blocksChanged.
+        self.light_volume.blocks_changed(x0, y0, z0, x1, y1, z1);
         self.set_dirty(x0 - 1, y0 - 1, z0 - 1, x1 + 1, y1 + 1, z1 + 1);
     }
 

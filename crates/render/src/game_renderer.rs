@@ -18,6 +18,7 @@ use crate::entity::{EntityRenderDispatcher, Frame};
 use crate::gpu::frame_profiler::{CLOUDS, HAND, POST, SKY};
 use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget};
 use crate::item_in_hand_renderer::ItemInHandRenderer;
+use crate::light::WorldLight;
 use crate::map_drawer::MapView;
 use crate::sky::atmosphere::Atmosphere;
 use crate::sky::cloud_renderer::CloudRenderer;
@@ -265,6 +266,9 @@ pub struct GameRenderer {
     pub clouds: CloudRenderer,
     /// `itemInHandRenderer`, made with the first hand drawn (it keeps a texture for the map).
     pub item_in_hand: Option<ItemInHandRenderer>,
+    /// `worldLight` (WP16's). While it is set, [`Self::begin_frame`] brings it up to date with the atmosphere, and the
+    /// frame is lit and fogged by it in place of the light passed in.
+    pub world_light: Option<WorldLight>,
     /// `fr`, `fg` and `fb`: the fog's colour this frame, after the anaglyph's mixing.
     fog: [f32; 3],
     tick: i32,
@@ -292,6 +296,7 @@ impl GameRenderer {
             sky: SkyRenderer::new(rs, assets)?,
             clouds: CloudRenderer::new(),
             item_in_hand: None,
+            world_light: None,
             fog: [0.0; 3],
             tick: 0,
             third_distance: 4.0,
@@ -505,8 +510,16 @@ impl GameRenderer {
         rs.enable_cull();
         rs.enable_depth_test();
         self.atmosphere.prepare(a, level, &cam.sky_camera());
-        // WP16: the world's light follows the atmosphere here (worldLight.update).
+        let mut world_light = self.world_light.take();
+        if let Some(world_light) = &mut world_light {
+            world_light.update(&self.atmosphere, level.dimension().has_ceiling, &mut rs.frame);
+        }
+        let light: &dyn WorldLightColor = match &world_light {
+            Some(world_light) => world_light,
+            None => light,
+        };
         self.atmosphere.write_frame(&mut rs.frame, light);
+        self.world_light = world_light;
         rs.begin_section(SKY);
         scene.begin(rs, width.max(1), height.max(1));
         rs.end_section(SKY);
@@ -533,6 +546,11 @@ impl GameRenderer {
         size: (u32, u32),
     ) {
         let (width, height) = (size.0.max(1), size.1.max(1));
+        let world_light = self.world_light.take();
+        let light: &dyn WorldLightColor = match &world_light {
+            Some(world_light) => world_light,
+            None => light,
+        };
         rs.begin_section(SKY);
         if let Some(eye) = eye.filter(|_| sky.anaglyph3d) {
             if eye == 0 {
@@ -554,6 +572,7 @@ impl GameRenderer {
         rs.enable_fog();
         self.setup_fog(rs, 1, sky_level, cam, sky);
         rs.end_section(SKY);
+        self.world_light = world_light;
     }
 
     /// The clouds, at the end of each eye's world, with the fog for them and then for what follows.

@@ -1,0 +1,47 @@
+# Odds and ends: soul sand and a cobweb slowing falling items, a dead bush that loses its sand and one on grass, a
+# sponge, a locked chest that goes on a random tick, a workbench used, and blocks broken for their drops (cobweb, dead
+# bush, workbench, sponge, fence, iron, sandstone, soul sand, a lit pumpkin, and PrimeCraft's cream brick, scaffold,
+# netting, window and deck).
+scene more
+box -8 60 -8 8 72 8
+set 0 63 0 88 0
+set 2 64 0 30 0
+set -2 63 0 12 0
+set -2 64 0 32 0
+set 4 64 0 19 0
+set 6 64 0 95 0
+set 0 64 3 58 0
+set 1 64 3 85 0
+set 2 64 3 42 0
+set 3 64 3 24 0
+set 4 64 3 30 0
+set 5 64 3 32 0
+set 6 64 3 91 0
+set 0 64 -3 97 0
+set 1 64 -3 98 0
+set 2 64 -3 99 0
+set 3 64 -3 100 0
+set 4 64 -3 101 0
+lights
+drop 0.5 66 0.5 4 1 0
+drop 2.5 67 0.5 4 1 0
+use 0 64 3
+ticks 20
+set -2 63 0 0 0
+break 4 64 0
+rtick 6 64 0 6 64 0 1
+ticks 3
+break 0 64 3
+break 1 64 3
+break 2 64 3
+break 3 64 3
+break 4 64 3
+break 5 64 3
+break 6 64 3
+break 0 63 0
+break 0 64 -3
+break 1 64 -3
+break 2 64 -3
+break 3 64 -3
+break 4 64 -3
+ticks 10

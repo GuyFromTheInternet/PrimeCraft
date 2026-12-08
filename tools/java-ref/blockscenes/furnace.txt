@@ -1,0 +1,17 @@
+# The furnace: three iron ore and one coal, lit until the coal burns out; then one log smelted with planks.
+scene furnace
+box -4 60 -4 4 70 4
+set 0 64 0 61 0
+item 0 64 0 0 15 3 0
+item 0 64 0 1 263 1 0
+nbt 0 64 0
+ticks 3
+nbt 0 64 0
+ticks 600
+nbt 0 64 0
+ticks 1100
+nbt 0 64 0
+item 0 64 0 0 17 1 0
+item 0 64 0 1 5 2 0
+ticks 210
+nbt 0 64 0

@@ -7,6 +7,7 @@
 
 pub mod dedicated;
 pub mod integrated;
+pub mod net;
 pub mod server;
 pub mod session;
 pub mod stats;

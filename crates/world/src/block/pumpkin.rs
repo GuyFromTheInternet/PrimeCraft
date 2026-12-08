@@ -1,7 +1,10 @@
 //! `world.level.tile.PumpkinTile`: the pumpkin and the jack-o'-lantern, whose light comes out of its carved face
 //! (PrimeCraft's faced light).
 
+use super::entity::placer_quarter;
 use super::{Block, BlockProps, Icon};
+use crate::entity::Entity;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 
@@ -23,6 +26,18 @@ impl PumpkinBlock {
 
 impl Block for PumpkinBlock {
     block_props!();
+
+    /// A free place on a solid block.
+    fn may_place(&self, level: &Level, x: i32, y: i32, z: i32) -> bool {
+        let t = level.get_tile(x, y, z);
+        (t == 0 || super::blocks().block(t).material().is_replaceable()) && level.is_solid_tile(x, y - 1, z)
+    }
+
+    /// Faces the placer: `floor(yRot * 4 / 360 + 2.5) & 3`.
+    fn set_placed_by(&self, level: &mut Level, x: i32, y: i32, z: i32, by: &mut dyn Entity) {
+        let dir = (placer_quarter(by.base().y_rot) + 2) & 3;
+        level.set_data(x, y, z, dir);
+    }
 
     fn get_texture_data(&self, face: i32, data: i32) -> Icon {
         if face == 1 || face == 0 {

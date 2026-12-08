@@ -1,6 +1,8 @@
-//! `world.item.FoodItem`: food eaten in one bite, healing by its nutrition. Eating is WP06's.
+//! `world.item.FoodItem`: food eaten in one bite, healing by its nutrition.
 
-use super::{Item, ItemProps, item_props};
+use super::{Item, ItemProps, ItemStack, item_props};
+use crate::entity::Entity;
+use crate::level::Level;
 
 pub struct FoodItem {
     props: ItemProps,
@@ -29,6 +31,20 @@ pub fn food_props(n: i32) -> ItemProps {
     ItemProps::new(n).set_max_stack_size(1)
 }
 
+/// `FoodItem.use`: one is eaten and the player heals by the nutrition.
+pub fn food_item_use(nutrition: i32, mut stack: ItemStack, player: &mut dyn Entity) -> ItemStack {
+    stack.count -= 1;
+    if let Some(mob) = player.as_mob_mut() {
+        mob.mob_mut().heal(nutrition);
+    }
+    stack
+}
+
 impl Item for FoodItem {
     item_props!();
+
+    fn use_(&self, stack: ItemStack, level: &mut Level, player: &mut dyn Entity) -> ItemStack {
+        let _ = level;
+        food_item_use(self.nutrition, stack, player)
+    }
 }

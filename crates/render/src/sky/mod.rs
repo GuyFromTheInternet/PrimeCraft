@@ -17,7 +17,7 @@ pub mod cloud_renderer;
 pub mod deep_sky_catalogue;
 pub mod frame;
 pub mod light_pollution;
-mod sky_math;
+pub(crate) mod sky_math;
 pub mod sky_pass;
 pub mod sky_renderer;
 pub mod star_catalogue;

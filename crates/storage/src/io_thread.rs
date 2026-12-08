@@ -284,13 +284,22 @@ mod tests {
         let path = dir.join("session.lock");
         std::fs::write(&path, 5i64.to_be_bytes()).unwrap();
         let io = IoHandle::new(IoMode::Thread, Some(SessionLock { path: path.clone(), id: 5 }));
-        assert!(io.call(|s| s.may_write()).unwrap());
+        // Each check starts a new batch, as when the queue has emptied. Two calls in a row can share one batch when
+        // the IO thread is slow to look at its queue again, and then the second would not read the lock.
+        let check = |io: &IoHandle| {
+            io.call(|s| {
+                s.session_checked = false;
+                s.may_write()
+            })
+            .unwrap()
+        };
+        assert!(check(&io));
         io.conflict().unwrap();
         std::fs::write(&path, 6i64.to_be_bytes()).unwrap();
-        assert!(!io.call(|s| s.may_write()).unwrap());
+        assert!(!check(&io));
         assert!(io.conflict().unwrap_err().is_level_conflict());
         std::fs::write(&path, 5i64.to_be_bytes()).unwrap();
-        assert!(!io.call(|s| s.may_write()).unwrap(), "a conflict stays");
+        assert!(!check(&io), "a conflict stays");
         drop(io);
         let _ = std::fs::remove_dir_all(&dir);
     }

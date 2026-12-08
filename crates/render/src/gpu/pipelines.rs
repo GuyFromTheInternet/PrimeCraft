@@ -16,9 +16,15 @@
 //! commands. A target is bound as a framebuffer was ([`RenderSystem::bind_target`]), and clearing it starts a pass that
 //! clears, as `glClear` did ([`RenderSystem::clear`]).
 //!
-//! **Not carried over:** the shadow pass (`beginShadowPass`, `endShadowPass` and the shadow programs) goes with WP16's
-//! sun shadow, which adds its programs here; `forgetBindings` and `bindVertexArray`, which had no use without OpenGL
-//! objects; texture units other than the material's, which are named bindings in group 0 ([`super::bindings`]).
+//! **The shadow pass** (WP16: `beginShadowPass`, `endShadowPass`, the `shadow` and `shadow_terrain` programs): while
+//! [`DrawState::is_shadow_pass`], every draw goes through `shadow.wgsl` into the bound depth-only target (the sun's
+//! shadow map, [`RenderTarget::depth_only`]), terrain through its TERRAIN build, and lines are not drawn, as the Java
+//! picked its shadow programs in `drawVertexArray` and `drawTerrain`. The map drawn is a depth texture that is never
+//! bound in group 0; what group 0 binds is the blurred map of moments that the compute passes make from it, so no
+//! pass reads a texture it draws into (the conflict WP04 noted here does not arise).
+//!
+//! **Not carried over:** `forgetBindings` and `bindVertexArray`, which had no use without OpenGL objects; texture
+//! units other than the material's, which are named bindings in group 0 ([`super::bindings`]).
 
 use super::bindings::{BindLayouts, FrameInputs, Material, neutral_texture};
 use super::draw_list::{DrawHeader, DrawKind, DrawList, FlushContext, Loads, Mode, RenderTarget};
@@ -52,6 +58,10 @@ pub enum Program {
     Lines,
     /// The world's terrain, a section an instance (Java: `terrain`, core built with TERRAIN).
     Terrain,
+    /// WP16: depth only, into the sun's shadow map (Java: `shadow`, shadow.vsh and shadow.fsh).
+    Shadow,
+    /// WP16: the terrain into the shadow map (Java: `shadow_terrain`, shadow built with TERRAIN).
+    ShadowTerrain,
 }
 
 /// How a pipeline's vertices make triangles.
@@ -85,6 +95,8 @@ impl PipelineKey {
 pub struct PipelineCache {
     core: wgpu::ShaderModule,
     terrain: wgpu::ShaderModule,
+    shadow: wgpu::ShaderModule,
+    shadow_terrain: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
     keys: HashMap<PipelineKey, u32>,
     pipelines: Vec<wgpu::RenderPipeline>,
@@ -94,7 +106,18 @@ impl PipelineCache {
     pub fn new(device: &wgpu::Device, assets: &Assets, layouts: &BindLayouts) -> Result<Self, GpuError> {
         let core = compile(device, "core.wgsl", &ShaderSource::load(assets, "core.wgsl", &[])?)?;
         let terrain = compile(device, "core.wgsl [TERRAIN]", &ShaderSource::load(assets, "core.wgsl", &["TERRAIN"])?)?;
-        Ok(Self { core, terrain, layout: layouts.pipeline.clone(), keys: HashMap::new(), pipelines: Vec::new() })
+        let shadow = compile(device, "shadow.wgsl", &ShaderSource::load(assets, "shadow.wgsl", &[])?)?;
+        let shadow_terrain =
+            compile(device, "shadow.wgsl [TERRAIN]", &ShaderSource::load(assets, "shadow.wgsl", &["TERRAIN"])?)?;
+        Ok(Self {
+            core,
+            terrain,
+            shadow,
+            shadow_terrain,
+            layout: layouts.pipeline.clone(),
+            keys: HashMap::new(),
+            pipelines: Vec::new(),
+        })
     }
 
     /// The pipeline for a key, made now if it is new; an index into [`Self::pipelines`].
@@ -119,7 +142,10 @@ impl PipelineCache {
             Program::Core => (&self.core, "vs_main", &vertex_layout::CORE),
             Program::Lines => (&self.core, "vs_lines", &vertex_layout::LINES),
             Program::Terrain => (&self.terrain, "vs_main", &vertex_layout::TERRAIN),
+            Program::Shadow => (&self.shadow, "vs_shadow", &vertex_layout::CORE),
+            Program::ShadowTerrain => (&self.shadow_terrain, "vs_shadow", &vertex_layout::TERRAIN),
         };
+        let shadow = matches!(key.program, Program::Shadow | Program::ShadowTerrain);
         let state = &key.state;
         let blend = state.blend.map(BlendFunc::state);
         let targets = [
@@ -130,8 +156,14 @@ impl PipelineCache {
                 write_mask: if state.glow_mask { state.color_mask } else { wgpu::ColorWrites::empty() },
             }),
         ];
-        let (fragment, targets) =
-            if key.formats.glow.is_some() { ("fs_main", &targets[..]) } else { ("fs_single", &targets[..1]) };
+        let (fragment, targets) = if shadow {
+            // Depth alone: the fragment stage only drops what casts no shadow.
+            ("fs_shadow", &targets[..0])
+        } else if key.formats.glow.is_some() {
+            ("fs_main", &targets[..])
+        } else {
+            ("fs_single", &targets[..1])
+        };
         let depth_stencil = key.formats.depth.map(|format| wgpu::DepthStencilState {
             format,
             depth_write_enabled: Some(state.depth_write),
@@ -448,6 +480,9 @@ impl RenderSystem {
 
     fn clear_loads(&mut self, mut loads: Loads) {
         let Some(target) = &self.target else { return };
+        if target.depth_only {
+            loads.color = None;
+        }
         if target.glow.is_none() {
             loads.glow = None;
         }
@@ -478,6 +513,16 @@ impl RenderSystem {
     // ------------------------------------------------------------------------------------------------ drawing
 
     fn header(&mut self, kind: DrawKind, program: Option<Program>, attributes: u32) -> Option<DrawHeader> {
+        let (kind_program, topology) = PipelineKey::for_kind(kind);
+        let mut program = program.unwrap_or(kind_program);
+        if self.state.is_shadow_pass() {
+            // WP16: everything casts its shadow through the shadow programs, except lines, which cast none.
+            program = match program {
+                Program::Lines => return None,
+                Program::Terrain | Program::ShadowTerrain => Program::ShadowTerrain,
+                _ => Program::Shadow,
+            };
+        }
         let Some(target) = &self.target else {
             tracing::warn!("a draw with no target bound");
             return None;
@@ -485,13 +530,7 @@ impl RenderSystem {
         if !self.list.open_pass(target) {
             self.list.begin_pass(target, Loads::default());
         }
-        let (kind_program, topology) = PipelineKey::for_kind(kind);
-        let key = PipelineKey {
-            program: program.unwrap_or(kind_program),
-            topology,
-            formats: target.formats,
-            state: self.state.pipeline_state(),
-        };
+        let key = PipelineKey { program, topology, formats: target.formats, state: self.state.pipeline_state() };
         let pipeline = match self.last_key {
             Some((last, index)) if last == key => index,
             _ => {

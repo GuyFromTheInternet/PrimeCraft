@@ -1,7 +1,9 @@
-//! `world.level.tile.ClayTile`: clay. Its drop (clay balls) is WP05's.
+//! `world.level.tile.ClayTile`: clay, which drops four clay balls.
 
 use super::{Block, BlockProps};
+use crate::ids::item;
 use crate::material;
+use pc_core::JavaRandom;
 
 pub struct ClayBlock {
     props: BlockProps,
@@ -15,4 +17,12 @@ impl ClayBlock {
 
 impl Block for ClayBlock {
     block_props!();
+
+    fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {
+        item::CLAY
+    }
+
+    fn get_resource_count(&self, _random: &mut JavaRandom) -> i32 {
+        4
+    }
 }

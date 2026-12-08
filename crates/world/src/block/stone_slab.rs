@@ -3,9 +3,11 @@
 
 use super::{Block, BlockProps, Icon, blocks, tile_should_render_face};
 use crate::ids::block as ids;
+use crate::level::Level;
 use crate::level::LevelSource;
 use crate::material;
 use pc_core::Aabb;
+use pc_core::JavaRandom;
 
 /// `StoneSlabTile.SLAB_NAMES`.
 pub const SLAB_NAMES: [&str; 4] = ["stone", "sand", "wood", "cobble"];
@@ -29,6 +31,31 @@ impl StoneSlabBlock {
 
 impl Block for StoneSlabBlock {
     block_props!();
+
+    /// A slab placed on a half slab of the same kind makes a double slab of the two. b1.7.3 checks this for the
+    /// double slab too: one placed on a matching half slab goes, and the half slab below becomes double.
+    fn on_place(&self, level: &mut Level, x: i32, y: i32, z: i32) {
+        let tile = level.get_tile(x, y - 1, z);
+        let data = level.get_data(x, y, z);
+        let below_data = level.get_data(x, y - 1, z);
+        if data == below_data && tile == ids::STONE_SLAB_HALF {
+            level.set_tile(x, y, z, 0);
+            level.set_tile_and_data(x, y - 1, z, ids::STONE_SLAB, data);
+        }
+    }
+
+    fn get_resource(&self, _data: i32, _random: &mut JavaRandom) -> i32 {
+        ids::STONE_SLAB_HALF
+    }
+
+    fn get_resource_count(&self, _random: &mut JavaRandom) -> i32 {
+        if self.full_size { 2 } else { 1 }
+    }
+
+    /// The slab's kind: its data.
+    fn get_spawn_resources_aux_value(&self, data: i32) -> i32 {
+        data
+    }
 
     fn get_texture_data(&self, face: i32, data: i32) -> Icon {
         if data == 0 {
