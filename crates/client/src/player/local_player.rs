@@ -4,8 +4,12 @@
 //! tells the server where it went each tick ([`LocalPlayer::send_position`]); the server decides its health, what it
 //! digs and what it drops. It lives in the client level's arena like any entity and ticks with them.
 //!
-//! What b1.7.3's `LocalPlayer` did to the rest of the client (sounds played at the ear, a screen closed, a message
-//! shown, the pick-up animation) waits in [`LocalPlayer::events`] for the client to act on after the tick.
+//! What b1.7.3's `LocalPlayer` did to the rest of the client (sounds played at the ear, a screen opened or closed, a
+//! message shown, the pick-up animation) waits in [`LocalPlayer::events`] for the client to act on after the tick.
+//!
+//! A container's screen made its menu the player's open one as it opened (`AbstractContainerScreen.init`); here the
+//! open methods do that themselves and ask for the screen. The server's container packets open them
+//! ([`crate::connection`]): the blocks of a level the server runs open nothing on the client.
 //!
 //! Singleplayer and multiplayer differed here in two places, and the player sees what singleplayer did:
 //! - the portal: singleplayer's player played `portal.travel` and waited ten ticks before the next portal when it
@@ -14,13 +18,18 @@
 //!   flash and the same time it cannot be hurt again ([`LocalPlayer::hurt_to`]).
 
 use super::input::{Input, InputSource};
+use crate::game::play::Screen;
 use pc_core::{EntityId, mth};
 use pc_protocol::packet::{Animation, PlayerAction, PlayerCommand, PlayerPosition, Rotation};
 use pc_protocol::{ClientLink, ServerboundPacket};
 use pc_world::entity::entity::{Source, entity_ride};
+use pc_world::entity::player::inventory::set_carried;
 use pc_world::entity::player::player::{player_ai_step, player_tick, player_update_ai};
 use pc_world::entity::player::{Player, PlayerBase, PlayerStat};
 use pc_world::entity::{Entity, EntityKind, Mob};
+use pc_world::inventory::{
+    AbstractContainerMenu, ContainerMenu, ContainerRef, CraftingMenu, FurnaceMenu, MenuKind, TrapMenu,
+};
 use pc_world::level::{Level, LevelSource};
 use std::sync::Arc;
 
@@ -31,6 +40,8 @@ pub enum PlayerEvent {
     PlayUi { name: &'static str, volume: f32, pitch: f32 },
     /// `minecraft.setScreen(null)`: the screen open, if any, closes.
     CloseScreen,
+    /// `minecraft.setScreen(screen)` for a container's screen, whose menu is already the player's open one.
+    OpenScreen(Screen),
     /// `displayClientMessage(id)`: a line of the language file for the player to read.
     ClientMessage(String),
     /// `take(e, count)`: the player picked `item` up. WP18: `TakeAnimationParticle` flies it to the player.
@@ -173,6 +184,19 @@ impl LocalPlayer {
 
     /// `ensureHasSentInventory`: empty in b1.7.3.
     fn ensure_has_sent_inventory(&mut self) {}
+
+    /// `minecraft.setScreen(screen)` for a container's screen: the screen it replaces goes (a workbench's screen
+    /// lets its menu hear it, `CraftingScreen.removed`, which throws out the carried stack), and the new screen's
+    /// `init` makes `menu` the open one.
+    fn open_menu(&mut self, level: &mut Level, menu: AbstractContainerMenu, screen: Screen) {
+        if let Some(mut old) = self.player.container_menu.take()
+            && matches!(old.kind, MenuKind::Crafting(_))
+        {
+            old.removed(self, level);
+        }
+        self.player.container_menu = Some(Box::new(menu));
+        self.events.push(PlayerEvent::OpenScreen(screen));
+    }
 
     /// `drop()`: the server drops the held item.
     pub fn drop_item(&mut self) {
@@ -366,14 +390,37 @@ impl Player for LocalPlayer {
         let _ = level;
     }
 
-    /// The server closes the container too; the carried stack is dropped and the screen closes.
+    /// The server hears which menu closed (0, the inventory's, when no other is open) and throws out the carried
+    /// stack and a crafting grid's; here the carried stack goes, the inventory's menu is the open one again, and the
+    /// screen closes. The menu itself is not told: multiplayer's `handleCloseInventory` did nothing.
     fn close_container(&mut self, level: &mut Level) {
         let _ = level;
-        // WP06: the open menu's id (`containerMenu.containerId`); 0 is the inventory's, which never closes.
-        self.send(ServerboundPacket::ContainerClose { container: 0 });
-        self.inventory.carried = None;
-        // WP06: `Player.closeContainer` puts the inventory's menu back.
+        let container = self.player.container_menu.as_ref().map_or(0, |m| m.container_id);
+        self.send(ServerboundPacket::ContainerClose { container });
+        set_carried(self, None);
+        self.player.container_menu = None;
         self.events.push(PlayerEvent::CloseScreen);
+    }
+
+    /// `openContainer(container)`: the chest's screen, on the client's stand-in for the server's chest.
+    fn open_container(&mut self, level: &mut Level, name: &str, size: i32, container: ContainerRef) {
+        let _ = name;
+        self.open_menu(level, ContainerMenu::with_size(container, size), Screen::Container);
+    }
+
+    /// `startCrafting(x, y, z)`: the workbench's screen.
+    fn start_crafting(&mut self, level: &mut Level, x: i32, y: i32, z: i32) {
+        self.open_menu(level, CraftingMenu::new(x, y, z), Screen::Crafting);
+    }
+
+    /// `openFurnace(furnace)`: the furnace's screen.
+    fn open_furnace(&mut self, level: &mut Level, furnace: ContainerRef) {
+        self.open_menu(level, FurnaceMenu::new(furnace), Screen::Furnace);
+    }
+
+    /// `openTrap(trap)`: the dispenser's screen.
+    fn open_trap(&mut self, level: &mut Level, trap: ContainerRef) {
+        self.open_menu(level, TrapMenu::new(trap), Screen::Trap);
     }
 
     fn take(&mut self, level: &mut Level, e: EntityId, org_count: i32) {
