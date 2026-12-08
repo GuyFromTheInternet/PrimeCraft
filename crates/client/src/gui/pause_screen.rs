@@ -33,15 +33,15 @@ impl Screen for PauseScreen {
         let b = &mut self.base.buttons;
         b.clear();
         let yo = -16;
-        b.push(Button::new(1, w / 2 - 100, h / 4 + 120 + yo, tr("menu.returnToMenu")));
+        b.push(Button::new(1, w / 2 - 100, h / 4 + 120 + yo, tr(mc, "menu.returnToMenu")));
         // b1.7.3 asked `isOnline()`: a level of another's server. The client's own server is singleplayer's world.
         if !mc.singleplayer {
-            b[0].msg = tr("menu.disconnect");
+            b[0].msg = tr(mc, "menu.disconnect");
         }
-        b.push(Button::new(4, w / 2 - 100, h / 4 + 24 + yo, tr("menu.returnToGame")));
-        b.push(Button::new(0, w / 2 - 100, h / 4 + 96 + yo, tr("menu.options")));
-        b.push(Button::sized(5, w / 2 - 100, h / 4 + 48 + yo, 98, 20, tr("gui.achievements")));
-        b.push(Button::sized(6, w / 2 + 2, h / 4 + 48 + yo, 98, 20, tr("gui.stats")));
+        b.push(Button::new(4, w / 2 - 100, h / 4 + 24 + yo, tr(mc, "menu.returnToGame")));
+        b.push(Button::new(0, w / 2 - 100, h / 4 + 96 + yo, tr(mc, "menu.options")));
+        b.push(Button::sized(5, w / 2 - 100, h / 4 + 48 + yo, 98, 20, tr(mc, "gui.achievements")));
+        b.push(Button::sized(6, w / 2 + 2, h / 4 + 48 + yo, 98, 20, tr(mc, "gui.stats")));
     }
 
     fn button_clicked(&mut self, mc: &mut Play, button: usize) {
@@ -81,10 +81,10 @@ impl Screen for PauseScreen {
             col /= 10.0;
             col = mth::sin(col * std::f32::consts::PI * 2.0) * 0.2 + 0.8;
             let br = (255.0 * col) as i32;
-            let notice = tr("menu.savingLevelNotice");
+            let notice = tr(mc, "menu.savingLevelNotice");
             self.base.gc.draw_string(g, &notice, 8, self.base.height - 16, br << 16 | br << 8 | br);
         }
-        self.base.gc.draw_centered_string(g, &tr("menu.game"), self.base.width / 2, 40, 16777215);
+        self.base.gc.draw_centered_string(g, &tr(mc, "menu.game"), self.base.width / 2, 40, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }
 }

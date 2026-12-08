@@ -34,13 +34,17 @@ use crate::player::{KeyboardInput, LocalPlayer, PlayerEvent};
 use crate::stats::PlayStats;
 use crate::user::User;
 use crate::weather::Weather;
+use pc_assets::texture_pack::TexturePackRepository;
 use pc_audio::{ListenerPose, in_hearing_range};
 use pc_core::phys::{HitResult, Vec3};
 use pc_core::pos::BlockPos;
 use pc_core::{EntityId, mth, randoms};
 use pc_platform::{Keyboard, Mouse, MouseEvent, keys};
+use pc_protocol::WorldSettings;
 use pc_protocol::{ClientLink, ServerboundPacket};
 use pc_render::font::Font;
+use pc_render::textures::TextureId;
+use pc_storage::McRegionLevelStorageSource;
 use pc_world::block::blocks;
 use pc_world::entity::mob::{mob_get_view_vector, mob_pick};
 use pc_world::entity::player::Player;
@@ -52,6 +56,8 @@ use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
 use pc_world::locale::{I18n, Language};
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -83,6 +89,15 @@ pub enum Screen {
     Effects,
     /// `DisconnectedScreen(title, reason, detail)`: language keys and the server's words.
     Disconnected { title: &'static str, reason: String, detail: String },
+}
+
+/// What the menus ask the client to start, which play cannot do itself: the client owns the server launcher.
+#[derive(Clone, Debug)]
+pub enum LevelRequest {
+    /// `selectLevel(levelId, levelName, seed)`: the singleplayer world in `saves/<name>` (made with the seed if it is
+    /// new), under its world name. The client leaves the level it is in, converts an Alpha world, starts the world's
+    /// server and joins it ([`crate::game::Client`]).
+    Select(WorldSettings),
 }
 
 /// A change of screen asked for while a screen was handling an event, made once the event is over.
@@ -279,6 +294,19 @@ pub struct Play {
     pub weather: Weather,
     /// `stats`: the player's stats, and the achievements for the popup.
     pub stats: PlayStats,
+    /// The game's folder (`Minecraft.workDir`): `saves/`, `texturepacks/`, `screenshots/`. `None` keeps no files.
+    pub game_dir: Option<PathBuf>,
+    /// `storageSource`: the worlds in the game folder's `saves/`, for the world list. `None` without a game folder.
+    pub level_source: Option<McRegionLevelStorageSource>,
+    /// `skins`: the texture packs. `None` without a client (tests); the client sets it.
+    pub skins: Option<TexturePackRepository>,
+    /// The texture packs' icons as the texture pack screen uploaded them, by pack id (`TexturePack.textureId`).
+    pub texture_pack_icons: HashMap<String, TextureId>,
+    /// The title screen's splashes (`/title/splashes.txt`): its lines, trimmed, without the empty ones. Empty when
+    /// the game has no such file, and the title screen then says "missingno", as Java's did.
+    pub splashes: Vec<String>,
+    /// The worlds the menus asked the client to open, in order.
+    pub level_requests: Vec<LevelRequest>,
 }
 
 impl Play {
@@ -324,6 +352,12 @@ impl Play {
             particles: None,
             weather: Weather::new(),
             stats: PlayStats::default(),
+            game_dir: None,
+            level_source: None,
+            skins: None,
+            texture_pack_icons: HashMap::new(),
+            splashes: Vec::new(),
+            level_requests: Vec::new(),
         }
     }
 
@@ -527,6 +561,9 @@ impl Play {
             self.screen_requests.push(ScreenRequest::Set(screen));
             return;
         }
+        if self.screen.as_ref().is_some_and(|s| s.is_error_screen()) {
+            return;
+        }
         if let Some(mut old) = self.screen.take() {
             self.screen_busy += 1;
             old.removed(self);
@@ -549,8 +586,8 @@ impl Play {
     fn show_screen(&mut self, screen: Option<Box<dyn gui::Screen>>) {
         self.stats.save_now();
         let mut screen = screen;
-        if screen.is_none() && self.level.is_none() {
-            screen = gui::title_screen();
+        if screen.is_none() && self.level.is_none() && !self.is_joining() {
+            screen = Some(gui::title_screen(self));
         } else if screen.is_none() && self.player_ref().is_some_and(|p| p.health <= 0) {
             screen = Some(gui::screen_for(Screen::Death));
         }
@@ -655,15 +692,28 @@ impl Play {
         self.open_title_screen();
     }
 
-    /// `setScreen(new TitleScreen())`. Without WP19b's title screen there is nowhere to go, and the game stops.
+    /// `setScreen(new TitleScreen())`.
     pub fn open_title_screen(&mut self) {
-        match gui::title_screen() {
-            Some(title) => self.open_screen(Some(title)),
-            None => {
-                self.open_screen(None);
-                self.stop_requested = true;
-            }
-        }
+        let title = gui::title_screen(self);
+        self.open_screen(Some(title));
+    }
+
+    /// Whether the client is on its way into a level: a world asked for, or a server joined that has not sent the
+    /// level yet. No screen then shows the sky (b1.7.3 drew its progress screen), not the title screen.
+    pub fn is_joining(&self) -> bool {
+        !self.level_requests.is_empty() || (self.connection.is_some() && self.level.is_none())
+    }
+
+    /// `selectLevel(levelId, levelName, seed)`: asks the client to open the singleplayer world in `saves/<level_id>`
+    /// as `level_name`, made with `seed` if it is new ([`LevelRequest::Select`]).
+    pub fn select_level(&mut self, level_id: &str, level_name: &str, seed: i64) {
+        self.level_requests.push(LevelRequest::Select(WorldSettings {
+            name: level_id.to_owned(),
+            level_name: Some(level_name.to_owned()),
+            seed,
+            username: self.user.name.clone(),
+            start_time: 0,
+        }));
     }
 
     /// `runChatCommand(message)`: whether the client takes a message itself. PrimeCraft's took none.
@@ -1209,7 +1259,7 @@ impl Play {
                     }
                     LevelChange::StreamingMusic { name, x, y, z } => {
                         if let Some(name) = &name {
-                            self.gui.set_now_playing(&format!("C418 - {name}"));
+                            self.gui.set_now_playing(&self.i18n, &format!("C418 - {name}"));
                         }
                         self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
                     }
@@ -1313,7 +1363,7 @@ impl Play {
                 PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 PlayerEvent::ClientMessage(id) => {
                     let font = self.font.clone();
-                    self.gui.display_client_message(&font, &id);
+                    self.gui.display_client_message(&font, &self.i18n, &id);
                 }
                 // `LocalPlayer.take`: the item flies to the player.
                 PlayerEvent::Took { item } => self.take_animation(item, self.player),

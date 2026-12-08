@@ -20,12 +20,12 @@ impl Screen for DeathScreen {
         Some(play::Screen::Death)
     }
 
-    fn init(&mut self, _mc: &mut Play) {
+    fn init(&mut self, mc: &mut Play) {
         let (w, h) = (self.base.width, self.base.height);
         let b = &mut self.base.buttons;
         b.clear();
-        b.push(Button::new(1, w / 2 - 100, h / 4 + 72, tr("deathScreen.respawn")));
-        b.push(Button::new(2, w / 2 - 100, h / 4 + 96, tr("deathScreen.titleScreen")));
+        b.push(Button::new(1, w / 2 - 100, h / 4 + 72, tr(mc, "deathScreen.respawn")));
+        b.push(Button::new(2, w / 2 - 100, h / 4 + 96, tr(mc, "deathScreen.titleScreen")));
         // b1.7.3 greyed the second out with no user; there is always one.
     }
 
@@ -47,10 +47,10 @@ impl Screen for DeathScreen {
         self.base.gc.fill_gradient(g, 0, 0, w, h, 1615855616, -1602211792);
         g.push_matrix();
         g.scale(2.0, 2.0, 2.0);
-        self.base.gc.draw_centered_string(g, &tr("deathScreen.title"), w / 2 / 2, 30, 16777215);
+        self.base.gc.draw_centered_string(g, &tr(mc, "deathScreen.title"), w / 2 / 2, 30, 16777215);
         g.pop_matrix();
         let score = mc.player_ref().map_or(0, |p| p.get_score());
-        let text = tr_with("deathScreen.score", &[&score.to_string()]);
+        let text = tr_with(mc, "deathScreen.score", &[&score.to_string()]);
         self.base.gc.draw_centered_string(g, &text, w / 2, 100, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }

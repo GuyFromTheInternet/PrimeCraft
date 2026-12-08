@@ -294,6 +294,45 @@ pub fn parse_int_utf16(s: &[u16]) -> Option<i32> {
     None
 }
 
+/// `Long.parseLong(s)`: an optional sign, then decimal digits of any script, in range. `None` where Java throws
+/// `NumberFormatException`.
+pub fn parse_long(s: &str) -> Option<i64> {
+    let s: Vec<u16> = s.encode_utf16().collect();
+    let len = s.len();
+    if len == 0 {
+        return None;
+    }
+    let mut digit_value: i32 = !0xFF;
+    let mut i = 0;
+    let first = s[i];
+    i += 1;
+    if first != u16::from(b'-') && first != u16::from(b'+') {
+        digit_value = digit(first);
+    }
+    if digit_value >= 0 || (digit_value == !0xFF && len > 1) {
+        let limit = if first != u16::from(b'-') { -i64::MAX } else { i64::MIN };
+        let multmin = limit / 10;
+        let mut result = -i64::from(digit_value & 0xFF);
+        let mut in_range = true;
+        while i < len {
+            digit_value = digit(s[i]);
+            i += 1;
+            if digit_value < 0 {
+                break;
+            }
+            in_range = result > multmin || (result == multmin && i64::from(digit_value) <= 10 * multmin - limit);
+            if !in_range {
+                break;
+            }
+            result = 10 * result - i64::from(digit_value);
+        }
+        if in_range && i == len && digit_value >= 0 {
+            return Some(if first != u16::from(b'-') { -result } else { result });
+        }
+    }
+    None
+}
+
 /// `Float.parseFloat(s)`: the decimal form (`1`, `-.5`, `2.5e-3`, `1f`) and the hexadecimal one (`0x1.8p1`),
 /// `NaN` and `Infinity`, after `String.trim`, correctly rounded as Java's `FloatingDecimal`. `None` where Java throws
 /// `NumberFormatException`.
@@ -577,5 +616,18 @@ mod tests {
         assert_eq!(p("-"), None);
         assert_eq!(p(""), None);
         assert_eq!(p(" 1"), None);
+    }
+
+    #[test]
+    fn parse_long_as_java() {
+        assert_eq!(parse_long("123"), Some(123));
+        assert_eq!(parse_long("+7"), Some(7));
+        assert_eq!(parse_long("-9223372036854775808"), Some(i64::MIN));
+        assert_eq!(parse_long("9223372036854775807"), Some(i64::MAX));
+        assert_eq!(parse_long("9223372036854775808"), None);
+        assert_eq!(parse_long("\u{0663}\u{FF15}"), Some(35));
+        for bad in ["", "-", "+", "1 ", " 1", "1.0", "0x10", "abc"] {
+            assert_eq!(parse_long(bad), None, "{bad}");
+        }
     }
 }

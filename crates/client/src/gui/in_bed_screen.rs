@@ -49,7 +49,7 @@ impl Screen for InBedScreen {
     fn init(&mut self, mc: &mut Play) {
         mc.window_requests.push(WindowRequest::KeyRepeat(true));
         let (w, h) = (self.chat.base.width, self.chat.base.height);
-        self.chat.base.buttons.push(Button::new(1, w / 2 - 100, h - 40, tr("multiplayer.stopSleeping")));
+        self.chat.base.buttons.push(Button::new(1, w / 2 - 100, h - 40, tr(mc, "multiplayer.stopSleeping")));
     }
 
     fn removed(&mut self, mc: &mut Play) {

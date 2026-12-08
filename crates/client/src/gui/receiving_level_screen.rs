@@ -41,7 +41,7 @@ impl Screen for ReceivingLevelScreen {
 
     fn render(&mut self, mc: &mut Play, g: &mut GuiGraphics<'_>, xm: i32, ym: i32, _a: f32) {
         screen::render_dirt_background(&self.base, g, 0);
-        let text = tr("multiplayer.downloadingTerrain");
+        let text = tr(mc, "multiplayer.downloadingTerrain");
         self.base.gc.draw_centered_string(g, &text, self.base.width / 2, self.base.height / 2 - 50, 16777215);
         screen::screen_render(&mut self.base, mc, g, xm, ym);
     }

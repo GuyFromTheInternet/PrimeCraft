@@ -14,7 +14,9 @@ pub use crate::java_math::{cos, sin};
 
 /// Java's number text: `Float.toString`, `Double.toString`, `Character.digit(c, 10)`, `Integer.parseInt` and
 /// `Float.parseFloat` (`java_num.rs`).
-pub use crate::java_num::{digit, double_to_string, float_to_string, parse_float, parse_int, parse_int_utf16};
+pub use crate::java_num::{
+    digit, double_to_string, float_to_string, parse_float, parse_int, parse_int_utf16, parse_long,
+};
 
 /// Java's UTF-8 decoding, malformed input replaced as `InputStreamReader` replaces it (`java_text.rs`).
 pub use crate::java_text::decode_utf8;

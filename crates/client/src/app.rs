@@ -2,7 +2,7 @@
 
 use crate::config::ClientConfig;
 use crate::game::{Client, ClientError};
-use pc_protocol::{LocalServer, ServerLauncher, ServerStatus};
+use pc_protocol::ServerLauncher;
 use std::path::Path;
 use std::time::{Duration, Instant};
 use winit::application::ApplicationHandler;
@@ -12,7 +12,6 @@ use winit::window::WindowId;
 
 /// Runs the game in a window until it quits.
 pub fn run_windowed(config: ClientConfig, launcher: ServerLauncher) -> Result<(), ClientError> {
-    let launcher = remote_or(&config, launcher);
     let event_loop = EventLoop::new()?;
     // Draw as fast as the present mode lets us; VSync paces the loop when it is on.
     event_loop.set_control_flow(ControlFlow::Poll);
@@ -82,18 +81,18 @@ impl ApplicationHandler for App {
     }
 }
 
-/// Runs the game without a window for `seconds` of real time (and until it has joined its server), then writes the
-/// last frame to `screenshot` as a PNG. The start of the harness's offscreen mode.
+/// Runs the game without a window for `seconds` of real time (and, unless it started at the title screen, until it has
+/// joined its server), then writes the last frame to `screenshot` as a PNG. The start of the harness's offscreen mode.
 pub fn run_offscreen(
     config: ClientConfig,
     launcher: ServerLauncher,
     seconds: f32,
     screenshot: &Path,
 ) -> Result<(), ClientError> {
-    let launcher = remote_or(&config, launcher);
     let mut client = Client::start_offscreen(&config, launcher)?;
     let start = Instant::now();
-    while client.is_running() && (start.elapsed().as_secs_f32() < seconds || !client.is_joined()) {
+    let wait_for_join = !config.title_screen || config.connect.is_some();
+    while client.is_running() && (start.elapsed().as_secs_f32() < seconds || (wait_for_join && !client.is_joined())) {
         if start.elapsed() > Duration::from_secs_f32(seconds + 30.0) {
             return Err(ClientError::Other("the server never let the client in".into()));
         }
@@ -105,49 +104,4 @@ pub fn run_offscreen(
     tracing::info!("wrote {}x{} frame to {}", image.width, image.height, screenshot.display());
     client.shutdown();
     Ok(())
-}
-
-/// The launcher to use: one that joins `config.connect` over TCP if it is set, else `local`.
-fn remote_or(config: &ClientConfig, local: ServerLauncher) -> ServerLauncher {
-    let Some(address) = config.connect.clone() else { return local };
-    Box::new(move |_| {
-        let address = with_default_port(&address);
-        tracing::info!("connecting to {address}");
-        let link =
-            pc_protocol::tcp::connect(address.as_str()).map_err(|e| format!("could not connect to {address}: {e}"))?;
-        Ok((Box::new(RemoteServer) as Box<dyn LocalServer>, link))
-    })
-}
-
-/// `host` becomes `host:25565`, as b1.7.3's connect screen did; `host:port` and `[v6]:port` stay.
-fn with_default_port(address: &str) -> String {
-    let has_port = match address.rfind(']') {
-        Some(end) => address[end..].contains(':'),
-        None => address.matches(':').count() == 1,
-    };
-    if has_port { address.to_owned() } else { format!("{address}:{}", pc_protocol::DEFAULT_PORT) }
-}
-
-/// A server in another process: nothing here to stop or measure.
-struct RemoteServer;
-
-impl LocalServer for RemoteServer {
-    fn status(&self) -> ServerStatus {
-        ServerStatus::default()
-    }
-
-    fn stop(self: Box<Self>) {}
-}
-
-#[cfg(test)]
-mod tests {
-    use super::with_default_port;
-
-    #[test]
-    fn default_port() {
-        assert_eq!(with_default_port("localhost"), "localhost:25565");
-        assert_eq!(with_default_port("example.org:25612"), "example.org:25612");
-        assert_eq!(with_default_port("[::1]"), "[::1]:25565");
-        assert_eq!(with_default_port("[::1]:7"), "[::1]:7");
-    }
 }

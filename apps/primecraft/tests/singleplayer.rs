@@ -32,7 +32,8 @@ struct Session {
 
 impl Session {
     fn start(dir: &Path) -> Session {
-        let settings = WorldSettings { name: "sp".into(), seed: SEED, username: "Tester".into(), start_time: 0 };
+        let settings =
+            WorldSettings { name: "sp".into(), level_name: None, seed: SEED, username: "Tester".into(), start_time: 0 };
         let (server, link) = pc_server::start_integrated(&settings, Some(dir.to_owned())).unwrap();
         link.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: settings.username.clone() })
             .unwrap();
