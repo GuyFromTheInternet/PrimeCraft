@@ -52,14 +52,22 @@ each one when the second package merges. Open now:
   (docs/reports/WP11b.md, "Interfaces WP11 calls"), with one Java-ordered set, WP11b's `pc_world::level::JavaHashSet`,
   in place of the server's copy; what the client expects of the server (docs/reports/WP13.md, "WP11"). WP11's
   "singleplayer plays" commit is on main already (9d851b8): the integrated server sends the world.
-- **WP19 + WP19b** (close at the second one's merge): WP19b's menus sit on WP19's framework, and WP19's screens read
-  WP19b's `I18n` and `Options`. Each commits its part first ("framework ready", "locale ready", "options ready"), the
-  parent merges that commit to main at once, and the other merges main. Done so far: WP19b's languages (2d6b9d0) and
-  options (f25cf68), and WP19's framework, HUD and in-game screens (50600d3). At that merge WP13's `PlayOptions` gave
-  way to WP19b's `Options`, and WP19's sliders set them through `Play::slider_options()` (`OptionSliders`, with the
-  game's language for their labels).
-- **WP19b + WP22:** `Translator` on the game's language, and the decimal separator in the statistics (WP22's open
-  question).
+- **WP19 + WP11** (close at WP11's merge): the effects screen's 18 world effects arrive as `ServerboundPacket::Effect`
+  and its items as `GiveItem`, at the `// WP11:` mark in `player_packet_listener.rs` (docs/reports/WP19.md, "WP11").
+  Java's `give` dropped what did not fit in the inventory; `GiveItem` only adds.
+- **WP19b + WP11** (close at WP11's merge): when the integrated server's save meets another game's session lock
+  (`LevelConflict`), the client leaves the level and opens LevelConflictScreen, as `Minecraft.run` did
+  (`Minecraft.java` lines 511 and 591). The screen is ported (`gui::level_conflict_screen`); nothing carries the
+  conflict to it yet.
+
+Closed at WP19's and WP19b's merges:
+- **WP19 + WP19b:** WP19b's menus sit on WP19's framework, and WP19's screens read WP19b's `I18n` and `Options`. The
+  pause screen's Options button opens WP19b's options screen (`gui::OPTIONS_SCREEN`), and leaving a world, the
+  disconnected screen and a failed connection open WP19b's title screen (`Play::open_title_screen`). At WP19's
+  framework merge WP13's `PlayOptions` gave way to WP19b's `Options`, and WP19's sliders set them through
+  `Play::slider_options()` (`OptionSliders`, with the game's language for their labels).
+- **WP19b + WP22:** `I18n` and `Language` are WP22's `Translator`, so the statistics and achievements read in the
+  game's language, with its decimal separator (a comma in Russian).
 
 Closed at WP11b's merge:
 - **WP11b + WP22:** WP22's award data (`stats_awards.txt.gz`) was made before WP11b's scenes, in which players are
@@ -200,8 +208,8 @@ Closed at WP02's merge:
 | WP16 | world light and shadows | done |
 | WP17 | entity, item and hand rendering | done (with the client's whole frame) |
 | WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
-| WP19 | screens and HUD | in progress (started at WP17's merge; framework, HUD, in-game and container screens on main; menus, settings, languages and packs split off as WP19b) |
-| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge; languages, options, texture packs, screenshots and crash reports on main) |
+| WP19 | screens and HUD | done (menus, settings, languages and packs split off as WP19b) |
+| WP19b | menus, settings, languages, packs | done (the game starts at the title screen) |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | done (its three screens come with WP19) |
