@@ -4,14 +4,14 @@
 //! a long if it does not fit, or a double when it has a point or an exponent. Anything else bare is a string.
 //!
 //! Parsing and printing match Snbt.java character for character, error messages included: the parser walks UTF-16
-//! units, asks Java's character classes ([`java_chars`]) and parses numbers as Java does ([`java_num`]). Kept quirks:
+//! units, asks Java's character classes ([`java_chars`]) and parses numbers as Java does (`pc_core::java`). Kept quirks:
 //! `true` and `false` ignore case Java's way, so `falſe` is false; `300b` wraps to 44; `NaN` and `Infinity` are
 //! strings; a list's elements must share one type.
 
 mod java_chars;
-mod java_num;
 
-pub use java_num::{double_to_string, float_to_string};
+/// Java's number text, which pc-core has (moved there for `options.txt`).
+pub use pc_core::java::{double_to_string, float_to_string};
 
 use crate::compound::CompoundTag;
 use crate::java_map::compare_keys;
@@ -242,8 +242,8 @@ pub fn path<'a>(root: &'a CompoundTag, path: &str) -> Result<Option<TagRef<'a>>,
                 return Ok(None);
             };
             let text = java_trim(&p[i + 1..end]);
-            let index =
-                java_num::parse_int(text).ok_or_else(|| SnbtError::NumberFormat(String::from_utf16_lossy(text)))?;
+            let index = pc_core::java::parse_int_utf16(text)
+                .ok_or_else(|| SnbtError::NumberFormat(String::from_utf16_lossy(text)))?;
             current = usize::try_from(index).ok().and_then(|index| list.get(index));
             i = end + 1;
         } else {
@@ -411,7 +411,7 @@ impl<'t> Parser<'t> {
                         end -= 1;
                     }
                     let b = &self.s[start..end];
-                    match java_num::parse_int(b) {
+                    match pc_core::java::parse_int_utf16(b) {
                         Some(v) => bytes.push(v as u8),
                         None => {
                             let msg = format!("bad byte {}", String::from_utf16_lossy(b));

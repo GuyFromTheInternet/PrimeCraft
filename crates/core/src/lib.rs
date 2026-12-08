@@ -12,7 +12,9 @@
 pub mod direction;
 pub mod ids;
 pub mod java;
+mod java_digits;
 mod java_math;
+mod java_num;
 pub mod mth;
 pub mod phys;
 pub mod pos;
