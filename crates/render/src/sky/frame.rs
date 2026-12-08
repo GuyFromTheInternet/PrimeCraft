@@ -5,8 +5,8 @@
 //! uniforms, the scene target begun and cleared to the fog's colour, the camera set up, the sky drawn and copied for
 //! the far edge of the world to fade into ([`SkyFrame::begin`]); then, once the world is drawn (WP14), the clouds and
 //! the finished picture laid onto the target ([`SkyFrame::finish`]). It takes the camera entity's place and turn rather
-//! than an entity, draws through one eye (the 3D Anaglyph option's two eyes are `GameRenderer`'s loop), and leaves
-//! out what the camera does underwater, in lava, bobbing and hurt, which come with the player (WP13, WP17).
+//! than an entity, and what its eyes are in ([`SkyFrame::camera_in`]); it draws through one eye (the 3D Anaglyph
+//! option's two eyes are `GameRenderer`'s loop), and leaves out the camera's bobbing and hurt shake (WP17).
 
 use super::atmosphere::Atmosphere;
 use super::cloud_renderer::CloudRenderer;
@@ -66,8 +66,20 @@ pub struct SkyFrame {
     /// WP16: the world's light (`GameRenderer.worldLight`). While it is set, [`Self::begin`] brings it up to date with
     /// the atmosphere and the frame is lit and fogged by it, in place of the light passed in.
     pub world_light: Option<WorldLight>,
+    /// What the camera's eyes are in, this frame (`isUnderLiquid`): water or lava fill the view with their murk. The
+    /// client sets it from its player (WP13).
+    pub camera_in: CameraMedium,
     /// The fog's colour this frame, as `setupClearColor` left it.
     fog: [f32; 3],
+}
+
+/// What the camera's eyes are in.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CameraMedium {
+    #[default]
+    Air,
+    Water,
+    Lava,
 }
 
 impl SkyFrame {
@@ -77,6 +89,7 @@ impl SkyFrame {
             sky: SkyRenderer::new(rs, assets)?,
             clouds: CloudRenderer::new(),
             world_light: None,
+            camera_in: CameraMedium::Air,
             fog: [0.0; 3],
         })
     }
@@ -166,8 +179,7 @@ impl SkyFrame {
     }
 
     /// The colour of the fog looking ahead, and of the empty space behind the world it is cleared to: the sky along
-    /// the horizon the way the camera looks, or the Nether's slow glow. (Underwater and in lava, the murk of the
-    /// liquid's colour: with the player, WP13.)
+    /// the horizon the way the camera looks, the murk under water or in lava, or the Nether's slow glow.
     fn setup_clear_color(
         &mut self,
         rs: &mut RenderSystem,
@@ -176,7 +188,11 @@ impl SkyFrame {
         options: &SkyOptions,
         light: &dyn WorldLightColor,
     ) {
-        let c = if level.dimension().foggy {
+        let c = if self.camera_in == CameraMedium::Water {
+            self.atmosphere.liquid_color(false, light)
+        } else if self.camera_in == CameraMedium::Lava {
+            self.atmosphere.liquid_color(true, light)
+        } else if level.dimension().foggy {
             self.atmosphere.nether_fog_color()
         } else {
             let look = view.view_vector();
@@ -213,11 +229,16 @@ impl SkyFrame {
     }
 
     /// The fog: it fades the world into the sky behind it, closing in with rain, storms and morning mist, and is the
-    /// Nether's glow there. Below zero, the fog for the sky. (Underwater and in lava, a murk: with the player, WP13.)
+    /// Nether's glow there; inside water or lava, a murk of their colour. Below zero, the fog for the sky.
     fn setup_fog(&self, rs: &mut RenderSystem, i: i32, level: &dyn SkyLevel, options: &SkyOptions) {
         // Things drawn without a normal of their own (particles, the rain) are lit from all round.
         rs.normal(0.0, 0.0, 0.0);
         rs.color(1.0, 1.0, 1.0, 1.0);
+        match self.camera_in {
+            CameraMedium::Water => return rs.set_fog_exp(0.075, self.fog[0], self.fog[1], self.fog[2]),
+            CameraMedium::Lava => return rs.set_fog_exp(2.0, self.fog[0], self.fog[1], self.fog[2]),
+            CameraMedium::Air => {}
+        }
         // In clear air no fog hides where the terrain ends: the far edge of the world fades into the sky behind it
         // (write_camera's world edge). Rain, storms and morning mist close a fog in from there, toward the colour of
         // the sky along the horizon, fully once they close it in a little.

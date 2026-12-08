@@ -204,8 +204,11 @@ impl ClientLevel {
     /// client then handles the connection's packets (b1.7.3 called `connection.tick()` here) and calls
     /// [`ClientLevel::tick_resets`].
     pub fn tick_before_packets(&mut self) {
-        let time = self.level.get_time() + 1;
+        // Singleplayer's clock, with PrimeCraft's fast time; b1.7.3's multiplayer level counted one a tick.
+        let speed = self.level.day_time_speed;
+        let time = self.level.get_time() + speed as i64;
         self.level.set_time(time);
+        self.level.skipped_ticks += speed as i64 - 1;
         let new_dark = sky_darken(&self.level, 1.0);
         if new_dark != self.level.sky_darken {
             // `skyColorChanged`: the world's light follows the sky in the shaders, so nothing needs building again.
@@ -262,6 +265,14 @@ impl ClientLevel {
             level.o_rain_level = level.rain_level;
             level.o_thunder_level = level.thunder_level;
         }
+    }
+
+    /// `handleSetTime`: the server's clock, with PrimeCraft's tick time, fast time and held time.
+    pub fn set_time(&mut self, time: i64, tick_time: i64, day_time_speed: i32, fixed_day_time: Option<i64>) {
+        self.level.set_time(time);
+        self.level.skipped_ticks = time - tick_time;
+        self.level.day_time_speed = day_time_speed;
+        self.level.fixed_day_time = fixed_day_time.unwrap_or(-1);
     }
 
     /// The rain and thunder the server's level has this tick.

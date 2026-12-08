@@ -1354,20 +1354,9 @@ impl Level {
         }
     }
 
-    /// `tickEntities`: the level entities, then dropping the entities of unloaded chunks, then every entity in order
-    /// (each taken out of the arena to tick), then the block entities, then the block entities that waited.
-    pub fn tick_entities(&mut self) {
-        self.entities.tick_graveyard(&self.players);
-        let mut i = 0;
-        while i < self.level_entities.len() {
-            let mut e = self.level_entities.remove(i);
-            e.tick(self);
-            if !e.base().removed {
-                self.level_entities.insert(i, e);
-                i += 1;
-            }
-        }
-
+    /// `removeAllPendingEntityRemovals`: the entities of unloaded chunks leave the level now, out of their chunks, the
+    /// listeners told. The entity tick starts with it; the client's respawn calls it too (WP13).
+    pub fn remove_all_pending_entity_removals(&mut self) {
         let to_remove = std::mem::take(&mut self.entities_to_remove);
         self.entities.order.retain(|id| !to_remove.contains(id));
         for &id in &to_remove {
@@ -1384,6 +1373,23 @@ impl Level {
                 self.entities.bury(e);
             }
         }
+    }
+
+    /// `tickEntities`: the level entities, then dropping the entities of unloaded chunks, then every entity in order
+    /// (each taken out of the arena to tick), then the block entities, then the block entities that waited.
+    pub fn tick_entities(&mut self) {
+        self.entities.tick_graveyard(&self.players);
+        let mut i = 0;
+        while i < self.level_entities.len() {
+            let mut e = self.level_entities.remove(i);
+            e.tick(self);
+            if !e.base().removed {
+                self.level_entities.insert(i, e);
+                i += 1;
+            }
+        }
+
+        self.remove_all_pending_entity_removals();
 
         let mut i = 0;
         while i < self.entities.order.len() {

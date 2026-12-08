@@ -1,0 +1,1093 @@
+//! The play half of `net.minecraft.client.Minecraft`: the client's level, the local player, the game mode and the
+//! connection, and the client tick that runs them in b1.7.3's order ([`Play::tick`]).
+//!
+//! [`Play`] needs no window, GPU or sound card: it queues what it plays ([`Play::sounds`]) and what the level's
+//! renderer must hear ([`Play::render_changes`]), and the frame ([`crate::game`]) passes them on. Tests drive it over
+//! an in-memory link.
+//!
+//! The screens, the options and the GUI are WP19's. Until they come, [`Screen`] names the screens play opens and
+//! closes, and [`PlayOptions`] holds what play reads of the options.
+//!
+//! Where b1.7.3's singleplayer and multiplayer clients differed:
+//! - **pausing**: a pause screen stops singleplayer's world ([`ServerboundPacket::Pause`] to the client's own server);
+//!   a client of another server never pauses, as b1.7.3's multiplayer did not;
+//! - **the clock** runs at fast time's pace between the server's time packets, as singleplayer's level did;
+//! - **rain and thunder** keep the last tick's levels for drawing between ticks, as singleplayer's level did
+//!   ([`ClientLevel::tick_weather`]).
+//!
+//! The client hears its level's listener calls after the call that made them, not inside it
+//! ([`ClientLevel::take_changes`]): a sound or a level event's random pitch is drawn from the level's random a little
+//! later than b1.7.3 drew it. Only sounds and particles read those draws.
+
+use crate::connection::ClientConnection;
+use crate::gamemode::{Ctx, MultiPlayerGameMode};
+use crate::level::{ClientLevel, LevelChange};
+use crate::mouse_handler::{MouseHandler, SmoothTurn, TurnOptions};
+use crate::player::{KeyboardInput, LocalPlayer, MovementKeys, PlayerEvent};
+use crate::user::User;
+use pc_audio::{ListenerPose, in_hearing_range};
+use pc_core::phys::{HitResult, Vec3};
+use pc_core::pos::BlockPos;
+use pc_core::{EntityId, mth, randoms};
+use pc_platform::{Keyboard, Mouse, keys};
+use pc_protocol::{ClientLink, ServerboundPacket};
+use pc_world::block::blocks;
+use pc_world::entity::mob::{mob_get_view_vector, mob_pick};
+use pc_world::entity::player::Player;
+use pc_world::entity::player::player::{get_bed_respawn_position, player_reset_pos};
+use pc_world::entity::{Entity, Mob};
+use pc_world::ids::block as tile;
+use pc_world::item::recording::RecordingItem;
+use pc_world::item::registry::items;
+use pc_world::level::Level;
+use std::sync::Arc;
+use std::time::Instant;
+
+/// The screens play opens and closes. WP19: the screens themselves, which draw and take input.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Screen {
+    /// `ReceivingLevelScreen`: "Downloading terrain" until the server places the player.
+    ReceivingLevel { tick_count: i32 },
+    /// `PauseScreen`.
+    Pause,
+    /// `DeathScreen`.
+    Death,
+    /// `InBedScreen`.
+    InBed,
+    /// `InventoryScreen`.
+    Inventory,
+    /// `ChatScreen`.
+    Chat,
+    /// PrimeCraft's `EffectsScreen`.
+    Effects,
+    /// `DisconnectedScreen(title, reason, detail)`: language keys and the server's words.
+    Disconnected { title: &'static str, reason: String, detail: String },
+}
+
+impl Screen {
+    /// `isPauseScreen`: whether it stops a singleplayer world.
+    pub fn is_pause_screen(&self) -> bool {
+        matches!(self, Screen::Pause)
+    }
+}
+
+/// What play reads of `Options`. WP19: the options themselves.
+#[derive(Clone, Debug)]
+pub struct PlayOptions {
+    pub turn: TurnOptions,
+    pub movement: MovementKeys,
+    pub key_inventory: i32,
+    pub key_drop: i32,
+    pub key_chat: i32,
+    pub key_fog: i32,
+    pub key_effects: i32,
+    pub hide_gui: bool,
+    pub render_debug: bool,
+    pub third_person_view: bool,
+    /// 0 far to 3 tiny.
+    pub view_distance: i32,
+    pub difficulty: i32,
+    pub is_flying: bool,
+    pub fly_speed: f32,
+}
+
+impl Default for PlayOptions {
+    fn default() -> Self {
+        PlayOptions {
+            turn: TurnOptions::default(),
+            movement: MovementKeys::default(),
+            key_inventory: keys::KEY_A + 4,
+            key_drop: keys::KEY_A + 16,
+            key_chat: keys::KEY_A + 19,
+            key_fog: keys::KEY_A + 5,
+            key_effects: keys::KEY_A + 15,
+            hide_gui: false,
+            render_debug: false,
+            third_person_view: false,
+            view_distance: 0,
+            difficulty: 2,
+            is_flying: false,
+            fly_speed: 1.0,
+        }
+    }
+}
+
+/// A sound for the sound engine, in the order play made them.
+#[derive(Clone, Debug, PartialEq)]
+pub enum SoundCall {
+    /// `soundEngine.play`: at a place, already within hearing.
+    Play { name: String, x: f32, y: f32, z: f32, volume: f32, pitch: f32 },
+    /// `soundEngine.playUI`: at the ear.
+    Ui { name: String, volume: f32, pitch: f32 },
+    /// `soundEngine.playStreaming`: a record at a place, or the record stopped (`None`).
+    Streaming { name: Option<String>, x: f32, y: f32, z: f32 },
+    /// `soundEngine.playMusicTick`: the game mode's tick, which may start a piece of music.
+    MusicTick,
+}
+
+/// What play asks of the window.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WindowRequest {
+    GrabMouse,
+    ReleaseMouse,
+    ToggleFullscreen,
+    /// F3+S: the sound engine starts again.
+    ReloadSound,
+}
+
+/// The camera entity (the local player) as the frame sees it: its place this tick and the tick before
+/// (`xOld`, kept by the level's tick), its turn at the partial tick, and what its eyes are in.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct CameraPose {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub x_old: f64,
+    pub y_old: f64,
+    pub z_old: f64,
+    pub y_rot: f32,
+    pub x_rot: f32,
+    /// `getHeadHeight()`.
+    pub head_height: f32,
+    /// `GameRenderer.getFov(a)` without the speed's widening (WP17).
+    pub fov: f32,
+    pub under_water: bool,
+    pub under_lava: bool,
+}
+
+impl CameraPose {
+    /// The place at the partial tick (`xOld + (x - xOld) * a`).
+    pub fn at(&self, a: f32) -> [f64; 3] {
+        let a = a as f64;
+        [
+            self.x_old + (self.x - self.x_old) * a,
+            self.y_old + (self.y - self.y_old) * a,
+            self.z_old + (self.z - self.z_old) * a,
+        ]
+    }
+}
+
+/// The keyboard and mouse a tick reads.
+pub struct PlayInput<'a> {
+    pub keyboard: &'a mut Keyboard,
+    pub mouse: &'a mut Mouse,
+}
+
+/// See the module docs.
+pub struct Play {
+    pub user: User,
+    pub options: PlayOptions,
+    /// The client runs its own server: a pause screen pauses it.
+    pub singleplayer: bool,
+    /// The game mode is creative's (WP11 and WP19 decide when).
+    pub creative: bool,
+    pub level: Option<ClientLevel>,
+    /// The local player's id in the level (`minecraft.player`, also `cameraTargetPlayer`).
+    pub player: Option<EntityId>,
+    pub game_mode: Option<MultiPlayerGameMode>,
+    pub connection: Option<ClientConnection>,
+    pub screen: Option<Screen>,
+    /// `pause`: a singleplayer world stands still.
+    pub pause: bool,
+    /// The chat's new lines (`gui.addMessage`). WP19: the GUI shows them.
+    pub chat: Vec<String>,
+    /// `hitResult`: what the crosshair is on.
+    pub hit_result: Option<HitResult>,
+    pub mouse_grabbed: bool,
+    /// Whether the window has the focus: the mouse is only grabbed then. False offscreen, as under the Java harness.
+    pub window_focused: bool,
+    pub mouse_handler: MouseHandler,
+    smooth_turn: SmoothTurn,
+    /// `ticks`: the client's ticks.
+    pub ticks: i32,
+    miss_time: i32,
+    last_click_tick: i32,
+    recheck_player_in: i32,
+    last_tick_time: Option<Instant>,
+    /// What the level's renderer must hear, in order: block changes and falling blocks.
+    pub render_changes: Vec<LevelChange>,
+    /// The level changed: the renderer and the sky take the new one.
+    pub level_replaced: bool,
+    /// The view distance changed (the fog key): the renderer takes the options again.
+    pub options_changed: bool,
+    pub sounds: Vec<SoundCall>,
+    pub window_requests: Vec<WindowRequest>,
+}
+
+impl Play {
+    pub fn new(user: User, singleplayer: bool) -> Self {
+        Play {
+            user,
+            options: PlayOptions::default(),
+            singleplayer,
+            creative: false,
+            level: None,
+            player: None,
+            game_mode: None,
+            connection: None,
+            screen: None,
+            pause: false,
+            chat: Vec::new(),
+            hit_result: None,
+            mouse_grabbed: false,
+            window_focused: false,
+            mouse_handler: MouseHandler::default(),
+            smooth_turn: SmoothTurn::default(),
+            ticks: 0,
+            miss_time: 0,
+            last_click_tick: 0,
+            recheck_player_in: 0,
+            last_tick_time: None,
+            render_changes: Vec::new(),
+            level_replaced: false,
+            options_changed: false,
+            sounds: Vec::new(),
+            window_requests: Vec::new(),
+        }
+    }
+
+    /// Talks to the server over `link`, which has sent its hello.
+    pub fn connect(&mut self, link: Arc<ClientLink>) {
+        self.connection = Some(ClientConnection::new(link));
+    }
+
+    /// The link, while connected.
+    pub fn link(&self) -> Option<Arc<ClientLink>> {
+        self.connection.as_ref().map(|c| c.link().clone())
+    }
+
+    /// `isOnline`: a level is open (every level is the server's).
+    pub fn is_online(&self) -> bool {
+        self.level.is_some()
+    }
+
+    // ---- The local player and the entities -------------------------------------------------------------------------
+
+    /// The local player, in the level.
+    pub fn player_ref(&self) -> Option<&LocalPlayer> {
+        let id = self.player?;
+        self.level.as_ref()?.level.entities.get(id)?.downcast_ref::<LocalPlayer>()
+    }
+
+    /// Runs `f` on the local player, taken out of the level's arena, with the client level.
+    pub fn with_player<R>(&mut self, f: impl FnOnce(&mut LocalPlayer, &mut ClientLevel) -> R) -> Option<R> {
+        let id = self.player?;
+        let cl = self.level.as_mut()?;
+        let mut e = cl.level.entities.take(id)?;
+        let r = e.downcast_mut::<LocalPlayer>().map(|p| f(p, cl));
+        cl.level.entities.put_back(e);
+        r
+    }
+
+    /// `getEntity(id)` of the connection: the local player, or an entity the server put.
+    pub fn has_entity(&self, id: EntityId) -> bool {
+        Some(id) == self.player || self.level.as_ref().is_some_and(|cl| cl.has_entity(id))
+    }
+
+    /// The entity [`Play::has_entity`] finds.
+    pub fn entity_ref(&self, id: EntityId) -> Option<&dyn Entity> {
+        if !self.has_entity(id) {
+            return None;
+        }
+        self.level.as_ref()?.level.entities.get(id)
+    }
+
+    /// Runs `f` on the entity [`Play::has_entity`] finds, taken out of the arena (or its grave), with the level.
+    pub fn with_entity<R>(&mut self, id: EntityId, f: impl FnOnce(&mut dyn Entity, &mut Level) -> R) -> Option<R> {
+        if !self.has_entity(id) {
+            return None;
+        }
+        self.level.as_mut()?.level.with_entity(id, f)
+    }
+
+    /// Runs `f` with the game mode's context: the link, the level and the player taken out of it.
+    fn with_game_mode<R>(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx) -> R) -> Option<R> {
+        let link = self.link();
+        let mut game_mode = self.game_mode.take()?;
+        let r = self.with_player(|player, cl| {
+            let mut ctx = Ctx { link: link.as_deref(), level: &mut cl.level, player };
+            f(&mut game_mode, &mut ctx)
+        });
+        self.game_mode = Some(game_mode);
+        r
+    }
+
+    // ---- Levels, players and screens --------------------------------------------------------------------------------
+
+    /// `setLevel(level)`, a multiplayer client's: the local player moves into the new level, or a new one is made
+    /// there under `player_id` (the server's id for it), facing north, with the keyboard's input. `None` closes the
+    /// level and forgets the player.
+    pub fn set_level(
+        &mut self,
+        level: Option<ClientLevel>,
+        player_id: Option<EntityId>,
+        link: Option<Arc<ClientLink>>,
+    ) {
+        // WP22: `stats.beforeSave(); stats.saveNow()`. WP19: the progress screen.
+        self.sounds.push(SoundCall::Streaming { name: None, x: 0.0, y: 0.0, z: 0.0 });
+        let mut old = self.level.take();
+        self.level_replaced = true;
+        let Some(mut new) = level else {
+            self.player = None;
+            self.hit_result = None;
+            self.last_tick_time = None;
+            return;
+        };
+        let moved = self.player.and_then(|id| old.as_mut()?.level.entities.take(id));
+        let player: Box<dyn Entity> = match moved {
+            Some(mut p) => {
+                if let Some(pl) = p.as_player_mut() {
+                    player_reset_pos(pl, &new.level);
+                }
+                p
+            }
+            None => {
+                let mut p = LocalPlayer::new(&new.level, &self.user.name, link);
+                if let Some(id) = player_id {
+                    p.id = id;
+                }
+                player_reset_pos(&mut p, &new.level);
+                if let Some(gm) = &self.game_mode {
+                    gm.init_player(&mut p);
+                }
+                Box::new(p)
+            }
+        };
+        let id = player.id();
+        self.player = Some(id);
+        // WP18: `particleEngine.setLevel(level)`.
+        new.add_entity(player);
+        self.level = Some(new);
+        let keys = self.options.movement;
+        let game_mode = self.game_mode.clone();
+        self.with_player(|p, _| {
+            p.input = Box::new(KeyboardInput::new(keys));
+            if let Some(gm) = &game_mode {
+                gm.adjust_player(p);
+            }
+        });
+        self.last_tick_time = None;
+    }
+
+    /// `respawnPlayer(skipBed, dimension)`: the player made again at the spawn point (or beside its bed), under its
+    /// old id.
+    pub fn respawn_player(&mut self, skip_bed: bool, dimension: i32) {
+        let Some(cl) = &mut self.level else { return };
+        let old = self.player.and_then(|id| cl.level.entities.get(id)?.downcast_ref::<LocalPlayer>());
+        let mut respawn_pos = None;
+        let mut pos = None;
+        let mut has_bed = true;
+        let mut bed_gone = false;
+        if let Some(p) = old
+            && !skip_bed
+        {
+            respawn_pos = p.get_respawn_position();
+            if let Some(r) = respawn_pos {
+                pos = get_bed_respawn_position(&cl.level, r);
+                bed_gone = pos.is_none();
+            }
+        }
+        if bed_gone {
+            self.with_player(|p, _| p.display_client_message("tile.bed.notValid"));
+        }
+        let Some(cl) = &mut self.level else { return };
+        let pos = match pos {
+            Some(pos) => pos,
+            None => {
+                has_bed = false;
+                cl.level.get_shared_spawn_pos()
+            }
+        };
+        // `validateSpawn`: b1.7.3's client level put its spawn back at 8, 64, 8 until the server says.
+        cl.level.set_spawn_pos(BlockPos::new(8, 64, 8));
+        cl.level.remove_all_pending_entity_removals();
+        let old_id = self.player.unwrap_or(EntityId(0));
+        if self.player.is_some() {
+            // It leaves at the next entity tick in b1.7.3; here when the new player takes its id, just below.
+            cl.remove_entity(old_id);
+        }
+        let mut p = LocalPlayer::new(&cl.level, &self.user.name, self.connection.as_ref().map(|c| c.link().clone()));
+        p.dimension = dimension;
+        player_reset_pos(&mut p, &cl.level);
+        if has_bed {
+            p.set_respawn_position(respawn_pos);
+            p.move_to(pos.x as f64 + 0.5, (pos.y as f32 + 0.1) as f64, pos.z as f64 + 0.5, 0.0, 0.0);
+        }
+        if let Some(gm) = &self.game_mode {
+            gm.init_player(&mut p);
+        }
+        p.input = Box::new(KeyboardInput::new(self.options.movement));
+        p.id = old_id;
+        p.prepare_for_tick(&mut cl.level);
+        if let Some(gm) = &self.game_mode {
+            gm.adjust_player(&mut p);
+        }
+        cl.add_entity(Box::new(p));
+        self.player = Some(old_id);
+        // WP19: `prepareLevel("menu.respawning")`'s progress screen.
+        if self.screen == Some(Screen::Death) {
+            self.set_screen(None);
+        }
+    }
+
+    /// `setScreen(screen)`: with no screen and no level the title screen (WP19), with a dead player the death screen.
+    /// A screen frees the mouse; no screen grabs it.
+    pub fn set_screen(&mut self, screen: Option<Screen>) {
+        // WP22: `stats.saveNow()`. WP19: `screen.removed()`, the title screen, `gui.clearMessages()`.
+        let dead = self.player_ref().is_some_and(|p| p.health <= 0);
+        let screen = match screen {
+            None if self.level.is_some() && dead => Some(Screen::Death),
+            s => s,
+        };
+        self.screen = screen;
+        if self.screen.is_some() {
+            self.release_mouse();
+        } else {
+            self.grab_mouse();
+        }
+    }
+
+    /// `grabMouse`: the window takes the cursor, while it has the focus.
+    pub fn grab_mouse(&mut self) {
+        if self.window_focused && !self.mouse_grabbed {
+            self.mouse_grabbed = true;
+            self.mouse_handler.grab();
+            self.window_requests.push(WindowRequest::GrabMouse);
+            self.set_screen(None);
+            self.miss_time = 10000;
+            self.last_click_tick = self.ticks + 10000;
+        }
+    }
+
+    /// `releaseMouse`: the keys held come up and the cursor is free.
+    pub fn release_mouse(&mut self) {
+        if self.mouse_grabbed {
+            self.with_player(|p, _| p.release_all_keys());
+            self.mouse_grabbed = false;
+            self.window_requests.push(WindowRequest::ReleaseMouse);
+        }
+    }
+
+    /// `pauseGame`.
+    pub fn pause_game(&mut self) {
+        if self.screen.is_none() {
+            self.set_screen(Some(Screen::Pause));
+        }
+    }
+
+    /// The frame's `pause = !isOnline() && screen.isPauseScreen()`, where the client's own server stands in for
+    /// singleplayer. Tells the server when it changes.
+    pub fn update_pause(&mut self) {
+        let pause = self.singleplayer && self.screen.as_ref().is_some_and(Screen::is_pause_screen);
+        if pause != self.pause {
+            self.pause = pause;
+            if let Some(c) = &self.connection {
+                c.send(ServerboundPacket::Pause { paused: pause });
+            }
+        }
+    }
+
+    // ---- The tick ---------------------------------------------------------------------------------------------------
+
+    /// `Minecraft.tick`'s play half, in its order. The frame does the rest: the animated textures
+    /// ([`Play::animation_world`], skipped while paused) and the sky (`gameRenderer.tick`).
+    pub fn tick(&mut self, mut input: Option<PlayInput<'_>>) {
+        self.ticks += 1;
+        // WP22: `stats.tick()`. WP19: `gui.tick()`.
+        self.pick(1.0);
+        if !self.pause && self.level.is_some() {
+            self.with_game_mode(|gm, ctx| gm.tick(ctx));
+            // `MultiPlayerGameMode.tick` ended with the music's tick.
+            if self.game_mode.is_some() {
+                self.sounds.push(SoundCall::MusicTick);
+            }
+        }
+
+        if self.screen.is_none() && self.player.is_some() {
+            let (health, sleeping) = self.player_ref().map_or((1, false), |p| (p.health, p.is_sleeping()));
+            if health <= 0 {
+                self.set_screen(None);
+            } else if sleeping && self.level.is_some() {
+                self.set_screen(Some(Screen::InBed));
+            }
+        } else if self.screen == Some(Screen::InBed) && !self.player_ref().is_some_and(|p| p.is_sleeping()) {
+            self.set_screen(None);
+        }
+        if self.screen.is_some() {
+            self.miss_time = 10000;
+            self.last_click_tick = self.ticks + 10000;
+        }
+        self.tick_screen();
+        if self.level.is_none() {
+            // WP19: `ConnectScreen.tick` reads the connection until the level comes.
+            self.tick_connection();
+        }
+
+        if self.screen.is_none() {
+            self.tick_input(input.as_mut());
+        }
+
+        if self.level.is_some() {
+            self.tick_level();
+        }
+        self.take_level_changes();
+        self.take_player_events();
+        self.last_tick_time = Some(Instant::now());
+    }
+
+    /// The open screen's tick. WP19: the screens' own ticks; the receiving screen's is here, since it reads the
+    /// connection (b1.7.3 read it there and again in the level's tick while the screen was open). Its keep-alive every
+    /// second is left out: the server sends its own.
+    fn tick_screen(&mut self) {
+        if let Some(Screen::ReceivingLevel { tick_count }) = &mut self.screen {
+            *tick_count += 1;
+            self.tick_connection();
+        }
+    }
+
+    /// `connection.tick()`.
+    pub fn tick_connection(&mut self) {
+        if let Some(mut c) = self.connection.take() {
+            c.tick(self);
+            if self.connection.is_none() {
+                self.connection = Some(c);
+            }
+        }
+    }
+
+    /// The mouse and keys, when no screen is open.
+    fn tick_input(&mut self, mut input: Option<&mut PlayInput<'_>>) {
+        if let Some(input) = &mut input {
+            let recent = self.last_tick_time.is_none_or(|t| t.elapsed().as_millis() <= 200);
+            while input.mouse.next() {
+                if !recent {
+                    continue;
+                }
+                let wheel = input.mouse.event_dwheel();
+                if wheel != 0 {
+                    self.with_player(|p, _| p.inventory.swap_paint(wheel));
+                    if self.options.is_flying {
+                        self.options.fly_speed += wheel.signum() as f32 * 0.25;
+                    }
+                }
+                if self.screen.is_none() {
+                    let (button, down) = (input.mouse.event_button(), input.mouse.event_button_state());
+                    if !self.mouse_grabbed && down {
+                        self.grab_mouse();
+                    } else {
+                        if button == 0 && down {
+                            self.handle_mouse_click(0);
+                            self.last_click_tick = self.ticks;
+                        }
+                        if button == 1 && down {
+                            self.handle_mouse_click(1);
+                            self.last_click_tick = self.ticks;
+                        }
+                        if button == 2 && down {
+                            self.handle_grab_texture();
+                        }
+                    }
+                }
+            }
+        }
+        if self.miss_time > 0 {
+            self.miss_time -= 1;
+        }
+        if let Some(input) = &mut input {
+            while let Some(event) = input.keyboard.next_event() {
+                let key = event.key;
+                let down = event.state != pc_platform::KeyState::Release;
+                self.with_player(|p, _| p.set_key(key, down));
+                if !down {
+                    continue;
+                }
+                if key == keys::KEY_F11 {
+                    self.window_requests.push(WindowRequest::ToggleFullscreen);
+                    continue;
+                }
+                if self.screen.is_none() {
+                    self.key_pressed(key, input.keyboard);
+                }
+                // WP19: an open screen's `keyboardEvent`.
+                for i in 0..9 {
+                    if key == keys::KEY_1 + i {
+                        self.with_player(|p, _| p.inventory.selected = i);
+                    }
+                }
+                if key == self.options.key_fog {
+                    let step = if input.keyboard.is_shift_down() { -1 } else { 1 };
+                    self.options.view_distance = (self.options.view_distance + step) & 3;
+                    self.options_changed = true;
+                }
+            }
+            if self.screen.is_none() {
+                let held = self.ticks - self.last_click_tick >= 5 && self.mouse_grabbed;
+                if input.mouse.is_button_down(0) && held {
+                    self.handle_mouse_click(0);
+                    self.last_click_tick = self.ticks;
+                }
+                if input.mouse.is_button_down(1) && self.ticks - self.last_click_tick >= 5 && self.mouse_grabbed {
+                    self.handle_mouse_click(1);
+                    self.last_click_tick = self.ticks;
+                }
+            }
+        }
+        let down =
+            self.screen.is_none() && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0)) && self.mouse_grabbed;
+        self.handle_mouse_down(0, down);
+    }
+
+    /// A key pressed with no screen open.
+    fn key_pressed(&mut self, key: i32, keyboard: &Keyboard) {
+        if key == keys::KEY_ESCAPE {
+            self.pause_game();
+        }
+        if key == keys::KEY_A + 18 && keyboard.is_key_down(keys::KEY_F3) {
+            self.window_requests.push(WindowRequest::ReloadSound);
+        }
+        if key == keys::KEY_F1 {
+            self.options.hide_gui = !self.options.hide_gui;
+        }
+        if key == keys::KEY_F3 {
+            self.options.render_debug = !self.options.render_debug;
+        }
+        if key == keys::KEY_F1 + 4 {
+            self.options.third_person_view = !self.options.third_person_view;
+        }
+        if key == keys::KEY_F1 + 7 {
+            self.options.turn.smooth_camera = !self.options.turn.smooth_camera;
+        }
+        if key == self.options.key_inventory {
+            self.set_screen(Some(Screen::Inventory));
+        }
+        if key == self.options.key_effects {
+            self.set_screen(Some(Screen::Effects));
+        }
+        if key == self.options.key_drop {
+            self.with_player(|p, _| p.drop_item());
+        }
+        if self.is_online() && key == self.options.key_chat {
+            self.set_screen(Some(Screen::Chat));
+        }
+    }
+
+    /// The level's part of the tick: the player kept in the level, the entities, then the level's own tick with the
+    /// server's packets in it, then the blocks' display ticks round the player.
+    fn tick_level(&mut self) {
+        if let Some(id) = self.player {
+            self.recheck_player_in += 1;
+            if self.recheck_player_in == 30 {
+                self.recheck_player_in = 0;
+                if let Some(cl) = &mut self.level {
+                    cl.ensure_added(id);
+                }
+            }
+        }
+        let Some(cl) = &mut self.level else { return };
+        // `difficulty = options.difficulty`, then 3 for a level the server runs: the client's level hurts nothing
+        // itself, and lightning on it lights fires as the server's does on hard.
+        cl.level.difficulty = 3;
+        // WP17: `gameRenderer.tick()`; WP14: `levelRenderer.tick()`.
+        if !self.pause {
+            if cl.level.lightning_flash > 0 {
+                cl.level.lightning_flash -= 1;
+            }
+            cl.level.tick_entities();
+        }
+        // `level.tick()`: a multiplayer client's ticks while paused too (its server does not stop).
+        cl.tick_weather();
+        cl.tick_before_packets();
+        self.tick_connection();
+        if let Some(cl) = &mut self.level {
+            cl.tick_resets();
+        }
+        if !self.pause
+            && let Some(p) = self.player_ref()
+        {
+            let (x, y, z) = (mth::floor_f64(p.x), mth::floor_f64(p.y), mth::floor_f64(p.z));
+            if let Some(cl) = &mut self.level {
+                animate_tick(&mut cl.level, x, y, z);
+            }
+        }
+        // WP18: `particleEngine.tick()`.
+    }
+
+    // ---- Clicks --------------------------------------------------------------------------------------------------
+
+    /// `GameRenderer.pick(a)`: the block or entity under the crosshair, within reach. WP17: `GameRenderer` keeps
+    /// `hovered` for itself.
+    pub fn pick(&mut self, a: f32) {
+        let Some(gm) = &self.game_mode else { return };
+        let creative = gm.creative;
+        let pick_range = gm.get_pick_range() as f64;
+        let Some(cl) = &self.level else { return };
+        let Some(p) = self.player.and_then(|id| cl.level.entities.get(id)?.downcast_ref::<LocalPlayer>()) else {
+            return;
+        };
+        let level = &cl.level;
+        let mut range = pick_range;
+        self.hit_result = mob_pick(p, level, range, a);
+        let from = p.mob().get_pos(a);
+        let mut dist = range;
+        if let Some(hit) = &self.hit_result {
+            dist = hit.pos().distance_to(from);
+        }
+        if creative {
+            range = 32.0;
+        } else {
+            if dist > 3.0 {
+                dist = 3.0;
+            }
+            range = dist;
+        }
+        let pv = mob_get_view_vector(p, a);
+        let to = from.add(pv.x * range, pv.y * range, pv.z * range);
+        let mut hovered = None;
+        let g = 1.0;
+        let bb = p.bb.expand(pv.x * range, pv.y * range, pv.z * range).grow(g, g, g);
+        let mut objects = Vec::new();
+        level.get_entities_into(Some(p.id), &bb, &mut objects);
+        let mut nearest = 0.0;
+        for id in objects {
+            let Some(e) = level.entities.get(id) else { continue };
+            if !e.is_pickable() {
+                continue;
+            }
+            let rr = e.get_pick_radius() as f64;
+            let bb = e.base().bb.grow(rr, rr, rr);
+            let clipped = bb.clip(from, to);
+            if bb.contains(from) {
+                if 0.0 < nearest || nearest == 0.0 {
+                    hovered = Some((id, e.base()));
+                    nearest = 0.0;
+                }
+            } else if let Some(hit) = clipped {
+                let dd = from.distance_to(hit.pos());
+                if dd < nearest || nearest == 0.0 {
+                    hovered = Some((id, e.base()));
+                    nearest = dd;
+                }
+            }
+        }
+        if let Some((entity, b)) = hovered
+            && !creative
+        {
+            self.hit_result = Some(HitResult::Entity { entity, pos: Vec3::new(b.x, b.y, b.z) });
+        }
+    }
+
+    /// `handleMouseDown(button, down)`: digging goes on while the left button is held on a block.
+    pub fn handle_mouse_down(&mut self, button: i32, down: bool) {
+        if self.game_mode.as_ref().is_none_or(|gm| gm.insta_build()) {
+            return;
+        }
+        if !down {
+            self.miss_time = 0;
+        }
+        if button != 0 || self.miss_time <= 0 {
+            match self.hit_result {
+                Some(HitResult::Tile { x, y, z, face, .. }) if down && button == 0 => {
+                    self.with_game_mode(|gm, ctx| gm.continue_destroy_block(ctx, x, y, z, face));
+                    // WP18: `particleEngine.crack(x, y, z, face, pos)`.
+                }
+                _ => {
+                    if let Some(gm) = &mut self.game_mode {
+                        gm.stop_destroy_block();
+                    }
+                }
+            }
+        }
+    }
+
+    /// `handleMouseClick(button)`: the left button swings and hits or starts digging; the right uses the block or the
+    /// held item.
+    pub fn handle_mouse_click(&mut self, button: i32) {
+        if button == 0 && self.miss_time > 0 {
+            return;
+        }
+        if button == 0 {
+            self.with_player(|p, _| p.swing());
+        }
+        let mut may_use = true;
+        match self.hit_result {
+            None => {
+                if button == 0 && !self.game_mode.as_ref().is_some_and(|gm| gm.creative) {
+                    self.miss_time = 10;
+                }
+            }
+            Some(HitResult::Entity { entity, .. }) => {
+                if button == 0 {
+                    self.with_game_mode(|gm, ctx| gm.attack(ctx, entity));
+                }
+                if button == 1 {
+                    self.with_game_mode(|gm, ctx| gm.interact(ctx, entity));
+                }
+            }
+            Some(HitResult::Tile { x, y, z, face, .. }) => {
+                if button == 0 {
+                    self.with_game_mode(|gm, ctx| gm.start_destroy_block(ctx, x, y, z, face));
+                } else {
+                    let old_count = self.selected_count();
+                    let had_item = old_count.is_some();
+                    if self.with_game_mode(|gm, ctx| gm.use_item_on(ctx, x, y, z, face)) == Some(true) {
+                        may_use = false;
+                        self.with_player(|p, _| p.swing());
+                    }
+                    if !had_item {
+                        return;
+                    }
+                    if self.selected_count() == Some(0) {
+                        self.with_player(|p, _| {
+                            let slot = p.inventory.selected as usize;
+                            p.inventory.items[slot] = None;
+                        });
+                    }
+                    // WP17: a count that changed tells the item in hand (`itemInHandRenderer.itemPlaced()`).
+                }
+            }
+        }
+        if may_use && button == 1 && self.selected_count().is_some() {
+            self.with_game_mode(|gm, ctx| gm.use_item(ctx));
+            // WP17: an item used tells the item in hand (`itemInHandRenderer.itemUsed()`).
+        }
+    }
+
+    /// The count of the stack held, if any.
+    fn selected_count(&self) -> Option<i32> {
+        self.player_ref()?.inventory.get_selected().map(|s| s.count)
+    }
+
+    /// `handleGrabTexture`: the middle button selects the hotbar slot that holds the block looked at.
+    fn handle_grab_texture(&mut self) {
+        let Some(hit) = self.hit_result else { return };
+        // b1.7.3 read the hit's block even for an entity, whose `x`, `y` and `z` stayed 0.
+        let (x, y, z) = match hit {
+            HitResult::Tile { x, y, z, .. } => (x, y, z),
+            HitResult::Entity { .. } => (0, 0, 0),
+        };
+        let Some(cl) = &self.level else { return };
+        let t = grabbed_tile(cl.level.get_tile(x, y, z));
+        self.with_player(|p, _| p.inventory.grab_texture(t));
+    }
+
+    // ---- What the tick made -----------------------------------------------------------------------------------------
+
+    /// The level's listener calls since the last look: block changes for the renderer, sounds within hearing of the
+    /// player, records, and level events, which play their sounds through the level again. The tick calls it; the
+    /// frame calls it after the level's light, which marks blocks to draw again.
+    pub fn take_level_changes(&mut self) {
+        loop {
+            let Some(cl) = &mut self.level else { return };
+            let changes = cl.take_changes();
+            if changes.is_empty() {
+                return;
+            }
+            for change in changes {
+                match change {
+                    LevelChange::TileChanged { .. }
+                    | LevelChange::TilesDirty { .. }
+                    | LevelChange::FallingBlockMoved { .. } => self.render_changes.push(change),
+                    LevelChange::Sound { name, x, y, z, volume, pitch } => {
+                        self.play_sound(name, x, y, z, volume, pitch)
+                    }
+                    // WP18: `LevelRenderer.addParticle` makes it, within 16 blocks of the camera.
+                    LevelChange::Particle { .. } => {}
+                    LevelChange::StreamingMusic { name, x, y, z } => {
+                        // WP19: `gui.setNowPlaying("C418 - " + name)`.
+                        self.sounds.push(SoundCall::Streaming { name, x: x as f32, y: y as f32, z: z as f32 });
+                    }
+                    LevelChange::Event { kind, x, y, z, data, .. } => self.level_event(kind, x, y, z, data),
+                }
+            }
+        }
+    }
+
+    /// `LevelRenderer.playSound`: within 16 blocks of the player (more for a loud sound).
+    fn play_sound(&mut self, name: String, x: f64, y: f64, z: f64, volume: f32, pitch: f32) {
+        let Some(p) = self.player_ref() else { return };
+        let (dx, dy, dz) = (p.x - x, p.y - y, p.z - z);
+        if in_hearing_range(dx * dx + dy * dy + dz * dz, volume) {
+            self.sounds.push(SoundCall::Play { name, x: x as f32, y: y as f32, z: z as f32, volume, pitch });
+        }
+    }
+
+    /// `LevelRenderer.levelEvent`: the sounds of doors, bows, fizz, records and broken blocks. WP18: the smoke of a
+    /// dispenser (2000) and the bits of a broken block (2001).
+    fn level_event(&mut self, kind: i32, x: i32, y: i32, z: i32, data: i32) {
+        let Some(cl) = &mut self.level else { return };
+        let level = &mut cl.level;
+        match kind {
+            1000 => level.play_sound(x as f64, y as f64, z as f64, "random.click", 1.0, 1.0),
+            1001 => level.play_sound(x as f64, y as f64, z as f64, "random.click", 1.0, 1.2),
+            1002 => level.play_sound(x as f64, y as f64, z as f64, "random.bow", 1.0, 1.2),
+            1003 => {
+                let name = if randoms::random() < 0.5 { "random.door_open" } else { "random.door_close" };
+                let pitch = level.random.next_float() * 0.1 + 0.9;
+                level.play_sound(x as f64 + 0.5, y as f64 + 0.5, z as f64 + 0.5, name, 1.0, pitch);
+            }
+            1004 => {
+                let pitch = 2.6 + (level.random.next_float() - level.random.next_float()) * 0.8;
+                let (fx, fy, fz) = (x as f32 + 0.5, y as f32 + 0.5, z as f32 + 0.5);
+                level.play_sound(fx as f64, fy as f64, fz as f64, "random.fizz", 0.5, pitch);
+            }
+            1005 => {
+                let recording =
+                    items().get(data).and_then(|item| item.downcast_ref::<RecordingItem>()).map(|r| r.recording);
+                match recording {
+                    Some(name) => level.play_streaming_music(name, x, y, z),
+                    None => level.play_streaming_music("", x, y, z),
+                }
+            }
+            2000 => {
+                let xd = data % 3 - 1;
+                let zd = data / 3 % 3 - 1;
+                let _ = (xd, zd);
+            }
+            2001 => {
+                let tile_id = data & 0xFF;
+                if tile_id > 0
+                    && let Some(block) = blocks().get(tile_id)
+                {
+                    let sound = block.props().sound_type;
+                    self.sounds.push(SoundCall::Play {
+                        name: sound.get_break_sound().to_string(),
+                        x: x as f32 + 0.5,
+                        y: y as f32 + 0.5,
+                        z: z as f32 + 0.5,
+                        volume: (sound.get_volume() + 1.0) / 2.0,
+                        pitch: sound.get_pitch() * 0.8,
+                    });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// What the local player and the game mode did for the rest of the client: sounds at the ear, the screen closed,
+    /// messages, the digging's steps.
+    fn take_player_events(&mut self) {
+        let events = self.with_player(|p, _| std::mem::take(&mut p.events)).unwrap_or_default();
+        for event in events {
+            match event {
+                PlayerEvent::PlayUi { name, volume, pitch } => {
+                    self.sounds.push(SoundCall::Ui { name: name.to_string(), volume, pitch })
+                }
+                PlayerEvent::CloseScreen => self.set_screen(None),
+                // WP19: `gui.addMessage(I18n.get(id))`.
+                PlayerEvent::ClientMessage(id) => self.chat.push(id),
+                // WP18: `TakeAnimationParticle` flies the item to the player.
+                PlayerEvent::Took { .. } => {}
+            }
+        }
+        if let Some(gm) = &mut self.game_mode {
+            for s in std::mem::take(&mut gm.sounds) {
+                self.sounds.push(SoundCall::Play {
+                    name: s.name.to_string(),
+                    x: s.x,
+                    y: s.y,
+                    z: s.z,
+                    volume: s.volume,
+                    pitch: s.pitch,
+                });
+            }
+        }
+    }
+
+    // ---- The frame ---------------------------------------------------------------------------------------------------
+
+    /// `GameRenderer.render`'s turning: while the mouse is grabbed, its movement turns the player. Each frame.
+    pub fn turn(&mut self, mouse: Option<&mut Mouse>) {
+        if !self.mouse_grabbed {
+            return;
+        }
+        if let Some(mouse) = mouse {
+            self.mouse_handler.poll(mouse);
+        }
+        let (handler, options) = (self.mouse_handler, self.options.turn);
+        let mut smooth = std::mem::take(&mut self.smooth_turn);
+        self.with_player(|p, _| crate::mouse_handler::turn(&handler, &options, &mut smooth, p));
+        self.smooth_turn = smooth;
+    }
+
+    /// What the frame is drawn from: the local player at the partial tick `a`. WP17: `GameRenderer` adds the bobbing,
+    /// the hurt shake and the third-person view; it reads them from the player (`walk_dist`, `bob`, `o_bob`, `tilt`,
+    /// `o_tilt`, `hurt_time`, `hurt_duration`, `hurt_dir`).
+    pub fn camera(&self, a: f32) -> Option<CameraPose> {
+        let cl = self.level.as_ref()?;
+        let p = self.player_ref()?;
+        let level = &cl.level;
+        let under_water = pc_world::entity::entity::entity_is_under_liquid(p, level, &pc_world::material::WATER);
+        let under_lava = pc_world::entity::entity::entity_is_under_liquid(p, level, &pc_world::material::LAVA);
+        // `getFov(a)`: narrower under water, closing in as a dead player falls.
+        let mut fov = if under_water { 60.0 } else { 70.0 };
+        if p.health <= 0 {
+            let duration = p.death_time as f32 + a;
+            fov /= (1.0 - 500.0 / (duration + 500.0)) * 2.0 + 1.0;
+        }
+        Some(CameraPose {
+            x: p.x,
+            y: p.y,
+            z: p.z,
+            x_old: p.x_old,
+            y_old: p.y_old,
+            z_old: p.z_old,
+            y_rot: p.y_rot_o + (p.y_rot - p.y_rot_o) * a,
+            x_rot: p.x_rot_o + (p.x_rot - p.x_rot_o) * a,
+            head_height: p.get_head_height(),
+            fov,
+            under_water,
+            under_lava,
+        })
+    }
+
+    /// Where the sound engine hears from: the player's place and turn now and a tick ago.
+    pub fn listener_pose(&self) -> Option<ListenerPose> {
+        let p = self.player_ref()?;
+        Some(ListenerPose { xo: p.xo, yo: p.yo, zo: p.zo, x: p.x, y: p.y, z: p.z, y_rot_o: p.y_rot_o, y_rot: p.y_rot })
+    }
+
+    /// What the animated textures read of the world: the time of day, the dimension, the spawn and the player, for
+    /// the clock and the compass.
+    pub fn animation_world(&self) -> Option<pc_render::ptexture::WorldView> {
+        let cl = self.level.as_ref()?;
+        let p = self.player_ref()?;
+        let spawn = cl.level.get_shared_spawn_pos();
+        Some(pc_render::ptexture::WorldView {
+            time_of_day: crate::level::time_of_day(&cl.level, 1.0),
+            foggy: cl.level.dimension.foggy,
+            spawn_x: spawn.x,
+            spawn_z: spawn.z,
+            player_x: p.x,
+            player_z: p.z,
+            player_y_rot: p.y_rot,
+        })
+    }
+}
+
+/// `Level.animateTick(x, y, z)`: a thousand places round the player, each block there asked for its display tick
+/// (smoke, flames, drips, the portal's sound). WP18: the particles they make.
+fn animate_tick(level: &mut Level, xt: i32, yt: i32, zt: i32) {
+    let r = 16;
+    let mut animate_random = randoms::create(0x414E_494D);
+    for _ in 0..1000 {
+        let x = xt + level.random.next_int_bounded(r) - level.random.next_int_bounded(r);
+        let y = yt + level.random.next_int_bounded(r) - level.random.next_int_bounded(r);
+        let z = zt + level.random.next_int_bounded(r) - level.random.next_int_bounded(r);
+        let t = level.get_tile(x, y, z);
+        if t > 0
+            && let Some(block) = blocks().get(t)
+        {
+            block.animate_tick(level, x, y, z, &mut animate_random);
+        }
+    }
+}
+
+/// `handleGrabTexture`'s block: grass picks dirt, a double slab the slab, bedrock stone.
+pub fn grabbed_tile(t: i32) -> i32 {
+    match t {
+        tile::GRASS => tile::DIRT,
+        tile::STONE_SLAB => tile::STONE_SLAB_HALF,
+        tile::UNBREAKABLE => tile::ROCK,
+        t => t,
+    }
+}
