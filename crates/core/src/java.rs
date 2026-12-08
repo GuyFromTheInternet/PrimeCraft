@@ -62,6 +62,11 @@ impl JavaRandom {
         self.have_next_next_gaussian = false;
     }
 
+    /// What `writeObject` saves: the scrambled 48-bit seed, the spare Gaussian, and whether there is one.
+    pub fn state(&self) -> (i64, f64, bool) {
+        (self.seed, self.next_next_gaussian, self.have_next_next_gaussian)
+    }
+
     /// `next(bits)`: the next `bits` random bits, as an int.
     #[inline]
     pub fn next(&mut self, bits: u32) -> i32 {

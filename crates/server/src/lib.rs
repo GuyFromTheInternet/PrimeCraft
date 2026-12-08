@@ -23,6 +23,7 @@ pub mod server_players;
 pub mod server_properties;
 pub mod stats;
 pub mod tracker;
+pub mod world_hash;
 
 pub use dedicated::run_dedicated;
 pub use integrated::{IntegratedServer, start_integrated};
