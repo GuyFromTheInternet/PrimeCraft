@@ -23,6 +23,8 @@ use pc_core::EntityId;
 use pc_protocol::packet::{InteractAction, NetItem, PlayerAction};
 use pc_protocol::{ClientLink, ServerboundPacket};
 use pc_world::block::blocks;
+use pc_world::entity::player::player::with_open_menu;
+use pc_world::item::ItemStack;
 use pc_world::level::Level;
 
 /// A sound the game mode plays straight to the sound engine, without the level's hearing range: the steps of digging.
@@ -268,6 +270,29 @@ impl MultiPlayerGameMode {
         game_mode::interact(ctx.player, ctx.level, target);
     }
 
-    // WP06: `handleInventoryMouseClick` (the menu's backup, the click, `ContainerClick` with the change's uid) and
-    // `handleCloseInventory` come with the containers.
+    /// `handleInventoryMouseClick(containerId, slotNum, buttonNum, shiftDown, player)`: the open menu numbers the
+    /// change (`backup`), makes the click at once, and tells the server the click, its number and what the slot held;
+    /// the server answers with `ContainerAck`. What the slot held, if anything.
+    pub fn handle_inventory_mouse_click(
+        &mut self,
+        ctx: &mut Ctx,
+        container_id: i32,
+        slot: i32,
+        button: i32,
+        shift_down: bool,
+    ) -> Option<ItemStack> {
+        let (uid, clicked) = with_open_menu(ctx.player, ctx.level, |menu, p, level| {
+            let uid = menu.backup();
+            (uid, menu.clicked(slot, button, shift_down, p, level))
+        })?;
+        let item = NetItem::of(clicked.as_ref());
+        ctx.send(ServerboundPacket::ContainerClick { container: container_id, slot, button, uid, shift_down, item });
+        clicked
+    }
+
+    /// `handleCloseInventory(containerId, player)`: nothing in multiplayer. Singleplayer's let the menu hear it
+    /// closed; here the server's menu hears it, from the player's `ContainerClose`.
+    pub fn handle_close_inventory(&mut self, container_id: i32) {
+        let _ = container_id;
+    }
 }

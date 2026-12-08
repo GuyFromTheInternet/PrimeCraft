@@ -38,6 +38,7 @@ use pc_world::entity::player::Player;
 use pc_world::entity::player::player::{get_bed_respawn_position, player_reset_pos};
 use pc_world::entity::{Entity, Mob};
 use pc_world::ids::block as tile;
+use pc_world::item::ItemStack;
 use pc_world::item::recording::RecordingItem;
 use pc_world::item::registry::items;
 use pc_world::level::Level;
@@ -55,8 +56,16 @@ pub enum Screen {
     Death,
     /// `InBedScreen`.
     InBed,
-    /// `InventoryScreen`.
+    /// `InventoryScreen`: the inventory menu.
     Inventory,
+    /// `ContainerScreen`: a chest's menu, the player's `container_menu`.
+    Container,
+    /// `CraftingScreen`: a workbench's menu, the player's `container_menu`.
+    Crafting,
+    /// `FurnaceScreen`: a furnace's menu, the player's `container_menu`.
+    Furnace,
+    /// `TrapScreen`: a dispenser's menu, the player's `container_menu`.
+    Trap,
     /// `ChatScreen`.
     Chat,
     /// PrimeCraft's `EffectsScreen`.
@@ -451,6 +460,22 @@ impl Play {
         } else {
             self.grab_mouse();
         }
+    }
+
+    /// A click on a slot of the open menu's screen (`AbstractContainerScreen.mouseClicked`), with the left (0) or
+    /// right (1) button; slot -999 is outside the window. The game mode makes it and tells the server. What the slot
+    /// held, if anything. WP19: the container screens call it.
+    pub fn click_slot(&mut self, slot: i32, button: i32, shift_down: bool) -> Option<ItemStack> {
+        let p = self.player_ref()?;
+        let container = p.container_menu.as_ref().map_or(0, |m| m.container_id);
+        self.with_game_mode(|gm, ctx| gm.handle_inventory_mouse_click(ctx, container, slot, button, shift_down))
+            .flatten()
+    }
+
+    /// A container screen's escape or inventory key: `player.closeContainer()`, and the screen closes at once.
+    pub fn close_container(&mut self) {
+        self.with_player(|p, cl| Player::close_container(p, &mut cl.level));
+        self.take_player_events();
     }
 
     /// `grabMouse`: the window takes the cursor, while it has the focus.
@@ -996,6 +1021,7 @@ impl Play {
                     self.sounds.push(SoundCall::Ui { name: name.to_string(), volume, pitch })
                 }
                 PlayerEvent::CloseScreen => self.set_screen(None),
+                PlayerEvent::OpenScreen(screen) => self.set_screen(Some(screen)),
                 // WP19: `gui.addMessage(I18n.get(id))`.
                 PlayerEvent::ClientMessage(id) => self.chat.push(id),
                 // WP18: `TakeAnimationParticle` flies the item to the player.
