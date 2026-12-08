@@ -162,6 +162,8 @@ pub struct MinecraftServer {
     stop_requested: bool,
     /// Singleplayer: how many chunks round the camera its client draws, as the client last said (0: not yet).
     client_view: Option<Arc<AtomicI32>>,
+    /// Another game took the world ([`ServerLevel::conflict`]): nothing more is saved.
+    level_conflict: bool,
 }
 
 impl MinecraftServer {
@@ -234,6 +236,7 @@ impl MinecraftServer {
             commands: crossbeam_channel::unbounded(),
             stop_requested: false,
             client_view: None,
+            level_conflict: false,
         };
         if server.options.kind == ServerKind::Dedicated || start_dimension == -1 {
             server.add_nether();
@@ -333,7 +336,7 @@ impl MinecraftServer {
         tracing::info!("Done preparing the start area ({} ms)", started.elapsed().as_millis());
     }
 
-    /// Who may log in (bans, white-list and player limit). Everyone, until this is called.
+    /// Who else may not log in, asked after the dedicated server's lists (`set_files`). Everyone, until this is called.
     pub fn set_login_check(&mut self, check: Box<dyn LoginCheck>) {
         self.login_check = check;
     }
@@ -470,9 +473,34 @@ impl MinecraftServer {
         self.levels[0].level.all_players_sleeping()
     }
 
-    /// `stop()`: the players are saved and told, then the levels are saved.
+    /// Whether another game took the world, so that the server saves nothing more.
+    pub fn level_conflict(&self) -> bool {
+        self.level_conflict
+    }
+
+    /// Once a save has found the world taken by another game: singleplayer's client is told, and leaves the level
+    /// for `LevelConflictScreen`, as b1.7.3's single-player game did on catching `LevelConflictException`; its
+    /// server stops when the client leaves. The dedicated server's tick threw it in b1.7.3 and ticked no more: this
+    /// one stops.
+    fn check_level_conflict(&mut self) {
+        if self.level_conflict || !self.levels.iter().any(|l| l.conflict) {
+            return;
+        }
+        self.level_conflict = true;
+        if self.is_integrated() {
+            for c in self.connections.iter().filter(|c| !c.gone) {
+                let _ = c.link.send(ClientboundPacket::LevelConflict);
+            }
+        } else {
+            tracing::error!("Another game took the world; the server stops without saving it");
+            self.request_stop();
+        }
+    }
+
+    /// `stop()`: the players are saved and told, then the levels are saved (unless another game took the world).
     pub fn stop(&mut self) {
         tracing::info!("Stopping server");
+        self.check_level_conflict();
         for i in 0..self.connections.len() {
             if !self.connections[i].gone {
                 self.disconnect(i, "Server closed");
@@ -481,7 +509,9 @@ impl MinecraftServer {
         for pending in &mut self.pending {
             pending.disconnect("Server closed");
         }
-        self.save_levels(true);
+        if !self.level_conflict {
+            self.save_levels(true);
+        }
         if let Some(storage) = &mut self.storage {
             storage.close_all();
             storage.flush();
@@ -573,6 +603,7 @@ impl MinecraftServer {
             }
         }
         self.run_commands();
+        self.check_level_conflict();
 
         if self.tick_count.is_multiple_of(20) {
             // PrimeCraft's keep-alive: b1.7.3's server meant to send one every second, but its counter never moved.

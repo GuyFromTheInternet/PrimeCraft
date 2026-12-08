@@ -41,7 +41,7 @@ fn refuses_damage<P: Decode + Debug>(bytes: &[u8]) {
 #[test]
 fn every_clientbound_kind_is_generated() {
     let mut rng = Rng::new(1);
-    for kind in 0..46 {
+    for kind in (0..CLIENTBOUND_KINDS).filter(|k| !matches!(k, 46 | 47)) {
         assert_eq!(clientbound_kind(&clientbound(&mut rng, kind)), kind);
     }
 }

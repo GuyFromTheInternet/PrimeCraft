@@ -40,6 +40,9 @@ pub struct ServerLevel {
     chunks_to_poll: JavaHashSet<ChunkPos>,
     /// The rain and thunder last sent (`Weather`), so they go out when they change.
     sent_weather: (f32, f32),
+    /// A save found `session.lock` taken by another game (Java's `LevelConflictException`): the world is no longer
+    /// this server's to write.
+    pub conflict: bool,
 }
 
 impl ServerLevel {
@@ -62,6 +65,7 @@ impl ServerLevel {
             hub,
             chunks_to_poll: JavaHashSet::new(),
             sent_weather: (-1.0, -1.0),
+            conflict: false,
         };
         sl.reset_weather();
         sl
@@ -331,7 +335,12 @@ impl ServerLevel {
             return;
         }
         if let Err(e) = storage.check_session() {
-            tracing::error!("Couldn't save the level: {e}");
+            if !e.is_level_conflict() {
+                tracing::error!("Couldn't save the level: {e}");
+            } else if !self.conflict {
+                tracing::error!("Couldn't save the level: {e}");
+                self.conflict = true;
+            }
             return;
         }
         let first = self.first_player_tag();

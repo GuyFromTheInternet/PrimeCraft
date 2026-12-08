@@ -24,13 +24,14 @@ pub enum LoginVerdict {
     Refuse(String),
 }
 
-/// Decides who may log in: b1.7.3's `ServerPlayers.login`, which WP11 fills with its ban, white-list and player-count
-/// checks. It runs on the server's thread, in the tick that the hello is read in.
+/// Decides who may log in, beyond the dedicated server's lists of bans and its white-list
+/// (`server_players::PlayerLists`), which the server asks first. It runs on the server's thread, in the tick that the
+/// hello is read in.
 pub trait LoginCheck: Send {
     fn check(&mut self, request: &LoginRequest) -> LoginVerdict;
 }
 
-/// Lets everyone in: singleplayer, and the dedicated server until WP11's lists arrive.
+/// Lets everyone in: the default, which leaves the decision to the lists.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct AcceptAll;
 
