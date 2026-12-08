@@ -36,7 +36,6 @@ use pc_protocol::packet::{
     object,
 };
 use pc_protocol::{ClientLink, ClientboundPacket, LinkError, ServerboundPacket};
-use pc_world::block::blocks;
 use pc_world::block_entity::{DispenserBlockEntity, FurnaceBlockEntity, SignBlockEntity};
 use pc_world::entity::entity::entity_ride;
 use pc_world::entity::item::{Boat, FallingBlock, ItemEntity, Minecart, PrimedTnt};
@@ -52,7 +51,7 @@ use pc_world::inventory::{AbstractContainerMenu, ContainerRef, SimpleContainer};
 use pc_world::item::ItemStack;
 use pc_world::item::map::MapItem;
 use pc_world::item::map_data::MapSavedData;
-use pc_world::level::Level;
+use pc_world::level::{Level, explosion};
 use pc_world::saved_data::MemorySavedData;
 use std::sync::Arc;
 
@@ -221,7 +220,7 @@ impl ClientConnection {
             }
             P::Explode { x, y, z, radius, to_blow } => {
                 if let Some(cl) = &mut play.level {
-                    explode(&mut cl.level, x, y, z, radius, &to_blow);
+                    explosion::handle_explosion(&mut cl.level, x, y, z, radius, &to_blow);
                 }
             }
             P::AddPlayer { entity, name, x, y, z, y_rot, x_rot, carried_item } => {
@@ -800,43 +799,6 @@ fn with_inventory_menu<R>(
     let r = f(&mut menu, p, level);
     p.player_mut().inventory_menu = Some(menu);
     Some(r)
-}
-
-/// `Explosion.addParticles(true)` on the client: the bang, each blown block's smoke from last to first, and the
-/// block gone (put back unless the server confirms it). WP11: this is the body of `Explosion::add_particles` for the
-/// client, until `pc_world::level::explosion` has it. Its particles go through the level's listener to the engine.
-fn explode(level: &mut Level, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {
-    let pitch = (1.0 + (level.random.next_float() - level.random.next_float()) * 0.2) * 0.7;
-    level.play_sound(x, y, z, "random.explode", 4.0, pitch);
-    for tp in to_blow.iter().rev() {
-        let (xt, yt, zt) = (tp.x, tp.y, tp.z);
-        let t = level.get_tile(xt, yt, zt);
-        let xa = xt as f64 + level.random.next_float() as f64;
-        let ya = yt as f64 + level.random.next_float() as f64;
-        let za = zt as f64 + level.random.next_float() as f64;
-        let mut xd = xa - x;
-        let mut yd = ya - y;
-        let mut zd = za - z;
-        let invdd = mth::sqrt_f64(xd * xd + yd * yd + zd * zd) as f64;
-        xd /= invdd;
-        yd /= invdd;
-        zd /= invdd;
-        let mut speed = 0.5 / (invdd / r as f64 + 0.1);
-        speed *= (level.random.next_float() * level.random.next_float() + 0.3) as f64;
-        xd *= speed;
-        yd *= speed;
-        zd *= speed;
-        level.add_particle("explode", (xa + x) / 2.0, (ya + y) / 2.0, (za + z) / 2.0, xd, yd, zd);
-        level.add_particle("smoke", xa, ya, za, xd, yd, zd);
-        if t > 0
-            && let Some(block) = blocks().get(t)
-        {
-            let data = level.get_data(xt, yt, zt);
-            block.spawn_resources_odds(level, xt, yt, zt, data, 0.3);
-            level.set_tile(xt, yt, zt, 0);
-            block.was_exploded(level, xt, yt, zt);
-        }
-    }
 }
 
 #[cfg(test)]

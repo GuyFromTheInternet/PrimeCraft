@@ -15,13 +15,18 @@ import com.mojang.nbt.CompoundTag;
 import com.mojang.nbt.NbtIo;
 import net.minecraft.world.Container;
 import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityIO;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.item.Minecart;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.Fireball;
 import net.minecraft.world.item.ItemInstance;
 import net.minecraft.world.level.Explosion;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.LevelListener;
+import net.minecraft.world.level.PortalForcer;
 import net.minecraft.world.level.chunk.ChunkSource;
 import net.minecraft.world.level.chunk.EmptyLevelChunk;
 import net.minecraft.world.level.chunk.LevelChunk;
@@ -57,14 +62,24 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   =e id class x y z [item count aux]   every entity in the level, after a tick, in the level's order
  *   =s name x y z volume pitch a sound
  *   =v type x y z data         a level event
+ *   =p name x y z xa ya za     a particle, while "particles" is on
+ *   =c x y z                   a block change the listeners heard (tileChanged), while "changes" is on
+ *   =m id class x y z xd yd zd yRot health removed   every entity, for "entities" ("-" for no health)
+ *   =r value                   the level random's next long, for "rand"
+ *   =t x y z yRot xRot xd yd zd   where "portal" put its entity, and its motion
  *   =nbt hex hex2              a block entity saved, and that tag loaded (TileEntity.loadStatic) and saved again;
  *                              "=nbt none" where there is none
  *
  * A scene runs on 8 x 8 chunks (x and z from -64 to 63): bedrock at y 0, stone to y 62, grass at y 63, air above,
  * heightmaps made and the light settled. Before each scene the randoms start from known states: the entity id counter
  * and the agent's shared generator start again, the level random, the chest's, dispenser's and furnaces' randoms
- * take fixed seeds, and the torches' list of recent toggles (a static field) is emptied. Nothing explodes: explosions
- * are WP11's (RefLevel.explode).
+ * take fixed seeds, and the torches' list of recent toggles (a static field) is emptied.
+ *
+ * Explosions run as src's Level.explode does in an exact run: the explosion's random is util.Randoms.next(0x45), the
+ * next of a sequence counted from the scene's start. pc-world's scene starts it at 2, as its level has made the two
+ * furnace randoms (FurnaceTile's Randoms.next(0x46)), and so does this (RefLevel.explode). A dispenser takes a number
+ * from the same sequence in an exact run; no scene with an explosion makes one. A PortalForcer takes its random from
+ * the same sequence too (util.Randoms.next(0x50)).
  *
  * A tick is: the clock on by one, the due scheduled ticks (tickPendingTicks), the scene's random ticks, the entities
  * and block entities (tickEntities), and the light settled. The random ticks stand in for Level.tickTiles, which
@@ -98,6 +113,19 @@ import net.minecraft.world.level.tile.entity.TileEntity;
  *   tick, ticks n                         game ticks
  *   repeat n ... end                      the lines between, n times
  *   nbt x y z                             the block entity there, saved and reloaded
+ *   explode x y z r fire                  level.explode(null, x, y, z, r, fire != 0)
+ *   explodeby id r fire                   the entity with that id explodes where it is, as a creeper does
+ *                                         (level.explode(e, e.x, e.y, e.z, r, fire)), then is removed
+ *   mob name x y z yRot                   EntityIO.newEntity(name), moved there, added to the level
+ *   player x y z                          another RefPlayer, there, added to the level
+ *   fireball x y z xa ya za               new Fireball(level, x, y, z, xa, ya, za), added to the level
+ *   difficulty n                          the level's difficulty
+ *   particles                             particles printed from now on, or no longer
+ *   changes                               block changes the listeners hear printed from now on, or no longer
+ *   entities                              every entity's place, motion, turn and health
+ *   rand                                  the level random's next long
+ *   portal x y z yRot                     a pig (not in the level) there, turned yRot, looking down and moving, put
+ *                                         through a new PortalForcer (force: to the nearest portal, built if none)
  *
  * "bench" runs one script without printing, then again `runs` times, and prints the time of each run's ticks and a
  * hash of the blocks after it (blockHash), to show pc-world's benchmark did the same work.
@@ -143,9 +171,12 @@ public class BlockRef {
             return this.chunks.containsKey(key(x, z));
         }
 
+        /** A chunk that is not there reads as an empty one, made once: a portal's search reads millions of them. */
+        final Map<Long, LevelChunk> empties = new HashMap<>();
+
         public LevelChunk getChunk(int x, int z) {
             LevelChunk c = this.chunks.get(key(x, z));
-            return c != null ? c : new EmptyLevelChunk(this.level, new byte[32768], x, z);
+            return c != null ? c : this.empties.computeIfAbsent(key(x, z), k -> new EmptyLevelChunk(this.level, new byte[32768], x, z));
         }
 
         public LevelChunk create(int x, int z) {
@@ -191,9 +222,18 @@ public class BlockRef {
             this.source.chunks.put(MapSource.key(chunk.x, chunk.z), chunk);
         }
 
-        /** Nothing explodes: explosions are WP11's, and pc-world's `Level::explode` does nothing until then. */
+        /** src's Level.explode in an exact run: the explosion's random from util.Randoms.next(0x45). */
         public Explosion explode(Entity source, double x, double y, double z, float r, boolean fire) {
-            return new Explosion(this, source, x, y, z, r);
+            Explosion explosion = new Explosion(this, source, x, y, z, r);
+            try {
+                field(Explosion.class, "random").set(explosion, new Random(mix(0x45L << 40 ^ randomsCounter++)));
+            } catch (Exception e) {
+                throw new RuntimeException(e);
+            }
+            explosion.fire = fire;
+            explosion.explode();
+            explosion.addParticles(true);
+            return explosion;
         }
     }
 
@@ -222,6 +262,9 @@ public class BlockRef {
         final List<String> heard = new ArrayList<>();
 
         public void tileChanged(int x, int y, int z) {
+            if (changes) {
+                this.heard.add("=c " + x + " " + y + " " + z);
+            }
         }
 
         public void setTilesDirty(int x0, int y0, int z0, int x1, int y1, int z1) {
@@ -232,6 +275,9 @@ public class BlockRef {
         }
 
         public void addParticle(String name, double x, double y, double z, double xa, double ya, double za) {
+            if (particles) {
+                this.heard.add("=p " + name + " " + d(x) + " " + d(y) + " " + d(z) + " " + d(xa) + " " + d(ya) + " " + d(za));
+            }
         }
 
         public void entityAdded(Entity e) {
@@ -265,6 +311,30 @@ public class BlockRef {
     static int rcount;
     static int rv;
     static boolean print = true;
+    static boolean particles;
+    static boolean changes;
+    /** util.Randoms' counter in an exact run, from the scene's start. */
+    static long randomsCounter;
+
+    static long mix(long z) {
+        z = (z ^ z >>> 30) * 0xBF58476D1CE4E5B9L;
+        z = (z ^ z >>> 27) * 0x94D049BB133111EBL;
+        return z ^ z >>> 31;
+    }
+
+    /** The class name the data uses: Java's simple name, and "Player" for any player. */
+    static String className(Entity e) {
+        return e instanceof Player ? "Player" : e.getClass().getSimpleName();
+    }
+
+    static Entity entity(int id) {
+        for (Entity e : level.entities) {
+            if (e.entityId == id) {
+                return e;
+            }
+        }
+        throw new IllegalArgumentException("no entity " + id);
+    }
 
     static int baseBlock(int y) {
         if (y == 0) {
@@ -314,6 +384,9 @@ public class BlockRef {
         rbox = null;
         rcount = 0;
         rv = 12345;
+        particles = false;
+        changes = false;
+        randomsCounter = 2;
     }
 
     static int[] takeSnap() {
@@ -349,7 +422,7 @@ public class BlockRef {
         }
         if (entities && print) {
             for (Entity e : level.entities) {
-                out.append("=e ").append(e.entityId).append(' ').append(e.getClass().getSimpleName()).append(' ')
+                out.append("=e ").append(e.entityId).append(' ').append(className(e)).append(' ')
                     .append(d(e.x)).append(' ').append(d(e.y)).append(' ').append(d(e.z));
                 if (e instanceof ItemEntity item) {
                     out.append(' ').append(item.item.id).append(' ').append(item.item.count).append(' ')
@@ -532,6 +605,63 @@ public class BlockRef {
                 String again = nbt(TileEntity.loadStatic(tag));
                 if (print) {
                     out.append("=nbt ").append(saved).append(' ').append(again).append('\n');
+                }
+            }
+            case "explode" -> level.explode(null, Double.parseDouble(w[1]), Double.parseDouble(w[2]),
+                Double.parseDouble(w[3]), Float.parseFloat(w[4]), n[5] != 0);
+            case "explodeby" -> {
+                Entity e = entity(n[1]);
+                level.explode(e, e.x, e.y, e.z, Float.parseFloat(w[2]), n[3] != 0);
+                e.remove();
+            }
+            case "mob" -> {
+                Entity e = EntityIO.newEntity(w[1], level);
+                e.moveTo(Double.parseDouble(w[2]), Double.parseDouble(w[3]), Double.parseDouble(w[4]),
+                    Float.parseFloat(w[5]), 0.0F);
+                level.addEntity(e);
+            }
+            case "player" -> {
+                RefPlayer p = new RefPlayer(level);
+                p.moveTo(Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3]), 0.0F, 0.0F);
+                level.addEntity(p);
+            }
+            case "fireball" -> level.addEntity(new Fireball(level, Double.parseDouble(w[1]), Double.parseDouble(w[2]),
+                Double.parseDouble(w[3]), Double.parseDouble(w[4]), Double.parseDouble(w[5]), Double.parseDouble(w[6])));
+            case "difficulty" -> level.difficulty = n[1];
+            case "particles" -> particles = !particles;
+            case "changes" -> changes = !changes;
+            case "entities" -> {
+                if (print) {
+                    for (Entity e : level.entities) {
+                        out.append("=m ").append(e.entityId).append(' ').append(className(e))
+                            .append(' ').append(d(e.x)).append(' ').append(d(e.y)).append(' ').append(d(e.z))
+                            .append(' ').append(d(e.xd)).append(' ').append(d(e.yd)).append(' ').append(d(e.zd))
+                            .append(' ').append(f(e.yRot)).append(' ')
+                            .append(e instanceof Mob m ? Integer.toString(m.health) : "-")
+                            .append(' ').append(e.removed ? 1 : 0).append('\n');
+                    }
+                }
+            }
+            case "rand" -> {
+                long v = level.random.nextLong();
+                if (print) {
+                    out.append("=r ").append(v).append('\n');
+                }
+            }
+            case "portal" -> {
+                Pig pig = new Pig(level);
+                pig.moveTo(Double.parseDouble(w[1]), Double.parseDouble(w[2]), Double.parseDouble(w[3]),
+                    Float.parseFloat(w[4]), 30.0F);
+                pig.xd = 0.25;
+                pig.yd = -0.5;
+                pig.zd = 0.125;
+                PortalForcer forcer = new PortalForcer();
+                field(PortalForcer.class, "random").set(forcer, new Random(mix(0x50L << 40 ^ randomsCounter++)));
+                forcer.force(level, pig);
+                if (print) {
+                    out.append("=t ").append(d(pig.x)).append(' ').append(d(pig.y)).append(' ').append(d(pig.z))
+                        .append(' ').append(f(pig.yRot)).append(' ').append(f(pig.xRot)).append(' ').append(d(pig.xd))
+                        .append(' ').append(d(pig.yd)).append(' ').append(d(pig.zd)).append('\n');
                 }
             }
             default -> throw new IllegalArgumentException("command " + w[0]);
