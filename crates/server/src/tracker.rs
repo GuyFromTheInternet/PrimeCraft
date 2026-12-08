@@ -110,6 +110,9 @@ pub struct ViewedEntity {
     ticks_since_teleport: i32,
     pub moved_far: bool,
     is_player: bool,
+    /// Whether sending moves the entity onto the grid it was sent on, as b1.7.3's server did with a teleport and a
+    /// dropped item. Singleplayer had no tracker, so its entities stay where they are.
+    snaps: bool,
     /// `viewers`, in the order they came.
     pub viewers: Vec<EntityId>,
 }
@@ -138,6 +141,7 @@ impl ViewedEntity {
             ticks_since_teleport: 0,
             moved_far: false,
             is_player: e.is_player(),
+            snaps: true,
             viewers: Vec::new(),
         }
     }
@@ -205,10 +209,12 @@ impl ViewedEntity {
                 || self.ticks_since_teleport > 400
             {
                 self.ticks_since_teleport = 0;
-                let b = e.base_mut();
-                b.x = x as f64 / 32.0;
-                b.y = y as f64 / 32.0;
-                b.z = z as f64 / 32.0;
+                if self.snaps {
+                    let b = e.base_mut();
+                    b.x = x as f64 / 32.0;
+                    b.y = y as f64 / 32.0;
+                    b.z = z as f64 / 32.0;
+                }
                 packet = Some(ClientboundPacket::TeleportEntity {
                     entity: self.id,
                     x: x as f64 / 32.0,
@@ -277,7 +283,7 @@ impl ViewedEntity {
         if xd >= -range && xd <= range && zd >= -range && zd <= range {
             if !self.viewers.contains(&viewer.id) {
                 self.viewers.push(viewer.id);
-                if let Some(packet) = get_add_packet(e) {
+                if let Some(packet) = get_add_packet(e, self.snaps) {
                     viewer.send(packet);
                 }
                 let b = e.base();
@@ -335,8 +341,8 @@ impl ViewedEntity {
 }
 
 /// `getAddPacket()`: the packet that brings the entity into a client's view. A dropped item is moved onto the grid it
-/// was sent on.
-pub fn get_add_packet(e: &mut dyn Entity) -> Option<ClientboundPacket> {
+/// was sent on, if `snap`.
+pub fn get_add_packet(e: &mut dyn Entity, snap: bool) -> Option<ClientboundPacket> {
     let id = e.base().id;
     if let Some(item) = e.as_any_mut().downcast_mut::<ItemEntity>() {
         let b = &mut item.entity;
@@ -351,9 +357,11 @@ pub fn get_add_packet(e: &mut dyn Entity) -> Option<ClientboundPacket> {
             yd: pc_core::java::d2b(b.yd * 128.0) as f64 / 128.0,
             zd: pc_core::java::d2b(b.zd * 128.0) as f64 / 128.0,
         };
-        b.x = x as f64 / 32.0;
-        b.y = y as f64 / 32.0;
-        b.z = z as f64 / 32.0;
+        if snap {
+            b.x = x as f64 / 32.0;
+            b.y = y as f64 / 32.0;
+            b.z = z as f64 / 32.0;
+        }
         return Some(packet);
     }
     let kind = e.kind();
@@ -466,11 +474,13 @@ pub struct EntityViewMap {
     /// `entities`, as Java's `HashSet<ViewedEntity>` ordered them.
     order: JavaHashSet<i32>,
     entities: HashMap<EntityId, ViewedEntity>,
+    /// Whether sending moves entities onto the grid ([`ViewedEntity`]): the dedicated server's, not singleplayer's.
+    pub snaps: bool,
 }
 
 impl EntityViewMap {
     pub fn new(dimension: i32, max_range: i32) -> Self {
-        EntityViewMap { dimension, max_range, order: JavaHashSet::new(), entities: HashMap::new() }
+        EntityViewMap { dimension, max_range, order: JavaHashSet::new(), entities: HashMap::new(), snaps: true }
     }
 
     pub fn dimension(&self) -> i32 {
@@ -505,6 +515,7 @@ impl EntityViewMap {
             return;
         }
         let mut viewed = ViewedEntity::new(e, params);
+        viewed.snaps = self.snaps;
         viewed.update_viewers(e, level_players, players);
         self.order.insert(id.0);
         self.entities.insert(id, viewed);

@@ -169,7 +169,11 @@ pub struct MinecraftServer {
 impl MinecraftServer {
     /// Opens (or makes) the world and prepares the area round its spawn.
     pub fn new(options: ServerOptions, incoming: Receiver<ServerLink>, stats: Arc<Stats>) -> Result<Self, String> {
-        let hub = Hub::new(options.view_distance).shared();
+        let mut hub = Hub::new(options.view_distance);
+        for tracker in &mut hub.trackers {
+            tracker.snaps = options.kind == ServerKind::Dedicated;
+        }
+        let hub = hub.shared();
         let kind = match options.kind {
             ServerKind::Integrated => CacheKind::Integrated,
             ServerKind::Dedicated => CacheKind::Dedicated,
@@ -576,7 +580,10 @@ impl MinecraftServer {
     pub fn tick(&mut self) {
         self.tick_count += 1;
         self.follow_view();
-        if !(self.is_integrated() && self.paused) {
+        // b1.7.3's single-player game made its player right after `prepareLevel`, so its level never ticked without
+        // one: singleplayer's server waits for its player, and holds still while the game is paused.
+        let idle = self.is_integrated() && (self.paused || self.hub.lock().players.is_empty());
+        if !idle {
             for i in 0..self.levels.len() {
                 if self.runs(i) {
                     self.share_with(i);
@@ -632,8 +639,10 @@ impl MinecraftServer {
                 level.level.lightning_flash -= 1;
             }
             level.level.tick_entities();
-            level.level.spawn_enemies = self.options.difficulty > 0;
-            level.level.spawn_friendlies = true;
+            // `setSpawnSettings(difficulty > 0, true)`; both stay off when the options turn spawning off (the
+            // harness's `spawning off`).
+            level.level.spawn_enemies = self.options.difficulty > 0 && self.options.spawn_monsters;
+            level.level.spawn_friendlies = self.options.spawn_animals;
             level.tick(storage, &mut self.spawner);
             if pc_core::randoms::is_exact() {
                 // b1.7.3's single-player game: one pass of the light queue a tick.
