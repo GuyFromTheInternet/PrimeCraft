@@ -93,6 +93,11 @@ pub trait Screen: Any {
         true
     }
 
+    /// A container screen's picture and where it is (`AbstractContainerScreen`'s fields), for the harness and tests.
+    fn container(&self) -> Option<&crate::gui::inventory::abstract_container_screen::AbstractContainerScreen> {
+        None
+    }
+
     /// `instanceof TitleScreen`: opening it clears the chat.
     fn is_title_screen(&self) -> bool {
         false

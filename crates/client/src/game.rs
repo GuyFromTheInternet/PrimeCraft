@@ -333,6 +333,8 @@ impl Client {
             if let Err(e) = textures.reload_all() {
                 tracing::warn!("the textures could not be loaded again: {e}");
             }
+            // The interface's placeholders stand only where the pack has no file.
+            self.drawing.gui_textures.clear();
         }
         if changes.block_atlas {
             textures.set_anisotropy(options.anisotropy);
