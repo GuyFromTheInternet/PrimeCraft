@@ -60,6 +60,11 @@ impl SelectWorldScreen {
         }
     }
 
+    /// The list of worlds, as init made it.
+    pub fn list(&self) -> &ScrolledSelectionList {
+        &self.worlds_list
+    }
+
     /// `loadLevelSource()`: the worlds, sorted, none selected.
     fn load_level_source(&mut self, mc: &Play) {
         self.levels = mc.level_source.as_ref().map(|s| s.get_level_list()).unwrap_or_default();

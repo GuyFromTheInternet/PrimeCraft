@@ -284,6 +284,11 @@ impl ScrolledSelectionList {
     pub fn width(&self) -> i32 {
         self.width
     }
+
+    /// Where the list is: `(x0, y0, x1, y1)`.
+    pub fn bounds(&self) -> (i32, i32, i32, i32) {
+        (self.x0, self.y0, self.x1, self.y1)
+    }
 }
 
 /// An untextured quad over `[x0, y0, x1, y1]`, `(rgb, alpha)` at its top and at its bottom.

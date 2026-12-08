@@ -39,6 +39,11 @@ impl CreateWorldScreen {
         }
     }
 
+    /// The name and seed boxes, as init made them.
+    pub fn text_boxes(&self) -> [&TextBox; 2] {
+        [&self.name_box, &self.seed_box]
+    }
+
     /// The folder the world will be made in.
     pub fn result_folder(&self) -> &str {
         &self.result_folder

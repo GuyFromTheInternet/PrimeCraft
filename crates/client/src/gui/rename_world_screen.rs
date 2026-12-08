@@ -28,6 +28,11 @@ impl RenameWorldScreen {
             level_id,
         }
     }
+
+    /// The name box, as init made it.
+    pub fn text_boxes(&self) -> [&TextBox; 1] {
+        [&self.name_box]
+    }
 }
 
 impl Screen for RenameWorldScreen {

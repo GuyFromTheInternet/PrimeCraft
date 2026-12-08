@@ -24,6 +24,11 @@ impl JoinMultiplayerScreen {
     pub fn new(last_screen: Option<Box<dyn Screen>>) -> Self {
         JoinMultiplayerScreen { base: ScreenBase::default(), last_screen, address_box: TextBox::new(0, 0, 200, 20, "") }
     }
+
+    /// The address box, as init made it.
+    pub fn text_boxes(&self) -> [&TextBox; 1] {
+        [&self.address_box]
+    }
 }
 
 /// The host and port of an address typed in the box, as `buttonClicked` split it.

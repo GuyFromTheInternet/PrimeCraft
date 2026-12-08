@@ -42,6 +42,11 @@ impl TexturePackSelectScreen {
             pack_list: ScrolledSelectionList::new(0, 0, 32, 0, 36),
         }
     }
+
+    /// The list of packs, as init made it.
+    pub fn list(&self) -> &ScrolledSelectionList {
+        &self.pack_list
+    }
 }
 
 /// The list's rows: the game's texture packs (`TexturePackSelectionList`).
