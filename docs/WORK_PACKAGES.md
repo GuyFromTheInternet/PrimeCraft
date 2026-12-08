@@ -39,39 +39,39 @@ wave 2 (after WP02):          WP07 entities   WP08 light   WP10 storage (+WP01) 
 wave 3 (after WP07):          WP05 blocks   WP06 items   WP09 population (+WP03, WP05 for plants)
                               WP12 protocol   WP16 lights+shadows (+WP14)   WP17 entity render   WP18 weather+particles
 wave 4:                       WP11 server   WP13 client play (needs WP07, WP12: started at WP12's merge)
-                              WP19 interface   WP22 stats
+                              WP19 screens+HUD   WP19b menus+settings (both at WP17's merge)   WP22 stats
 wave 5:                       WP21 harness, then parity sweeps over the whole game
 ```
 
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges. Open now, from the packages of wave 3 running together:
-- **WP13 + WP17 + WP18** (WP17's round): the client draws its frame through WP17's `GameRenderer`, which absorbs
-  WP13's interim `Drawing::draw` in `crates/client/src/game.rs`, with the entities, the hand, the block outline and
-  cracks, and WP18's particles and weather; `Play` ticks the particles at WP13's `// WP18:` marks.
+each one when the second package merges. Open now:
 - **WP09 + WP11, WP11b + WP11, WP11 + WP13** (close at WP11's merge): population and the tree grower on the server's
   levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them; what the
   client expects of the server (docs/reports/WP13.md, "WP11").
-- **WP05 + WP17** (close at WP17's merge): the sign, mob spawner and piston piece renderers read WP05's block
-  entities, through WP17's stand-in marked `// WP05:`. The fields and methods they read are listed in
-  docs/reports/WP05.md ("For WP17").
-- **WP06 + WP17** (close at WP17's merge): the map drawer draws WP06's `MapSavedData`, read with
-  `MapItem::with_saved_data(level, &format!("map_{aux}"), |data, _| ..)` (on the client; `get_saved_data_by_id` would
-  file a map it has not seen under its own next number, WP13's round): `data.colors` is 128 × 128 bytes (a colour id
-  times 4 plus a brightness), and `data.markers` holds the arrows.
-- **WP16 + WP17:**
-  - `crates/render/src/light/mod.rs` gets WP17's `pub mod item_lighting;`;
-  - WP17's `GameRenderer` updates the light volume and draws the sun shadow before the sky, as the Java did. WP16
-    runs them after `SkyFrame::begin` until then; the picture is the same;
-  - entity and block entity shadows go at the `// WP17:` mark at the end of `render_shadow_casters`, inside the
-    shadow pass, through the shadow programs, with `rs.set_fade` for the fade. `ShadowFit::reach` and
-    `SunShadow::render`'s partial tick `a` are there for them;
-  - falling blocks draw with `render_falling(.., Some(level_renderer.light_volume()))`;
-  - the 4096² shadow map could be drawn only when the sun, the camera's anchor or a caster moves: 0.34 ms a frame,
-    with the same picture (WP16's open question 1). Measure it once the frame is `GameRenderer`'s.
-- **WP16 + WP17 + WP18:** `level_renderer.rs` and `sky/frame.rs` carry all three packages' marks; WP18's particle
-  entry points are wired into the frame (WP17's round, above).
+- **WP19 + WP19b** (close at the second one's merge): WP19b's menus sit on WP19's framework, and WP19's screens read
+  WP19b's `I18n` and `Options`. Each commits its part first ("framework ready", "locale ready", "options ready"), the
+  parent merges that commit to main at once, and the other merges main.
+- **WP19b + WP22:** `Translator` on the game's language, and the decimal separator in the statistics (WP22's open
+  question).
+
+Closed at WP17's merge:
+- **WP13 + WP17 + WP18:** the client draws its frame through `GameRenderer::render_level`, Java's `renderLevel`: the
+  terrain, the entities, the particles, the water, the cracks and outline, the rain and snow, the clouds and the hand.
+  WP13's interim `Drawing::draw` is gone. `Play::tick` takes a `TickFrame` (the client's `Drawing`; tests pass
+  `NoFrame`), which ticks the hand, the snow, the rain, the atmosphere and the thunder where Java's
+  `gameRenderer.tick` ran. The particles tick at WP13's `// WP18:` marks.
+- **WP05 + WP17:** `block_entity::view_of` reads WP05's sign, spawner and piston piece. A section notes only the block
+  entities that have a renderer, as Java's `hasRenderer` did.
+- **WP06 + WP17:** the held map reads WP06's `MapSavedData` as `map_<aux>` through `MapItem::with_saved_data`, and files
+  nothing for a map the client has not been sent.
+- **WP16 + WP17:** `GameRenderer::begin_frame` updates WP16's world light and light volume, and draws the sun's shadow
+  map before the sky, as Java's `renderLevel` did. Entities and block entities cast shadows, faded in. Falling blocks
+  are lit by the light volume. Drawing the shadow map only when something changed was measured and not kept: in play
+  the sun moves every frame (docs/reports/WP17.md).
+- **WP16 + WP17 + WP18:** the frame runs in Java's order, with all three packages' parts in `game_renderer.rs` and
+  `level_renderer.rs`.
 
 Closed at WP13's follow-up round (WP13 merged first, so that the game reached main sooner):
 - **WP05 + WP13:** the client's `SignUpdate` fills `SignBlockEntity::messages`; `BlockEntityData` makes the block entity
@@ -188,9 +188,10 @@ Closed at WP02's merge:
 | WP14 | terrain rendering | done |
 | WP15 | sky and atmosphere | done |
 | WP16 | world light and shadows | done |
-| WP17 | entity, item and hand rendering | in progress (wave 3; now also the client's whole frame) |
+| WP17 | entity, item and hand rendering | done (with the client's whole frame) |
 | WP18 | weather and particles | done (its joins with WP17 went to WP17's round) |
-| WP19 | interface | wave 4 |
+| WP19 | screens and HUD | in progress (started at WP17's merge; menus, settings, languages and packs split off as WP19b) |
+| WP19b | menus, settings, languages, packs | in progress (started at WP17's merge) |
 | WP20 | audio | done |
 | WP21 | harness | wave 5 |
 | WP22 | stats and achievements | done (its three screens come with WP19) |
@@ -955,8 +956,22 @@ make them by name through `Level::add_particle`, which the level's listener pass
 
 ## WP19: interface
 
+**Split at WP17's merge** into WP19 (screens and HUD) and WP19b (menus, settings, languages and packs, below), so that
+the game can be played sooner. WP19 keeps:
+- the framework: `GuiComponent`, `Screen`, the buttons, `TextBox`, `ScrolledSelectionList`, the GUI scale,
+  `GuiMessage`, the screen particles;
+- the HUD (`Gui`, `ProgressRenderer`), with the debug screen;
+- the in-game screens (chat, pause, death, bed, receiving the level, effects) and the container screens with the sign
+  editor;
+- WP22's three screens: `AchievementPopup`, `AchievementScreen`, `StatisticsScreen`;
+- the GUI's half of the client's frame and input: `setScreen`, the screen over the level, the mouse grabbed and
+  released, `pauseGame`, the keys that open screens.
+
+The notes below are for both halves. Each takes the parts the split gives it.
+
 **Needs:** WP04, WP06, WP13, WP17 (`Font`). **Owns:** `pc_client::{gui, options}`, `pc_world::locale`,
-`pc_world::shared_constants`, `pc_assets::texture_pack`, `pc_client::{screenshot, crash_report}`.
+`pc_world::shared_constants`, `pc_assets::texture_pack`, `pc_client::{screenshot, crash_report}` (WP19b's parts as
+listed under WP19b).
 
 **Delivers**
 - the HUD;
@@ -991,6 +1006,33 @@ From WP06 (docs/reports/WP06.md, "For WP19"):
 - widget positions match the JVM's for each screen at several window sizes;
 - `options.txt` round-trips with the Java game's;
 - screenshots of every screen.
+
+---
+
+## WP19b: menus, settings, languages, packs
+
+**Needs:** WP19's framework (merged to main at its "framework ready" commit), WP10, WP04, WP20, WP22. **Owns:**
+`pc_world::locale::{language, i18n}`, `pc_world::shared_constants`, `pc_client::options::{options, key_mapping}`,
+`pc_assets::texture_pack`, `pc_client::{screenshot, crash_report}`, and the menu screens in `pc_client::gui`: title,
+world list with create, rename, delete and conflict, multiplayer connect, disconnected, error and out-of-memory,
+options, video settings, controls, language and texture packs.
+
+**Delivers**
+- the languages, Russian included, with "locale ready" in its commit message, and `Options` with `KeyMapping` and
+  options.txt, with "options ready": the parent merges both to main at once, for WP19's text and settings;
+- options.txt, `texturepacks/` and `screenshots/` in the game's folder (`pc_client::game_dir`). With no folder (an
+  `--offscreen` run without `--game-dir`), nothing is read or written and the defaults hold;
+- the game starts at the title screen, as b1.7.3 did, unless the command line names a world or a server;
+- `Translator` (WP22's) on the game's language;
+- options changes reach their users: the GUI scale, the view distance and the video options, the sound volumes, the
+  key mappings and the language.
+
+**Acceptance**
+- options.txt round-trips with the Java game's, byte for byte;
+- every language key resolves as Java's does, in every language;
+- texture packs read as Java's repository reads them;
+- the screens' widget positions match the JVM's at several window sizes and GUI scales, with pictures beside the Java
+  harness's.
 
 ---
 
