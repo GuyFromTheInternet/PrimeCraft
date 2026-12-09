@@ -223,6 +223,9 @@ impl TickFrame for NoFrame {
     fn item_used(&mut self) {}
 }
 
+/// The test harness's digging, called in place of the attack button: true while it digs.
+pub type DigHook = Box<dyn FnMut(&mut Play, &mut dyn TickFrame) -> bool>;
+
 /// The keyboard and mouse a tick reads.
 pub struct PlayInput<'a> {
     pub keyboard: &'a mut Keyboard,
@@ -317,6 +320,26 @@ pub struct Play {
     pub splashes: Vec<String>,
     /// The worlds the menus asked the client to open, in order.
     pub level_requests: Vec<LevelRequest>,
+    /// The test harness holds the world still (`harness.isWorldFrozen()`): nothing in it moves, down to the clouds
+    /// and the water. The server's packets are still read, so what the harness changes is seen.
+    pub frozen: bool,
+    /// The test harness digs a block itself: called in place of the attack button's `handleMouseDown(0, ...)`, it
+    /// answers true while the harness digs (`harness.tickMining()`).
+    pub dig_hook: Option<DigHook>,
+    /// The test harness's free camera (`cameraTargetPlayer` when it was not the player): the frame is drawn from it,
+    /// and the crosshair picks from it. `None` is the player's own eyes.
+    pub camera_entity: Option<Box<dyn Entity>>,
+    /// What the test harness holds on the frame.
+    pub harness_view: HarnessView,
+}
+
+/// What the test harness holds on the frame: no clouds (they would hide what is built up through them), the GUI's
+/// mouse at a place in GUI pixels instead of the real pointer, and no achievement pop-ups over a picture.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HarnessView {
+    pub hide_clouds: bool,
+    pub gui_mouse: Option<(i32, i32)>,
+    pub hide_toasts: bool,
 }
 
 impl Play {
@@ -372,6 +395,10 @@ impl Play {
             texture_pack_icons: HashMap::new(),
             splashes: Vec::new(),
             level_requests: Vec::new(),
+            frozen: false,
+            dig_hook: None,
+            camera_entity: None,
+            harness_view: HarnessView::default(),
         }
     }
 
@@ -431,7 +458,7 @@ impl Play {
     }
 
     /// Runs `f` with the game mode's context: the link, the level and the player taken out of it.
-    fn with_game_mode<R>(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx) -> R) -> Option<R> {
+    pub fn with_game_mode<R>(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx) -> R) -> Option<R> {
         let link = self.link();
         let mut game_mode = self.game_mode.take()?;
         let r = self.with_player(|player, cl| {
@@ -974,9 +1001,20 @@ impl Play {
                 }
             }
         }
-        let down =
-            self.screen.is_none() && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0)) && self.mouse_grabbed;
-        self.handle_mouse_down(0, down, frame);
+        let digging = match self.dig_hook.take() {
+            Some(mut hook) => {
+                let digging = hook(self, frame);
+                self.dig_hook.get_or_insert(hook);
+                digging
+            }
+            None => false,
+        };
+        if !digging {
+            let down = self.screen.is_none()
+                && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0))
+                && self.mouse_grabbed;
+            self.handle_mouse_down(0, down, frame);
+        }
     }
 
     /// The controls screen changed a binding: the player's keyboard input takes the new keys at once, as Java's
@@ -1041,20 +1079,25 @@ impl Play {
         }
         // WP14: `levelRenderer.tick()`.
         let Some(cl) = &mut self.level else { return };
-        if !self.pause {
+        let frozen = self.frozen;
+        if !self.pause && !frozen {
             if cl.level.lightning_flash > 0 {
                 cl.level.lightning_flash -= 1;
             }
             cl.level.tick_entities();
         }
-        // `level.tick()`: a multiplayer client's ticks while paused too (its server does not stop).
-        cl.tick_weather();
-        cl.tick_before_packets();
+        // `level.tick()`: a multiplayer client's ticks while paused too (its server does not stop). A world the
+        // harness holds still only reads the server's packets.
+        if !frozen {
+            cl.tick_weather();
+            cl.tick_before_packets();
+        }
         self.tick_connection();
-        if let Some(cl) = &mut self.level {
+        if !frozen && let Some(cl) = &mut self.level {
             cl.tick_resets();
         }
         if !self.pause
+            && !frozen
             && let Some(p) = self.player_ref()
         {
             let (x, y, z) = (mth::floor_f64(p.x), mth::floor_f64(p.y), mth::floor_f64(p.z));
@@ -1062,7 +1105,7 @@ impl Play {
                 animate_tick(&mut cl.level, x, y, z);
             }
         }
-        if !self.pause {
+        if !self.pause && !frozen {
             // What the level's ticks asked for (`LevelRenderer.addParticle`, the chips of `levelEvent`) is made
             // first, as Java made it as it was asked for, then the particles move on.
             self.take_level_changes();
@@ -1090,8 +1133,13 @@ impl Play {
         let creative = gm.creative;
         let pick_range = gm.get_pick_range() as f64;
         let Some(cl) = &self.level else { return };
-        let Some(p) = self.player.and_then(|id| cl.level.entities.get(id)?.downcast_ref::<LocalPlayer>()) else {
-            return;
+        // The crosshair is the camera's: the player's eyes, or the test harness's free camera.
+        let p: &dyn Mob = match self.camera_entity.as_ref().and_then(|c| c.as_mob()) {
+            Some(camera) => camera,
+            None => match self.player.and_then(|id| cl.level.entities.get(id)?.downcast_ref::<LocalPlayer>()) {
+                Some(p) => p,
+                None => return,
+            },
         };
         let level = &cl.level;
         let mut range = pick_range;
@@ -1113,9 +1161,9 @@ impl Play {
         let to = from.add(pv.x * range, pv.y * range, pv.z * range);
         let mut hovered = None;
         let g = 1.0;
-        let bb = p.bb.expand(pv.x * range, pv.y * range, pv.z * range).grow(g, g, g);
+        let bb = p.base().bb.expand(pv.x * range, pv.y * range, pv.z * range).grow(g, g, g);
         let mut objects = Vec::new();
-        level.get_entities_into(Some(p.id), &bb, &mut objects);
+        level.get_entities_into(Some(p.base().id), &bb, &mut objects);
         let mut nearest = 0.0;
         for id in objects {
             let Some(e) = level.entities.get(id) else { continue };
@@ -1370,7 +1418,7 @@ impl Play {
 
     /// What the local player and the game mode did for the rest of the client: sounds at the ear, the screen closed,
     /// messages, the digging's steps.
-    fn take_player_events(&mut self) {
+    pub fn take_player_events(&mut self) {
         let events = self.with_player(|p, _| std::mem::take(&mut p.events)).unwrap_or_default();
         for event in events {
             match event {
@@ -1435,16 +1483,23 @@ impl Play {
     /// player itself (`pc_render::game_renderer::CameraView::of_entity`), with its bobbing and hurt shake.
     pub fn camera(&self, a: f32) -> Option<CameraPose> {
         let cl = self.level.as_ref()?;
-        let p = self.player_ref()?;
+        let p: &dyn Entity = match &self.camera_entity {
+            Some(camera) => &**camera,
+            None => self.player_ref()?,
+        };
         let level = &cl.level;
         let under_water = pc_world::entity::entity::entity_is_under_liquid(p, level, &pc_world::material::WATER);
         let under_lava = pc_world::entity::entity::entity_is_under_liquid(p, level, &pc_world::material::LAVA);
         // `getFov(a)`: narrower under water, closing in as a dead player falls.
         let mut fov = if under_water { 60.0 } else { 70.0 };
-        if p.health <= 0 {
-            let duration = p.death_time as f32 + a;
+        if let Some(m) = p.as_mob().map(|m| m.mob())
+            && m.health <= 0
+        {
+            let duration = m.death_time as f32 + a;
             fov /= (1.0 - 500.0 / (duration + 500.0)) * 2.0 + 1.0;
         }
+        let head_height = p.get_head_height();
+        let p = p.base();
         Some(CameraPose {
             x: p.x,
             y: p.y,
@@ -1454,7 +1509,7 @@ impl Play {
             z_old: p.z_old,
             y_rot: p.y_rot_o + (p.y_rot - p.y_rot_o) * a,
             x_rot: p.x_rot_o + (p.x_rot - p.x_rot_o) * a,
-            head_height: p.get_head_height(),
+            head_height,
             fov,
             under_water,
             under_lava,

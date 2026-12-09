@@ -88,6 +88,11 @@ impl ClientConnection {
     }
 
     /// Whether the connection is over.
+    /// Whether the server has placed the player in the level yet (`started`).
+    pub fn is_started(&self) -> bool {
+        self.started
+    }
+
     pub fn is_done(&self) -> bool {
         self.done
     }

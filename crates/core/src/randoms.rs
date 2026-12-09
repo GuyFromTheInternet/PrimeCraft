@@ -49,6 +49,13 @@ pub fn next_int(salt: i64) -> i32 {
     if is_exact() { ushr_long(mix(salt), 32) as i32 } else { JavaRandom::from_entropy().next_int() }
 }
 
+/// Exchanges the generator behind [`random`] with `other` (`None` there takes one from the clock at the next call).
+/// For the test harness, whose client and server share one thread: the client draws from its own, so that the
+/// server's draws follow the single-player game's, where the level drew them all.
+pub fn swap_shared(other: &mut Option<JavaRandom>) {
+    std::mem::swap(&mut *SHARED.lock().unwrap_or_else(|e| e.into_inner()), other);
+}
+
 /// `Math.random()`, or in exact runs the next double of one seeded generator.
 pub fn random() -> f64 {
     let mut shared = SHARED.lock().unwrap_or_else(|e| e.into_inner());

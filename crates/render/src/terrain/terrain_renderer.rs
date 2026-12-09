@@ -1210,6 +1210,29 @@ impl TerrainRenderer {
         self.fade_held
     }
 
+    /// For the test harness (`describeFades`): the sections in the view fading in, with how far the least and the most
+    /// faded in have got, and the fade's time.
+    pub fn describe_fades(&self) -> String {
+        let (mut count, mut least, mut most) = (0, 1.0f32, 0.0f32);
+        for s in &self.sections {
+            if s.in_range && s.fade_start.is_some() {
+                let f = self.fade_of(s);
+                if f < 1.0 {
+                    count += 1;
+                    least = least.min(f);
+                    most = most.max(f);
+                }
+            }
+        }
+        let seconds = format!("{:.2}", self.fade_nanos as f64 / 1.0E9);
+        let held = if self.fade_held { ", held" } else { "" };
+        if count == 0 {
+            format!("fading 0, fade {seconds} s{held}")
+        } else {
+            format!("fading {count} ({least:.3} to {most:.3} in), fade {seconds} s{held}")
+        }
+    }
+
     /// Every section built in the view starts fading in again, as far on as `progress` (0 to 1 of the fade's time)
     /// says; or only the one holding block x, y, z, when `only`. Returns how many; none when fades take no time.
     pub fn restart_fades(&mut self, progress: f32, only: bool, x: i32, y: i32, z: i32) -> usize {

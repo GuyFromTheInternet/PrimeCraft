@@ -146,8 +146,9 @@ pub struct MinecraftServer {
     /// The client's pause screen is open (singleplayer).
     pub paused: bool,
     stats: Arc<Stats>,
-    /// `MobSpawner`'s static set, one for all the levels, kept as long as the server runs.
-    spawner: MobSpawner,
+    /// `MobSpawner`'s static set, one for all the levels, kept as long as the server runs. (WP11: public for the test
+    /// harness's `tickbench`, which ticks a level by itself.)
+    pub spawner: MobSpawner,
     /// The level that holds what Java kept once for all its levels ([`MinecraftServer::share_with`]).
     shared_at: usize,
     /// Singleplayer: the level the player is in, the one that runs. b1.7.3's single-player game had one level at a time.
@@ -628,6 +629,29 @@ impl MinecraftServer {
         self.connections.retain(|c| !c.gone || !c.link.is_closed());
     }
 
+    // WP11: for the test harness (WP21), which steps the integrated server on its own thread.
+    /// The part of a tick that moves packets, for the test harness between ticks: the players' packets are read, then
+    /// the blocks' changes are sent and every link is flushed. No level ticks, and the trackers wait for the tick.
+    pub fn exchange(&mut self) {
+        self.tick_connections();
+        {
+            let mut hub = self.hub.lock();
+            let hub = &mut *hub;
+            for level in &mut self.levels {
+                let d = dim_index(level.dimension());
+                hub.view_maps[d].broadcast_changes(&hub.players, &mut level.level);
+            }
+        }
+        self.sync_hub_positions();
+        for pending in &self.pending {
+            pending.flush();
+        }
+        self.pending.retain(|p| !p.is_done());
+        for c in &self.connections {
+            c.link.flush();
+        }
+    }
+
     /// One level's part of the tick. Singleplayer's order: the entities, then the level, then the light. The
     /// server's: the time to its players every second, the level, the light, then the entities.
     fn tick_level(&mut self, i: usize) {
@@ -644,6 +668,10 @@ impl MinecraftServer {
             level.level.spawn_enemies = self.options.difficulty > 0 && self.options.spawn_monsters;
             level.level.spawn_friendlies = self.options.spawn_animals;
             level.tick(storage, &mut self.spawner);
+            // WP11: b1.7.3's single-player level removed no animals with spawning off (the test harness's `spawning
+            // off`): its spawn settings reached the spawner only. So the server's rule that removes animals as they
+            // tick while `spawn_friendlies` is off never applies here.
+            level.level.spawn_friendlies = true;
             if pc_core::randoms::is_exact() {
                 // b1.7.3's single-player game: one pass of the light queue a tick.
                 level.level.update_lights();
