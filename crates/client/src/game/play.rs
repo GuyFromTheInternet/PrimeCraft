@@ -223,6 +223,9 @@ impl TickFrame for NoFrame {
     fn item_used(&mut self) {}
 }
 
+/// The test harness's digging, called in place of the attack button: true while it digs.
+pub type DigHook = Box<dyn FnMut(&mut Play, &mut dyn TickFrame) -> bool>;
+
 /// The keyboard and mouse a tick reads.
 pub struct PlayInput<'a> {
     pub keyboard: &'a mut Keyboard,
@@ -317,6 +320,12 @@ pub struct Play {
     pub splashes: Vec<String>,
     /// The worlds the menus asked the client to open, in order.
     pub level_requests: Vec<LevelRequest>,
+    /// The test harness holds the world still (`harness.isWorldFrozen()`): nothing in it moves, down to the clouds
+    /// and the water. The server's packets are still read, so what the harness changes is seen.
+    pub frozen: bool,
+    /// The test harness digs a block itself: called in place of the attack button's `handleMouseDown(0, ...)`, it
+    /// answers true while the harness digs (`harness.tickMining()`).
+    pub dig_hook: Option<DigHook>,
 }
 
 impl Play {
@@ -372,6 +381,8 @@ impl Play {
             texture_pack_icons: HashMap::new(),
             splashes: Vec::new(),
             level_requests: Vec::new(),
+            frozen: false,
+            dig_hook: None,
         }
     }
 
@@ -974,9 +985,20 @@ impl Play {
                 }
             }
         }
-        let down =
-            self.screen.is_none() && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0)) && self.mouse_grabbed;
-        self.handle_mouse_down(0, down, frame);
+        let digging = match self.dig_hook.take() {
+            Some(mut hook) => {
+                let digging = hook(self, frame);
+                self.dig_hook.get_or_insert(hook);
+                digging
+            }
+            None => false,
+        };
+        if !digging {
+            let down = self.screen.is_none()
+                && input.as_ref().is_some_and(|i| i.mouse.is_button_down(0))
+                && self.mouse_grabbed;
+            self.handle_mouse_down(0, down, frame);
+        }
     }
 
     /// The controls screen changed a binding: the player's keyboard input takes the new keys at once, as Java's
@@ -1041,20 +1063,25 @@ impl Play {
         }
         // WP14: `levelRenderer.tick()`.
         let Some(cl) = &mut self.level else { return };
-        if !self.pause {
+        let frozen = self.frozen;
+        if !self.pause && !frozen {
             if cl.level.lightning_flash > 0 {
                 cl.level.lightning_flash -= 1;
             }
             cl.level.tick_entities();
         }
-        // `level.tick()`: a multiplayer client's ticks while paused too (its server does not stop).
-        cl.tick_weather();
-        cl.tick_before_packets();
+        // `level.tick()`: a multiplayer client's ticks while paused too (its server does not stop). A world the
+        // harness holds still only reads the server's packets.
+        if !frozen {
+            cl.tick_weather();
+            cl.tick_before_packets();
+        }
         self.tick_connection();
-        if let Some(cl) = &mut self.level {
+        if !frozen && let Some(cl) = &mut self.level {
             cl.tick_resets();
         }
         if !self.pause
+            && !frozen
             && let Some(p) = self.player_ref()
         {
             let (x, y, z) = (mth::floor_f64(p.x), mth::floor_f64(p.y), mth::floor_f64(p.z));
@@ -1062,7 +1089,7 @@ impl Play {
                 animate_tick(&mut cl.level, x, y, z);
             }
         }
-        if !self.pause {
+        if !self.pause && !frozen {
             // What the level's ticks asked for (`LevelRenderer.addParticle`, the chips of `levelEvent`) is made
             // first, as Java made it as it was asked for, then the particles move on.
             self.take_level_changes();

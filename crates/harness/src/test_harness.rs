@@ -1,0 +1,894 @@
+//! Drives the game for automated testing (Java: `TestHarness`).
+//!
+//! The harness runs the game's loop itself: each frame its ticks, each one a client tick and then a server tick in
+//! lockstep ([`crate::stepped_server`]), then the drawing, then the commands. Commands arrive from scripts and the
+//! socket on other threads and run here, on the game thread, one at a time between frames.
+
+use crate::args::ArgsContext;
+use crate::command_registry::{CommandRegistry, execute};
+use crate::harness_command::Pending;
+use crate::harness_config::HarnessConfig;
+use crate::harness_exception::{HResult, HarnessException};
+use crate::reply::{Reply, ReplySummary, Status};
+use crate::stepped_server::SteppedServer;
+use crossbeam_channel::{Receiver, RecvTimeoutError, Sender};
+use parking_lot::Mutex;
+use pc_client::Client;
+use pc_core::EntityId;
+use pc_protocol::WorldSettings;
+use pc_world::dimension::DimensionKind;
+use pc_world::dimension::flat::FlatLayers;
+use pc_world::entity::Entity;
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+/// Where another thread's command sends its lines as they come.
+pub type SendSink = Box<dyn FnMut(&str) + Send>;
+
+/// One command line from another thread, with where its output goes.
+pub struct Request {
+    line: String,
+    sink: Option<SendSink>,
+    done: Sender<ReplySummary>,
+}
+
+struct HandleState {
+    aborted: AtomicBool,
+    reason: Mutex<Option<String>>,
+}
+
+/// Sends commands to the game thread from any other thread.
+#[derive(Clone)]
+pub struct HarnessHandle {
+    tx: Sender<Request>,
+    rx: Receiver<Request>,
+    state: Arc<HandleState>,
+}
+
+impl HarnessHandle {
+    fn new() -> Self {
+        let (tx, rx) = crossbeam_channel::unbounded();
+        let state = HandleState { aborted: AtomicBool::new(false), reason: Mutex::new(None) };
+        HarnessHandle { tx, rx, state: Arc::new(state) }
+    }
+
+    /// Runs a command line on the game thread and waits for it to finish, its lines going to `sink` as they come.
+    pub fn submit(&self, line: &str, sink: Option<SendSink>) -> ReplySummary {
+        if self.is_aborted() {
+            return ReplySummary::error("the harness has stopped");
+        }
+        let (done, finished) = crossbeam_channel::bounded(1);
+        if self.tx.send(Request { line: line.to_string(), sink, done }).is_err() {
+            return ReplySummary::error("the harness has stopped");
+        }
+        loop {
+            match finished.recv_timeout(Duration::from_millis(250)) {
+                Ok(reply) => return reply,
+                Err(RecvTimeoutError::Timeout) if !self.is_aborted() => {}
+                Err(_) => {
+                    let reason = self.state.reason.lock().clone();
+                    return ReplySummary::error(reason.unwrap_or_else(|| "the harness has stopped".into()));
+                }
+            }
+        }
+    }
+
+    pub fn is_aborted(&self) -> bool {
+        self.state.aborted.load(Ordering::Acquire)
+    }
+
+    /// Fails everything queued or running, for when the game dies.
+    pub fn abort(&self, reason: &str) {
+        *self.state.reason.lock() = Some(reason.to_string());
+        self.state.aborted.store(true, Ordering::Release);
+        while let Ok(r) = self.rx.try_recv() {
+            let _ = r.done.send(ReplySummary::error(reason));
+        }
+    }
+}
+
+/// The command being run, and the part of it that waits.
+struct Current {
+    line: String,
+    reply: Reply,
+    done: Sender<ReplySummary>,
+    pending: Option<Box<dyn Pending>>,
+}
+
+/// Where a pinned entity is held.
+#[derive(Clone, Copy, Debug)]
+pub struct Pose {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub y_rot: f32,
+    pub x_rot: f32,
+    pub body_rot: f32,
+}
+
+impl Pose {
+    pub fn of(e: &dyn Entity) -> Pose {
+        let b = e.base();
+        let body_rot = e.as_mob().map_or(b.y_rot, |m| m.mob().y_body_rot);
+        Pose { x: b.x, y: b.y, z: b.z, y_rot: b.y_rot, x_rot: b.x_rot, body_rot }
+    }
+}
+
+pub struct TestHarness {
+    pub client: Client,
+    pub server: SteppedServer,
+    pub config: HarnessConfig,
+    pub commands: CommandRegistry,
+    handle: HarnessHandle,
+    current: Option<Current>,
+    variables: HashMap<String, String>,
+    /// Frames drawn and game ticks run since startup.
+    pub frames: u64,
+    pub ticks: u64,
+    pub world_frozen: bool,
+    pub step_ticks: i32,
+    pub mob_spawning: bool,
+    /// While set (the default), the sky and daylight hold at `frozen_day_time`; the world clock runs on regardless.
+    pub time_frozen: bool,
+    pub frozen_day_time: i64,
+    pub toasts: bool,
+    origin: [i32; 3],
+    /// How the current world's overworld is made, so coming back from the Nether keeps it.
+    world_flat: bool,
+    world_layers: String,
+    /// When set, the GUI sees the mouse at (`mouse_x`, `mouse_y`) in GUI coordinates instead of the real pointer.
+    pub mouse_override: bool,
+    /// When set, no clouds are drawn, so they cannot hide anything built up through their height.
+    pub clouds_hidden: bool,
+    pub mouse_x: i32,
+    pub mouse_y: i32,
+    /// Entities held still, in the order they were pinned.
+    pinned: Vec<(EntityId, Pose)>,
+    /// The last image read or loaded (`@last`), and its file.
+    pub last_image: Option<pc_assets::RgbaImage>,
+    pub last_image_file: Option<PathBuf>,
+    /// Screenshots taken, for naming unnamed ones.
+    pub screenshots: u32,
+    exit_code: i32,
+    last_frame_end: Instant,
+    /// The folder of the script whose line is running, for resolving relative paths in nested `run` commands.
+    pub current_script_dir: Option<PathBuf>,
+    /// Whether the harness draws into the offscreen target rather than a window.
+    offscreen: bool,
+    /// The free camera is the view, not the player's eyes.
+    camera_detached: bool,
+    /// The terrain's chunk builds: this second's so far, the last whole second's, and when this second began.
+    chunk_updates: (u32, u32, Instant),
+}
+
+impl TestHarness {
+    /// The harness over a started client, whose launcher is `server`'s.
+    pub fn new(client: Client, server: SteppedServer, config: HarnessConfig, offscreen: bool) -> Self {
+        let mut commands = CommandRegistry::new();
+        crate::register_all(&mut commands);
+        TestHarness {
+            client,
+            server,
+            config,
+            commands,
+            handle: HarnessHandle::new(),
+            current: None,
+            variables: HashMap::new(),
+            frames: 0,
+            ticks: 0,
+            world_frozen: false,
+            step_ticks: 0,
+            mob_spawning: false,
+            time_frozen: true,
+            frozen_day_time: 6000,
+            toasts: false,
+            origin: [0; 3],
+            world_flat: false,
+            world_layers: String::new(),
+            mouse_override: false,
+            clouds_hidden: false,
+            mouse_x: 0,
+            mouse_y: 0,
+            pinned: Vec::new(),
+            last_image: None,
+            last_image_file: None,
+            screenshots: 0,
+            exit_code: 0,
+            last_frame_end: Instant::now(),
+            current_script_dir: None,
+            offscreen,
+            camera_detached: false,
+            chunk_updates: (0, 0, Instant::now()),
+        }
+    }
+
+    /// Sends commands to the game thread from other threads.
+    pub fn handle(&self) -> HarnessHandle {
+        self.handle.clone()
+    }
+
+    // ---------------------------------------------------------------- hooks
+
+    /// At the end of game start-up: the harness's options, then the world (or the title screen).
+    pub fn on_startup(&mut self) -> HResult<()> {
+        let options = &mut self.client.play.options;
+        options.music = 0.0;
+        options.sound = 0.0;
+        options.fps_limit = 0;
+        // Frames are shown as soon as they are drawn, not at the screen's refresh: benches time the game, not the
+        // screen.
+        options.vsync = false;
+        // Normal difficulty: peaceful would delete every hostile mob the moment it is spawned.
+        options.difficulty = 2;
+        // Pictures are taken in the game's own look: the default brightness, with bloom.
+        options.gamma = 0.0;
+        options.bloom = true;
+        options.save();
+        if self.config.create_world {
+            let c = &self.config;
+            let (name, seed, flat, layers) = (c.world_name.clone(), c.seed, c.flat, c.flat_layers.clone());
+            self.create_world(&name, seed, flat, &layers, !self.config.keep_world)?;
+        } else {
+            self.client.play.open_title_screen();
+        }
+        Ok(())
+    }
+
+    /// One pass of the game's loop: the ticks that are due, each in lockstep with the server, the drawing, then the
+    /// commands.
+    pub fn frame(&mut self) {
+        if !self.client.begin_frame() {
+            return;
+        }
+        if self.is_world_frozen() {
+            // A world held still by the harness is drawn exactly as of its last tick, so frames repeat.
+            self.client.timer.a = 1.0;
+        }
+        self.begin_frame();
+        for _ in 0..self.client.timer.ticks {
+            self.tick();
+        }
+        self.client.finish_frame();
+        self.end_frame();
+    }
+
+    /// At the start of every frame, before ticks and drawing.
+    fn begin_frame(&mut self) {
+        self.apply_day_time();
+    }
+
+    /// One game tick: the client's, then the server's, then the harness's own.
+    pub fn tick(&mut self) {
+        let frozen = self.is_world_frozen();
+        self.client.play.frozen = frozen;
+        self.client.tick();
+        self.server.tick(frozen, self.client.play.pause, self.mob_spawning);
+        if frozen {
+            // b1.7.3's renderer made every chunk it drew, frozen or not; a still player asks the server for none.
+            self.server.send_all_chunks();
+        }
+        self.on_tick();
+    }
+
+    /// At the end of every game tick.
+    fn on_tick(&mut self) {
+        self.ticks += 1;
+        if self.client.play.level.is_some() {
+            self.apply_day_time();
+            if self.world_frozen && self.step_ticks > 0 {
+                self.step_ticks -= 1;
+            }
+            self.apply_pins();
+        }
+    }
+
+    /// After every frame has been drawn: run commands, then idle until the next frame is due.
+    fn end_frame(&mut self) {
+        self.frames += 1;
+        self.count_chunk_updates();
+        self.run_commands();
+        let busy = !self.handle.rx.is_empty()
+            || self.current.as_ref().is_some_and(|c| c.pending.as_ref().is_some_and(|p| p.busy()));
+        if !busy {
+            let due = self.last_frame_end + Duration::from_nanos(1_000_000_000 / self.config.idle_fps.max(1) as u64);
+            let now = Instant::now();
+            if due > now {
+                std::thread::sleep(due - now);
+            }
+        }
+        self.last_frame_end = Instant::now();
+    }
+
+    fn count_chunk_updates(&mut self) {
+        let built = self.client.drawing_mut().renderer.terrain_mut().take_updates();
+        self.chunk_updates.0 += built;
+        if self.chunk_updates.2.elapsed() >= Duration::from_secs(1) {
+            self.chunk_updates = (0, self.chunk_updates.0, Instant::now());
+        }
+    }
+
+    /// The terrain's chunk builds in the last whole second (`TerrainRenderer.updates`).
+    pub fn chunk_updates_last_second(&self) -> u32 {
+        self.chunk_updates.1
+    }
+
+    /// Whether the world skips its ticks this tick.
+    pub fn is_world_frozen(&self) -> bool {
+        self.world_frozen && self.step_ticks <= 0
+    }
+
+    /// Whether the game draws into the offscreen target rather than a window.
+    pub fn is_offscreen(&self) -> bool {
+        self.offscreen
+    }
+
+    pub fn exit_code(&self) -> i32 {
+        self.exit_code
+    }
+
+    pub fn set_exit_code(&mut self, code: i32) {
+        self.exit_code = code;
+    }
+
+    // ---------------------------------------------------------------- command queue
+
+    /// Runs one command line here and now, outside the queue: for tests and for start-up.
+    pub fn run_line(&mut self, line: &str) -> ReplySummary {
+        let mut reply = Reply::buffered();
+        let mut pending = match run_guarded(|| execute(self, line, &mut reply)) {
+            Ok(p) => p,
+            Err(e) => {
+                reply.error(e.0);
+                None
+            }
+        };
+        while let Some(mut p) = pending.take() {
+            self.frame_without_commands();
+            match run_guarded(|| p.poll(self, &mut reply)) {
+                Ok(true) => {}
+                Ok(false) => pending = Some(p),
+                Err(e) => reply.error(e.0),
+            }
+        }
+        reply.summary()
+    }
+
+    /// A frame that runs no queued commands: for [`TestHarness::run_line`].
+    fn frame_without_commands(&mut self) {
+        if !self.client.begin_frame() {
+            return;
+        }
+        if self.is_world_frozen() {
+            self.client.timer.a = 1.0;
+        }
+        self.begin_frame();
+        for _ in 0..self.client.timer.ticks {
+            self.tick();
+        }
+        self.client.finish_frame();
+        self.frames += 1;
+    }
+
+    fn run_commands(&mut self) {
+        let deadline = Instant::now() + Duration::from_millis(30);
+        let mut polled = false;
+        while !self.handle.is_aborted() {
+            if let Some(mut pending) = self.current.as_mut().and_then(|c| c.pending.take()) {
+                if polled {
+                    self.current.as_mut().expect("running").pending = Some(pending);
+                    return;
+                }
+                polled = true;
+                let mut reply =
+                    std::mem::replace(&mut self.current.as_mut().expect("running").reply, Reply::buffered());
+                let done = match run_guarded(|| pending.poll(self, &mut reply)) {
+                    Ok(done) => done,
+                    Err(e) => {
+                        reply.error(e.0);
+                        true
+                    }
+                };
+                let current = self.current.as_mut().expect("running");
+                current.reply = reply;
+                if !done {
+                    current.pending = Some(pending);
+                    return;
+                }
+                self.complete();
+            }
+            if Instant::now() > deadline {
+                return;
+            }
+            let Ok(next) = self.handle.rx.try_recv() else { return };
+            let sink = next.sink.map(|s| s as Box<dyn FnMut(&str)>);
+            let mut reply = Reply::new(sink);
+            let pending = match run_guarded(|| execute(self, &next.line, &mut reply)) {
+                Ok(p) => p,
+                Err(e) => {
+                    reply.error(e.0);
+                    None
+                }
+            };
+            let waits = pending.is_some();
+            self.current = Some(Current { line: next.line, reply, done: next.done, pending });
+            if waits {
+                // A command that has to wait gets its first poll after the next frame, so it sees its own effects
+                // drawn.
+                return;
+            }
+            self.complete();
+        }
+    }
+
+    fn complete(&mut self) {
+        let Some(c) = self.current.take() else { return };
+        if c.reply.status() != Status::Ok {
+            println!("[harness] {} -> {}", c.line, &c.reply.terminator()[4..]);
+        }
+        let _ = c.done.send(c.reply.summary());
+    }
+
+    // ---------------------------------------------------------------- world
+
+    /// Opens a world, by default deleting any previous one of that name so every run starts the same.
+    pub fn create_world(&mut self, name: &str, seed: i64, flat: bool, layers: &str, fresh: bool) -> HResult<()> {
+        if name.is_empty() || !name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return Err(HarnessException::new("World names may only use letters, digits, - and _"));
+        }
+        let kind = if flat {
+            let layers =
+                FlatLayers::parse(layers).map_err(|e| HarnessException(format!("Bad flat layers '{layers}': {e}")))?;
+            DimensionKind::Flat(layers)
+        } else {
+            DimensionKind::Normal
+        };
+        self.pinned.clear();
+        self.camera_to_player();
+        if self.client.play.level.is_some() || self.client.play.connection.is_some() {
+            self.client.play.leave_level(false);
+        }
+        // The old world's server saves it and lets go of its files first (Windows will not delete open files).
+        self.server.stop();
+        let dir = self.config.game_dir.join("saves").join(name);
+        if fresh && dir.exists() {
+            let _ = std::fs::remove_dir_all(&dir);
+            if dir.exists() {
+                // With no world loaded this shows the title screen rather than nothing at all.
+                self.client.play.open_screen(None);
+                return Err(HarnessException(format!(
+                    "Cannot delete the old world in {}; is something else using its files?",
+                    dir.display()
+                )));
+            }
+        }
+        self.world_flat = flat;
+        self.world_layers = layers.to_string();
+        let settings = WorldSettings {
+            name: name.to_string(),
+            level_name: Some(name.to_string()),
+            seed,
+            username: self.config.user_name.clone(),
+            start_time: 0,
+        };
+        self.server.set_overworld(kind);
+        let opened = self.client.open_level(&settings);
+        self.server.set_overworld(DimensionKind::Normal);
+        opened.map_err(|e| HarnessException(format!("The world {name} could not be opened: {e}")))?;
+        self.client.play.open_screen(None);
+        self.join()?;
+        // Clouds drift with the renderer's own tick count; starting it over makes every fresh world look the same.
+        self.client.drawing_mut().game_renderer.atmosphere.reset_cloud_drift();
+        let is_new = self.server.get().is_some_and(|s| s.levels[0].level.is_new);
+        if is_new || fresh {
+            self.set_time(6000);
+            // The game drops a new player in from a block up; stand it on the ground so the origin is ground level.
+            let (x, z, yaw) = self.client.play.player_ref().map(|p| (p.x, p.z, p.y_rot)).unwrap_or_default();
+            let ground = self.with_server_level(|l| l.get_top_solid_block(x.floor() as i32, z.floor() as i32))?;
+            self.teleport_player(x, ground as f64, z, yaw, 0.0)?;
+            self.with_both_players(|p| p.base_mut().on_ground = true)?;
+        }
+        // Hold the sky where this world's clock is now: noon for a new world.
+        self.frozen_day_time = self.with_server_level(|l| l.get_time())?;
+        self.set_weather(false, false);
+        self.apply_day_time();
+        self.set_origin_to_player();
+        self.variables.insert("world".into(), name.into());
+        self.restart_animations();
+        Ok(())
+    }
+
+    /// Waits for the client to be let in and given the chunk it stands in, letting packets through both ways.
+    pub fn join(&mut self) -> HResult<()> {
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            self.exchange();
+            let placed = self.client.play.connection.as_ref().is_some_and(|c| c.is_started());
+            if self.client.is_joined() && placed && self.player_chunk_loaded() {
+                self.exchange();
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err(HarnessException::new("The server never let the player in"));
+            }
+            if !self.server.is_running() {
+                return Err(HarnessException::new("The world's server stopped"));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    fn player_chunk_loaded(&self) -> bool {
+        let Some(p) = self.client.play.player_ref() else { return false };
+        let (x, z) = (p.x.floor() as i32, p.z.floor() as i32);
+        self.client.play.level.as_ref().is_some_and(|cl| cl.level.has_chunk(x >> 4, z >> 4))
+    }
+
+    /// Lets packets through both ways once, between ticks: the server reads what the client sent and sends what
+    /// changed, with every chunk it has ready; the client reads it all.
+    pub fn exchange(&mut self) {
+        self.server.exchange();
+        self.server.send_all_chunks();
+        self.client.play.tick_connection();
+        self.client.play.take_level_changes();
+        self.server.exchange();
+    }
+
+    /// Starts the animated textures over from the same frame, so that what a frozen world shows does not depend on
+    /// how many ticks went by before it froze.
+    pub fn restart_animations(&mut self) {
+        let world = self.client.play.animation_world();
+        let context = pc_render::ptexture::AnimationContext { world };
+        self.client.drawing_mut().textures.reset_animations(0, &context);
+    }
+
+    /// Puts everything back as the harness started.
+    pub fn reset(&mut self) -> HResult<()> {
+        self.mouse_override = false;
+        self.clouds_hidden = false;
+        self.client.drawing_mut().game_renderer.atmosphere.clear_forced();
+        self.world_frozen = false;
+        self.step_ticks = 0;
+        self.time_frozen = true;
+        self.mob_spawning = false;
+        self.toasts = false;
+        self.client.drawing_mut().game_renderer.fov_override = 0.0;
+        let options = &mut self.client.play.options;
+        options.hide_gui = false;
+        options.third_person_view = false;
+        options.render_debug = false;
+        self.client.play.gui.clear_messages();
+        self.variables.clear();
+        self.last_image = None;
+        self.last_image_file = None;
+        if self.config.create_world {
+            let c = &self.config;
+            let (name, seed, flat, layers) = (c.world_name.clone(), c.seed, c.flat, c.flat_layers.clone());
+            self.create_world(&name, seed, flat, &layers, true)
+        } else {
+            self.pinned.clear();
+            self.camera_to_player();
+            if self.client.play.level.is_some() || self.client.play.connection.is_some() {
+                self.client.play.leave_level(false);
+            }
+            self.server.stop();
+            self.client.play.open_title_screen();
+            Ok(())
+        }
+    }
+
+    /// The time of day being shown: the held one while time is frozen, otherwise the world clock.
+    pub fn get_day_time(&self) -> i64 {
+        if self.time_frozen {
+            self.frozen_day_time
+        } else {
+            self.server.get().map_or(0, |s| s.levels[self.level_index_of(&s)].level.get_time())
+        }
+    }
+
+    /// Puts the held time of day (or none) on the levels, the server's and the client's.
+    pub fn apply_day_time(&mut self) {
+        let fixed = if self.time_frozen { self.frozen_day_time } else { -1 };
+        if let Some(mut s) = self.server.get() {
+            for level in &mut s.levels {
+                if level.level.fixed_day_time != fixed {
+                    level.level.fixed_day_time = fixed;
+                    level.update_sky_darken();
+                }
+            }
+        }
+        if let Some(cl) = &mut self.client.play.level
+            && cl.level.fixed_day_time != fixed
+        {
+            cl.level.fixed_day_time = fixed;
+            cl.level.sky_darken = pc_client::level::sky_darken(&cl.level, 1.0);
+        }
+    }
+
+    /// Sets the world clock on both sides.
+    pub fn set_time(&mut self, time: i64) {
+        if let Some(mut s) = self.server.get() {
+            for level in &mut s.levels {
+                level.level.set_time(time);
+                level.update_sky_darken();
+            }
+        }
+        if let Some(cl) = &mut self.client.play.level {
+            cl.level.set_time(time);
+            cl.level.sky_darken = pc_client::level::sky_darken(&cl.level, 1.0);
+        }
+    }
+
+    /// Sets the weather, long enough that it never changes on its own during a run.
+    pub fn set_weather(&mut self, rain: bool, thunder: bool) {
+        let (r, t) = (if rain { 1.0 } else { 0.0 }, if thunder { 1.0 } else { 0.0 });
+        if let Some(mut s) = self.server.get() {
+            for level in &mut s.levels {
+                let info = &mut level.level.info;
+                info.raining = rain;
+                info.thundering = thunder;
+                info.rain_time = 1_000_000_000;
+                info.thunder_time = 1_000_000_000;
+                level.level.set_rain_level(r);
+                level.level.set_thunder_level(t);
+                level.update_sky_darken();
+            }
+        }
+        if let Some(cl) = &mut self.client.play.level {
+            cl.level.set_rain_level(r);
+            cl.level.set_thunder_level(t);
+            cl.level.sky_darken = pc_client::level::sky_darken(&cl.level, 1.0);
+        }
+    }
+
+    /// Whether the current world's overworld is flat, and its layers.
+    pub fn world_flat(&self) -> (bool, &str) {
+        (self.world_flat, &self.world_layers)
+    }
+
+    // ---------------------------------------------------------------- the level and the player
+
+    /// The level the player is in, on the server: its index.
+    pub fn level_index_of(&self, s: &pc_server::MinecraftServer) -> usize {
+        let dimension = s.connections.iter().find(|c| !c.gone).map_or(0, |c| c.dimension);
+        s.level_index(dimension)
+    }
+
+    /// Fails unless a world is loaded.
+    pub fn require_level(&self) -> HResult<()> {
+        if self.client.play.level.is_none() || !self.server.is_running() {
+            return Err(HarnessException::new("No world is loaded; use 'world new'"));
+        }
+        Ok(())
+    }
+
+    /// The player's id (the same on both sides).
+    pub fn player_id(&self) -> HResult<EntityId> {
+        self.require_level()?;
+        self.client.play.player.ok_or_else(|| HarnessException::new("There is no player"))
+    }
+
+    /// Runs `f` on the server's level the player is in: the truth.
+    pub fn with_server_level<R>(&self, f: impl FnOnce(&mut pc_world::level::Level) -> R) -> HResult<R> {
+        self.require_level()?;
+        let mut s = self.server.get().ok_or_else(|| HarnessException::new("No world is loaded; use 'world new'"))?;
+        let i = self.level_index_of(&s);
+        Ok(f(&mut s.levels[i].level))
+    }
+
+    /// Runs `f` on the player as each side has it: the server's, then the client's.
+    pub fn with_both_players(&mut self, mut f: impl FnMut(&mut dyn Entity)) -> HResult<()> {
+        let id = self.player_id()?;
+        self.with_server_level(|l| l.with_entity(id, |e, _| f(e)))?;
+        self.client.play.with_player(|p, _| f(p));
+        Ok(())
+    }
+
+    /// Puts the player at a feet position and facing, with no interpolation from where it was: on the server, which
+    /// tells the client, and on the client at once.
+    pub fn teleport_player(&mut self, x: f64, feet_y: f64, z: f64, yaw: f32, pitch: f32) -> HResult<()> {
+        let id = self.player_id()?;
+        self.with_server_level(|l| {
+            l.with_entity(id, |e, _| {
+                if let Some(sp) = e.downcast_mut::<pc_server::server_player::ServerPlayer>() {
+                    sp.set_position(x, feet_y, z, yaw, pitch);
+                }
+                teleport(e, x, feet_y, z, yaw, pitch);
+            })
+        })?;
+        self.client.play.with_player(|p, _| teleport(p, x, feet_y, z, yaw, pitch));
+        self.exchange();
+        Ok(())
+    }
+
+    pub fn origin(&self) -> [i32; 3] {
+        self.origin
+    }
+
+    pub fn set_origin(&mut self, x: i32, y: i32, z: i32) {
+        self.origin = [x, y, z];
+    }
+
+    /// Sets the origin to the block the player's feet are in.
+    pub fn set_origin_to_player(&mut self) {
+        if let Some(p) = self.client.play.player_ref() {
+            let feet = feet_block(p);
+            self.set_origin(feet[0], feet[1], feet[2]);
+        }
+    }
+
+    pub fn get_variable(&self, name: &str) -> Option<String> {
+        match name {
+            "px" | "py" | "pz" => {
+                let p = self.client.play.player_ref()?;
+                let axis = "xyz".find(&name[1..]).expect("one of x, y, z");
+                Some(feet_block(p)[axis].to_string())
+            }
+            "ox" => Some(self.origin[0].to_string()),
+            "oy" => Some(self.origin[1].to_string()),
+            "oz" => Some(self.origin[2].to_string()),
+            _ => self.variables.get(name).cloned(),
+        }
+    }
+
+    pub fn set_variable(&mut self, name: &str, value: &str) {
+        self.variables.insert(name.to_string(), value.to_string());
+    }
+
+    pub fn variables(&self) -> &HashMap<String, String> {
+        &self.variables
+    }
+
+    // ---------------------------------------------------------------- pins
+
+    /// Holds an entity where it is now: position, facing and no motion, applied again after every tick.
+    pub fn pin(&mut self, id: EntityId, pose: Pose) {
+        match self.pinned.iter_mut().find(|(e, _)| *e == id) {
+            Some(entry) => entry.1 = pose,
+            None => self.pinned.push((id, pose)),
+        }
+    }
+
+    pub fn unpin(&mut self, id: EntityId) -> bool {
+        let before = self.pinned.len();
+        self.pinned.retain(|(e, _)| *e != id);
+        self.pinned.len() != before
+    }
+
+    pub fn is_pinned(&self, id: EntityId) -> bool {
+        self.pinned.iter().any(|(e, _)| *e == id)
+    }
+
+    /// After moving a pinned entity on purpose, keeps it at the new place.
+    pub fn repin(&mut self, id: EntityId, pose: Pose) {
+        if let Some(entry) = self.pinned.iter_mut().find(|(e, _)| *e == id) {
+            entry.1 = pose;
+        }
+    }
+
+    pub fn unpin_all(&mut self) {
+        self.pinned.clear();
+    }
+
+    /// The pins, on the server's entities and on the client's copies of them.
+    fn apply_pins(&mut self) {
+        let pins = std::mem::take(&mut self.pinned);
+        let mut kept = Vec::with_capacity(pins.len());
+        for (id, pose) in pins {
+            let alive = self
+                .with_server_level(|l| {
+                    l.with_entity(id, |e, _| {
+                        if e.base().removed {
+                            return false;
+                        }
+                        hold(e, &pose);
+                        true
+                    })
+                })
+                .ok()
+                .flatten()
+                .unwrap_or(false);
+            if !alive {
+                continue;
+            }
+            self.client.play.with_entity(id, |e, _| hold(e, &pose));
+            kept.push((id, pose));
+        }
+        // Pins made while applying these (none today) stay after them.
+        kept.append(&mut self.pinned);
+        self.pinned = kept;
+    }
+
+    // ---------------------------------------------------------------- camera
+
+    pub fn is_camera_detached(&self) -> bool {
+        self.camera_detached
+    }
+
+    /// Back to looking through the player's eyes.
+    pub fn camera_to_player(&mut self) {
+        self.camera_detached = false;
+    }
+}
+
+impl ArgsContext for TestHarness {
+    fn variable(&self, name: &str) -> Option<String> {
+        self.get_variable(name)
+    }
+
+    fn origin(&self) -> [i32; 3] {
+        self.origin
+    }
+}
+
+/// The block an entity's feet are in.
+pub fn feet_block(e: &dyn Entity) -> [i32; 3] {
+    let b = e.base();
+    [b.x.floor() as i32, (b.bb.y0 + 0.001).floor() as i32, b.z.floor() as i32]
+}
+
+/// Puts an entity at a feet position and facing, with no interpolation from where it was.
+pub fn teleport(e: &mut dyn Entity, x: f64, feet_y: f64, z: f64, yaw: f32, pitch: f32) {
+    let b = e.base_mut();
+    b.move_to(x, feet_y, z, yaw, pitch);
+    b.y_rot_o = yaw;
+    b.x_rot_o = pitch;
+    b.xd = 0.0;
+    b.yd = 0.0;
+    b.zd = 0.0;
+    b.reset_fall_distance();
+    if let Some(m) = e.as_mob_mut() {
+        let m = m.mob_mut();
+        m.y_body_rot = yaw;
+        m.y_body_rot_o = yaw;
+    }
+}
+
+/// Holds an entity at a pose: position, facing, no motion and no fall.
+fn hold(e: &mut dyn Entity, p: &Pose) {
+    let b = e.base_mut();
+    b.x = p.x;
+    b.xo = p.x;
+    b.x_old = p.x;
+    b.y = p.y;
+    b.yo = p.y;
+    b.y_old = p.y;
+    b.z = p.z;
+    b.zo = p.z;
+    b.z_old = p.z;
+    b.set_pos(p.x, p.y, p.z);
+    b.y_rot = p.y_rot;
+    b.y_rot_o = p.y_rot;
+    b.x_rot = p.x_rot;
+    b.x_rot_o = p.x_rot;
+    b.xd = 0.0;
+    b.yd = 0.0;
+    b.zd = 0.0;
+    b.reset_fall_distance();
+    if let Some(m) = e.as_mob_mut() {
+        let m = m.mob_mut();
+        m.y_body_rot = p.body_rot;
+        m.y_body_rot_o = p.body_rot;
+        m.walk_anim_speed = 0.0;
+        m.walk_anim_speed_o = 0.0;
+    }
+}
+
+/// Runs a command's code, turning a panic into an error as Java's harness turned an exception into one.
+pub fn run_guarded<T>(f: impl FnOnce() -> HResult<T>) -> HResult<T> {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(r) => r,
+        Err(panic) => {
+            let message = panic
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| panic.downcast_ref::<&str>().map(|s| s.to_string()))
+                .unwrap_or_else(|| "a panic".into());
+            println!("[harness] command threw: {message}");
+            Err(HarnessException(format!("panicked: {message}")))
+        }
+    }
+}

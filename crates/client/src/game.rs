@@ -85,39 +85,39 @@ enum Output {
 /// What draws the frame: the render system, the scene's picture, the textures, the level's renderer, the sun's shadow,
 /// the game's renderer, the entities' renderers, the font and the weather. (b1.7.3: the parts of `Minecraft` that
 /// `GameRenderer` and `LevelRenderer` drew with.)
-struct Drawing {
-    rs: RenderSystem,
-    scene: SceneTarget,
-    textures: Textures,
-    renderer: LevelRenderer,
-    shadow: SunShadow,
-    game_renderer: GameRenderer,
-    entities: EntityRenderDispatcher,
-    block_entities: BlockEntityRenderDispatcher,
+pub struct Drawing {
+    pub rs: RenderSystem,
+    pub scene: SceneTarget,
+    pub textures: Textures,
+    pub renderer: LevelRenderer,
+    pub shadow: SunShadow,
+    pub game_renderer: GameRenderer,
+    pub entities: EntityRenderDispatcher,
+    pub block_entities: BlockEntityRenderDispatcher,
     /// The font, shared with play, which lays text out with it.
-    font: Arc<Font>,
-    t: Tesselator,
-    weather: WeatherRenderer,
+    pub font: Arc<Font>,
+    pub t: Tesselator,
+    pub weather: WeatherRenderer,
     /// The map in the hand, as the level has it this frame (`MapItem.getSavedData`).
-    held_map: Option<MapPicture>,
+    pub held_map: Option<MapPicture>,
     /// What the sky reads before there is a level: the world's seed and the server's clock, over the spawn point.
-    waiting_sky: SkyLevelState,
+    pub waiting_sky: SkyLevelState,
     /// Where the sky is seen from before there is a player.
-    waiting_camera: SkyCamera,
-    options: SkyOptions,
+    pub waiting_camera: SkyCamera,
+    pub options: SkyOptions,
     /// `options.gamma`: the Brightness option.
-    gamma: f32,
+    pub gamma: f32,
     /// The interface's item renderer.
-    gui_items: pc_render::entity::item::ItemRenderer,
+    pub gui_items: pc_render::entity::item::ItemRenderer,
     /// The interface's textures, with its placeholders.
-    gui_textures: crate::gui::placeholders::GuiTextures,
+    pub gui_textures: crate::gui::placeholders::GuiTextures,
     /// The depth buffer the interface draws with over the frame (OpenGL's default framebuffer had one), and its size.
-    gui_depth: Option<(wgpu::TextureView, u32, u32)>,
+    pub gui_depth: Option<(wgpu::TextureView, u32, u32)>,
     /// `fpsString`, for the debug screen.
-    fps_string: String,
+    pub fps_string: String,
     /// Offscreen frames are pictures for tests and the harness: the vignette is drawn settled at the light round the
     /// player, as the Java harness drew its pictures after `GameRenderer.settleView()`.
-    settle_vignette: bool,
+    pub settle_vignette: bool,
 }
 
 pub struct Client {
@@ -373,10 +373,22 @@ impl Client {
     /// One pass of b1.7.3's `Minecraft.run()` loop: the ticks that are due, the sound's listener, the level's light,
     /// the camera turned by the mouse, and the frame.
     pub fn frame(&mut self) {
+        if !self.begin_frame() {
+            return;
+        }
+        for _ in 0..self.timer.ticks {
+            self.tick();
+        }
+        self.finish_frame();
+    }
+
+    /// The frame up to its ticks: the window's size and focus, the pause, and the timer, whose `ticks` are then due.
+    /// False when the window was closed. The test harness runs the ticks itself, in step with its server.
+    pub fn begin_frame(&mut self) -> bool {
         if let Output::Window { window, .. } = &self.output {
             if window.should_close() {
                 self.stop();
-                return;
+                return false;
             }
         }
         if let Output::Window { window, .. } = &self.output {
@@ -396,9 +408,12 @@ impl Client {
         }
         self.play.update_pause();
         self.timer.advance_time();
-        for _ in 0..self.timer.ticks {
-            self.tick();
-        }
+        true
+    }
+
+    /// The frame after its ticks: the sound's listener, the level's light, the camera turned by the mouse, and the
+    /// drawing at the timer's partial tick.
+    pub fn finish_frame(&mut self) {
         let a = self.timer.a;
         self.sound.update(self.play.listener_pose().as_ref(), a);
         if let Some(cl) = &mut self.play.level {
@@ -480,7 +495,7 @@ impl Client {
             Output::Offscreen { .. } => None,
         };
         self.play.tick(input, &mut self.drawing);
-        if !self.play.pause {
+        if !self.play.pause && !self.play.frozen {
             // `textures.tick()`: the water, lava, fire, portal, clock and compass.
             let context = AnimationContext { world: self.play.animation_world() };
             self.drawing.textures.tick(&context);
@@ -577,6 +592,15 @@ impl Client {
             }
             Output::Offscreen { frame, .. } => self.drawing.draw(frame, a, &mut self.play),
         }
+    }
+
+    /// What draws the frame, for the test harness: the renderers, the textures and the sky.
+    pub fn drawing(&self) -> &Drawing {
+        &self.drawing
+    }
+
+    pub fn drawing_mut(&mut self) -> &mut Drawing {
+        &mut self.drawing
     }
 
     /// The last frame drawn offscreen; `None` when drawing to a window.
@@ -953,6 +977,11 @@ impl Drawing {
         let (Some(cl), Some(pose)) = (&play.level, play.camera(1.0)) else { return };
         let camera = sky_camera(&pose);
         let atmosphere = &mut self.game_renderer.atmosphere;
+        if play.frozen {
+            // A world held still is drawn as if the weather had settled, so pictures repeat.
+            atmosphere.settle(cl as &dyn SkyLevel, &camera, &self.options);
+            return;
+        }
         atmosphere.tick(cl as &dyn SkyLevel, &camera, &self.options);
         for s in atmosphere.take_sounds() {
             let (dx, dy, dz) = (s.x - camera.x, s.y - camera.y, s.z - camera.z);
@@ -975,12 +1004,14 @@ impl TickFrame for Drawing {
     /// `gameRenderer.tick()`: the camera's easing and the item in hand; the snow's columns and the rain round the
     /// camera; and the sky.
     fn tick_game_renderer(&mut self, play: &mut Play) {
+        // Rain falls with the world: while the test harness holds the world still, the drops hang where they are.
+        let world_moving = !play.frozen;
         let player = play.player_ref().map(|p| p as &dyn Entity);
-        self.game_renderer.tick(player, true);
+        self.game_renderer.tick(player, world_moving);
         let camera = play.player_ref().map(|p| [p.x, p.y, p.z]);
         let fancy = self.options.fancy_graphics;
         if let (Some(cl), Some(particles), Some(camera)) = (&mut play.level, &mut play.particles, camera) {
-            play.weather.tick(&mut cl.level, &mut self.weather.snow_fall, particles, camera, fancy, true);
+            play.weather.tick(&mut cl.level, &mut self.weather.snow_fall, particles, camera, fancy, world_moving);
         }
         self.tick_sky(play);
     }

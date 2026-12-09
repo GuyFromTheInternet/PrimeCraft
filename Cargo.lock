@@ -1676,13 +1676,22 @@ version = "0.1.0"
 name = "pc-harness"
 version = "0.1.0"
 dependencies = [
+ "chrono",
+ "crossbeam-channel",
+ "parking_lot",
+ "pc-assets",
  "pc-client",
  "pc-core",
+ "pc-nbt",
  "pc-protocol",
+ "pc-render",
  "pc-server",
+ "pc-storage",
  "pc-world",
+ "pc-worldgen",
  "thiserror 2.0.21",
  "tracing",
+ "winit",
 ]
 
 [[package]]
@@ -1901,6 +1910,15 @@ dependencies = [
  "pc-render",
  "pc-server",
  "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
+name = "primecraft-harness"
+version = "0.1.0"
+dependencies = [
+ "mimalloc",
+ "pc-harness",
  "tracing-subscriber",
 ]
 

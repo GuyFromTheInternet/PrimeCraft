@@ -8,12 +8,21 @@ publish.workspace = true
 
 [dependencies]
 pc-core.workspace = true
+pc-nbt.workspace = true
 pc-world.workspace = true
+pc-worldgen.workspace = true
+pc-storage.workspace = true
 pc-protocol.workspace = true
 pc-server.workspace = true
+pc-assets.workspace = true
+pc-render.workspace = true
 pc-client.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+crossbeam-channel.workspace = true
+parking_lot.workspace = true
+winit.workspace = true
+chrono.workspace = true
 
 [lints]
 workspace = true
