@@ -37,10 +37,16 @@ impl Pcm {
 }
 
 /// `read`: the file's bytes, unscrambled if it is a `.mus` file.
+///
+/// The key is the hash of the file's name. The Java game hashed the name as its URL spelled it ([`url_file_name`]).
+/// That differs from the plain name when the name has a space or another character URLs encode. Mojang scrambled the
+/// files with the plain name, so the Java game could not decode such a file. Its folder has one:
+/// `streaming/where are we now.mus`, which no record plays. Here the plain name is hashed, so every file decodes. For
+/// every other name the two spellings are the same.
 pub fn read(path: &Path) -> Result<Vec<u8>, AudioError> {
     let mut bytes =
         std::fs::read(path).map_err(|source| AudioError::Read { path: path.display().to_string(), source })?;
-    let name = url_file_name(&file_name(path));
+    let name = file_name(path);
     if name.to_lowercase().ends_with(".mus") {
         unscramble(&mut bytes, pc_core::java::string_hash(&name));
     }
@@ -71,7 +77,7 @@ pub fn load(path: &Path) -> Result<Pcm, AudioError> {
 }
 
 /// The file's name as the last segment of the URL the Java game made of its path (`File.toURI().toURL()`), the name
-/// a `.mus` file's key is hashed from.
+/// the Java game hashed a `.mus` file's key from ([`read`] says why this port does not).
 ///
 /// `java.net.URI` percent-encodes, as UTF-8, every ASCII character outside letters, digits and `-_.!~*'();:@&=+$,/`,
 /// and every non-ASCII space or control character; other non-ASCII characters stay as they are. So
