@@ -6,6 +6,7 @@
 
 pub mod args;
 pub mod assert_commands;
+pub mod bench_commands;
 pub mod block_commands;
 pub mod camera_commands;
 pub mod capture_commands;
@@ -27,6 +28,7 @@ pub mod registries;
 pub mod reply;
 pub mod script_pending;
 pub mod script_runner;
+pub mod self_test_commands;
 pub mod sky_commands;
 pub mod stepped_server;
 pub mod test_harness;
@@ -49,7 +51,9 @@ pub fn register_all(r: &mut command_registry::CommandRegistry) {
     gui_commands::register(r);
     capture_commands::register(r);
     assert_commands::register(r);
+    bench_commands::register(r);
     tick_bench_commands::register(r);
+    self_test_commands::register(r);
 }
 
 /// Java's `String.format(Locale.ROOT, "%.<decimals>f", v)`: the shortest digits rounded half up.
