@@ -20,5 +20,9 @@ rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 
+[dev-dependencies]
+# The bot load test (examples/bots.rs) prints the server's warnings.
+tracing-subscriber.workspace = true
+
 [lints]
 workspace = true
