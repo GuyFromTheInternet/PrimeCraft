@@ -2,8 +2,12 @@
 //! placed anywhere at any angle while the player stays where it is (and is drawn like any other entity). It is never
 //! added to a level, so nothing ticks, collides with or targets it. Its y is the eye height itself.
 
+use pc_core::EntityId;
 use pc_world::entity::{Entity, EntityBase, EntityKind, Mob, MobBase};
 use pc_world::level::Level;
+
+/// The free camera's entity id: below every id the server gives (they count up from 0).
+const CAMERA_ID: EntityId = EntityId(i32::MIN);
 
 pub struct HarnessCamera {
     mob: MobBase,
@@ -12,10 +16,13 @@ pub struct HarnessCamera {
 pc_world::entity_deref!(HarnessCamera, mob, MobBase);
 
 impl HarnessCamera {
-    /// `new HarnessCamera(level)`: an id from the level's counter, as Java's entity counter gave one, at the eye
-    /// height above its place, with full health and no physics.
-    pub fn new(level: &Level) -> Self {
-        let mut mob = MobBase::new(EntityBase::new(level.next_entity_id()));
+    /// `new HarnessCamera(level)`: at the eye height above its place, with full health and no physics. Java gave it
+    /// the next id of the one entity counter every entity shared. Here the server numbers the entities the client
+    /// sees, and the client level's own counter can give an id the server later gives an entity too; the frame leaves
+    /// out the entity with the camera's id, so that one would not be drawn. The camera takes an id the server never
+    /// gives instead.
+    pub fn new() -> Self {
+        let mut mob = MobBase::new(EntityBase::new(CAMERA_ID));
         mob.height_offset = 1.62;
         mob.health = 20;
         mob.no_physics = true;
@@ -32,6 +39,12 @@ impl HarnessCamera {
         (m.x_rot_o, m.x_rot) = (pitch, pitch);
         (m.y_body_rot_o, m.y_body_rot) = (yaw, yaw);
         m.set_pos(x, y, z);
+    }
+}
+
+impl Default for HarnessCamera {
+    fn default() -> Self {
+        Self::new()
     }
 }
 

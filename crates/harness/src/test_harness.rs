@@ -21,6 +21,7 @@ use pc_server::server_player::ServerPlayer;
 use pc_world::dimension::DimensionKind;
 use pc_world::dimension::flat::FlatLayers;
 use pc_world::entity::{Entity, EntityKind};
+use pc_world::light::LightMode;
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -328,6 +329,34 @@ impl TestHarness {
         view.gui_mouse = self.mouse_override.then_some((self.mouse_x, self.mouse_y));
         view.hide_toasts = !self.toasts;
         self.apply_day_time();
+        if self.world_frozen {
+            self.show_server_entities();
+        }
+    }
+
+    /// While the world is held still or stepped, puts the client's copy of each entity where the server's is (now and
+    /// last tick), facing as it does. b1.7.3's single-player game drew the one entity there was. Here the client hears
+    /// of a new entity a tick after the server made it, and of its moves only every few ticks, so a stepped picture
+    /// would show a falling block or a walking mob short of where the world has it.
+    fn show_server_entities(&mut self) {
+        let Some(player) = self.client.play.player else { return };
+        let Ok(places) = self.with_server_level(|l| {
+            let mut places = Vec::new();
+            for &id in &l.entities.order {
+                if let Some(e) = l.entities.get(id).filter(|_| id != player) {
+                    places.push((id, EntityPlace::of(e)));
+                }
+            }
+            places
+        }) else {
+            return;
+        };
+        let Some(cl) = &mut self.client.play.level else { return };
+        for (id, place) in places {
+            if let Some(e) = cl.level.entities.get_mut(id) {
+                place.put(e);
+            }
+        }
     }
 
     /// One game tick: the client's, then the server's, then the harness's own.
@@ -632,8 +661,15 @@ impl TestHarness {
     }
 
     /// Lets packets through both ways once, between ticks: the server reads what the client sent and sends what
-    /// changed, with every chunk it has ready; the client reads it all.
+    /// changed, with every chunk it has ready; the client reads it all. The server's light is worked out first, as
+    /// b1.7.3's server did before it sent changed blocks: a chunk's worth of changes goes with the chunk's light, which
+    /// the client takes as it comes. Exact runs leave it to the points their light is drained at (WP24).
     pub fn exchange(&mut self) {
+        let _ = self.with_server_level(|l| {
+            if l.light_engine().mode() != LightMode::B173 {
+                l.update_lights();
+            }
+        });
         self.server.exchange();
         self.server.send_all_chunks();
         self.client.play.tick_connection();
@@ -1297,10 +1333,10 @@ impl TestHarness {
         let play = &mut self.client.play;
         let has = play.camera_entity.as_mut().and_then(|e| e.downcast_mut::<HarnessCamera>()).is_some();
         if !has {
-            let Some(cl) = &play.level else {
+            if play.level.is_none() {
                 return Err(HarnessException::new("No world is loaded; use 'world new'"));
-            };
-            play.camera_entity = Some(Box::new(HarnessCamera::new(&cl.level)));
+            }
+            play.camera_entity = Some(Box::new(HarnessCamera::new()));
         }
         if let Some(camera) = play.camera_entity.as_mut().and_then(|e| e.downcast_mut::<HarnessCamera>()) {
             camera.place(x, eye_y, z, yaw, pitch);
@@ -1406,6 +1442,45 @@ pub fn run_guarded<T>(f: impl FnOnce() -> HResult<T>) -> HResult<T> {
                 .unwrap_or_else(|| "a panic".into());
             println!("[harness] command threw: {message}");
             Err(HarnessException(format!("panicked: {message}")))
+        }
+    }
+}
+
+/// Where an entity is and how it faces, now and last tick, with a mob's body and the swing of its legs.
+struct EntityPlace {
+    now: [f64; 3],
+    before: [f64; 3],
+    old: [f64; 3],
+    rot: [f32; 4],
+    mob: Option<[f32; 5]>,
+}
+
+impl EntityPlace {
+    fn of(e: &dyn Entity) -> Self {
+        let b = e.base();
+        EntityPlace {
+            now: [b.x, b.y, b.z],
+            before: [b.xo, b.yo, b.zo],
+            old: [b.x_old, b.y_old, b.z_old],
+            rot: [b.y_rot, b.x_rot, b.y_rot_o, b.x_rot_o],
+            mob: e.as_mob().map(|m| {
+                let m = m.mob();
+                [m.y_body_rot, m.y_body_rot_o, m.walk_anim_speed_o, m.walk_anim_speed, m.walk_anim_pos]
+            }),
+        }
+    }
+
+    fn put(&self, e: &mut dyn Entity) {
+        let [x, y, z] = self.now;
+        let b = e.base_mut();
+        b.set_pos(x, y, z);
+        [b.xo, b.yo, b.zo] = self.before;
+        [b.x_old, b.y_old, b.z_old] = self.old;
+        [b.y_rot, b.x_rot, b.y_rot_o, b.x_rot_o] = self.rot;
+        if let (Some(m), Some(e)) = (self.mob, e.as_mob_mut()) {
+            let mob = e.mob_mut();
+            [mob.y_body_rot, mob.y_body_rot_o, mob.walk_anim_speed_o, mob.walk_anim_speed, mob.walk_anim_pos] = m;
+            mob.l_steps = 0;
         }
     }
 }
