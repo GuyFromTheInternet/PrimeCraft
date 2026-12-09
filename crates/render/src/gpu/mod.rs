@@ -81,12 +81,37 @@ pub fn describe() -> Option<&'static str> {
 /// - timestamp queries, inside encoders too, for the frame profiler's GPU times (none without them);
 /// - rendering to RG11B10 floats, for the glow and the bloom as the Java game kept them (RGBA16F without);
 /// - filtering 32-bit floats, for a shadow map of moments as SunShadow kept it (WP16 chooses);
-/// - indirect draws starting at any instance, for the terrain's section offsets in a multi-draw (WP14 chooses).
+/// - indirect draws starting at any instance, for the terrain's section offsets in a multi-draw (WP14 chooses);
+/// - depth clamping and clip distances, for OpenGL's depth to the bit ([`GL_DEPTH`]).
 pub const OPTIONAL_FEATURES: wgpu::Features = wgpu::Features::TIMESTAMP_QUERY
     .union(wgpu::Features::TIMESTAMP_QUERY_INSIDE_ENCODERS)
     .union(wgpu::Features::RG11B10UFLOAT_RENDERABLE)
     .union(wgpu::Features::FLOAT32_FILTERABLE)
-    .union(wgpu::Features::INDIRECT_FIRST_INSTANCE);
+    .union(wgpu::Features::INDIRECT_FIRST_INSTANCE)
+    .union(GL_DEPTH);
+
+/// What drawing depth as OpenGL did takes: depth clamping and clip distances. OpenGL's clip space ran from -w to w in
+/// depth and glDepthRange(0, 1) made window depth z / w * 0.5 + 0.5 of it; wgpu's runs from 0 to w. Moving a clip
+/// position's depth from one to the other gives the same depth but for its last bit, which decides between two faces at
+/// one depth (where the two planes of a plant cross), so with these features the programs built with `GL_DEPTH` keep
+/// OpenGL's z, a viewport's depth range of 0.5 to 1 works it out as OpenGL did, to the bit, depth clamping takes the
+/// place of wgpu's clipping at z = 0, and two clip distances clip at OpenGL's near and far planes.
+///
+/// One thing differs: what lies between the near plane and about twice as far (z / w below 0) is clamped to a depth of
+/// 0.5, where OpenGL gave it 0 to 0.5. That is within a tenth of a block of the eye, in front of everything else either
+/// way; only the order of such things among themselves can differ.
+pub const GL_DEPTH: wgpu::Features = wgpu::Features::DEPTH_CLIP_CONTROL.union(wgpu::Features::CLIP_DISTANCES);
+
+/// Whether a device draws depth as OpenGL did ([`GL_DEPTH`]).
+pub fn gl_depth(device: &wgpu::Device) -> bool {
+    device.features().contains(GL_DEPTH)
+}
+
+/// The near end of the viewport's depth range for draws through programs built for `device`: 0.5 where they keep
+/// OpenGL's z ([`GL_DEPTH`]), 0 where they move it into wgpu's range themselves. The shadow map's programs always do.
+pub fn depth_range_near(device: &wgpu::Device) -> f32 {
+    if gl_depth(device) { 0.5 } else { 0.0 }
+}
 
 /// The device, its queue, and what made them.
 pub struct Gpu {

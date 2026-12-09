@@ -147,11 +147,11 @@ world held still:
   `target/java-build/classes/shaders/` comes first on the classpath and is used in place of the original; delete it
   afterwards. The Rust game reads `assets/shaders` when it starts. Take such pictures without the HUD, because its
   vignette darkens the whole frame: `screenshot NAME nohud` in Java, and in Rust a build whose `Options::hide_gui`
-  starts true.
+  starts true. The Rust scene target is upside down, as OpenGL's window was (ARCHITECTURE.md, "Rendering"), so a Rust
+  composite that shows a value reads the scene at `(x, height - 1 - y)`.
 
-Seed 42 this way, with `--seconds 30 --time 6000` and the scene above: 409,884 of the 409,920 pixels are identical.
-Of the other 36, 32 are one level off, scattered over the lit ground, and 4 lie on the edges of a cloud, a grass blade
-and the arm, a pixel apart.
+Seed 42 this way, with `--seconds 30 --time 6000` and the scene above: all 409,920 pixels are identical. At midnight
+(`--time 18000`, `time set 18000`), 7 are one level off, 6 of them in the night sky.
 
 ## Style
 

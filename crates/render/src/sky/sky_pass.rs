@@ -301,6 +301,10 @@ impl SkyPass {
         })];
         let buffers = if attributes.is_empty() { &instances[..0] } else { &instances[..] };
         let blend = key.blend.map(BlendFunc::state);
+        // Into the scene target (the one with a glow buffer), drawn upside down as OpenGL's window had it
+        // (sky_uniforms.wgsl's glWindow; core.wgsl's toWgpuClip).
+        let constants: &[(&str, f64)] = if key.glow.is_some() { &[("glWindow", 1.0)] } else { &[] };
+        let compilation_options = wgpu::PipelineCompilationOptions { constants, ..Default::default() };
         let targets = [
             Some(wgpu::ColorTargetState { format: key.color, blend, write_mask: key.color_mask }),
             key.glow.map(|format| wgpu::ColorTargetState {
@@ -315,7 +319,7 @@ impl SkyPass {
             vertex: wgpu::VertexState {
                 module,
                 entry_point: Some("vs_main"),
-                compilation_options: Default::default(),
+                compilation_options: compilation_options.clone(),
                 buffers,
             },
             primitive: wgpu::PrimitiveState { topology: key.program.topology(), ..Default::default() },
@@ -324,7 +328,7 @@ impl SkyPass {
             fragment: Some(wgpu::FragmentState {
                 module,
                 entry_point: Some("fs_main"),
-                compilation_options: Default::default(),
+                compilation_options,
                 targets: &targets,
             }),
             multiview_mask: None,

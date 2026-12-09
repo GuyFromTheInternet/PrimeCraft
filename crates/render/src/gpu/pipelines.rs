@@ -98,14 +98,20 @@ pub struct PipelineCache {
     shadow: wgpu::ShaderModule,
     shadow_terrain: wgpu::ShaderModule,
     layout: wgpu::PipelineLayout,
+    /// Whether the core programs keep OpenGL's depth (see [`super::GL_DEPTH`]).
+    gl_depth: bool,
     keys: HashMap<PipelineKey, u32>,
     pipelines: Vec<wgpu::RenderPipeline>,
 }
 
 impl PipelineCache {
     pub fn new(device: &wgpu::Device, assets: &Assets, layouts: &BindLayouts) -> Result<Self, GpuError> {
-        let core = compile(device, "core.wgsl", &ShaderSource::load(assets, "core.wgsl", &[])?)?;
-        let terrain = compile(device, "core.wgsl [TERRAIN]", &ShaderSource::load(assets, "core.wgsl", &["TERRAIN"])?)?;
+        let gl_depth = super::gl_depth(device);
+        let (core_flags, terrain_flags): (&[&str], &[&str]) =
+            if gl_depth { (&["GL_DEPTH"], &["TERRAIN", "GL_DEPTH"]) } else { (&[], &["TERRAIN"]) };
+        let label = |flags: &[&str]| format!("core.wgsl [{}]", flags.join(" "));
+        let core = compile(device, &label(core_flags), &ShaderSource::load(assets, "core.wgsl", core_flags)?)?;
+        let terrain = compile(device, &label(terrain_flags), &ShaderSource::load(assets, "core.wgsl", terrain_flags)?)?;
         let shadow = compile(device, "shadow.wgsl", &ShaderSource::load(assets, "shadow.wgsl", &[])?)?;
         let shadow_terrain =
             compile(device, "shadow.wgsl [TERRAIN]", &ShaderSource::load(assets, "shadow.wgsl", &["TERRAIN"])?)?;
@@ -115,6 +121,7 @@ impl PipelineCache {
             shadow,
             shadow_terrain,
             layout: layouts.pipeline.clone(),
+            gl_depth,
             keys: HashMap::new(),
             pipelines: Vec::new(),
         })
@@ -146,6 +153,12 @@ impl PipelineCache {
             Program::ShadowTerrain => (&self.shadow_terrain, "vs_shadow", &vertex_layout::TERRAIN),
         };
         let shadow = matches!(key.program, Program::Shadow | Program::ShadowTerrain);
+        // Into the scene target (the one with a glow buffer), drawn upside down as OpenGL's window had it, rows from the
+        // bottom (core.wgsl's toWgpuClip), so that the GPU rounds what it interpolates as it did for the Java. Its
+        // triangles then turn the other way round on the screen, so their front is clockwise.
+        let scene = !shadow && key.formats.glow.is_some();
+        let constants: &[(&str, f64)] = if scene { &[("glWindow", 1.0)] } else { &[] };
+        let compilation_options = wgpu::PipelineCompilationOptions { constants, ..Default::default() };
         let state = &key.state;
         let blend = state.blend.map(BlendFunc::state);
         let targets = [
@@ -182,7 +195,7 @@ impl PipelineCache {
             vertex: wgpu::VertexState {
                 module,
                 entry_point: Some(entry),
-                compilation_options: Default::default(),
+                compilation_options: compilation_options.clone(),
                 buffers,
             },
             primitive: wgpu::PrimitiveState {
@@ -190,18 +203,15 @@ impl PipelineCache {
                     Topology::TriangleList => wgpu::PrimitiveTopology::TriangleList,
                     Topology::TriangleStrip => wgpu::PrimitiveTopology::TriangleStrip,
                 },
-                front_face: wgpu::FrontFace::Ccw,
+                front_face: if scene { wgpu::FrontFace::Cw } else { wgpu::FrontFace::Ccw },
                 cull_mode: state.cull.then_some(wgpu::Face::Back),
+                // OpenGL's depth: clamped, not clipped at z = 0; the clip distances clip instead (GL_DEPTH).
+                unclipped_depth: self.gl_depth && !shadow,
                 ..Default::default()
             },
             depth_stencil,
             multisample: wgpu::MultisampleState::default(),
-            fragment: Some(wgpu::FragmentState {
-                module,
-                entry_point: Some(fragment),
-                compilation_options: Default::default(),
-                targets,
-            }),
+            fragment: Some(wgpu::FragmentState { module, entry_point: Some(fragment), compilation_options, targets }),
             multiview_mask: None,
             cache: None,
         })
