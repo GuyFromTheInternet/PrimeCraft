@@ -13,7 +13,13 @@
 // Bindings (pc_render::gpu::bindings documents them): group 0 the frame, group 1 the draw (a dynamic offset into a
 // buffer of Draw), group 2 the material (texture, emission map, sampler). The vertex layout is
 // pc_render::gpu::vertex_layout's. Positions are worked out in OpenGL's clip space, as the Java renderer had them, and
-// turned into wgpu's depth range (0 to 1 rather than -1 to 1) as each vertex leaves the stage.
+// handed to wgpu as OpenGL's window took them (toWgpuClip) as each vertex leaves the stage.
+//
+// Built with GL_DEPTH where the device can clamp depth and clip by clip distances (pc_render::gpu::gl_depth): the
+// depth is then OpenGL's to the bit.
+#ifdef GL_DEPTH
+enable clip_distances;
+#endif
 #include "frame.wgsl"
 #include "world_inputs.wgsl"
 #include "atmosphere.wgsl"
@@ -309,14 +315,74 @@ fn coreVertex(a: Attributes) -> VertexData {
     return v;
 }
 
-// OpenGL's clip space to wgpu's: depth from -w..w to 0..w. Window depth comes out the same, as glDepthRange(0, 1) made
-// it.
+// Set where the pipeline draws into the scene target (pc_render::gpu::pipelines): the scene is drawn upside down.
+override glWindow: bool = false;
+
+// An OpenGL clip position as wgpu takes it.
+// - In the scene, upside down. OpenGL's window counted its rows from the bottom and wgpu's counts them from the top,
+//   and the GPU rounds what it interpolates across a triangle by where the triangle lies in the window. Drawn the
+//   other way up, the varyings came out a last bit off here and there, and with them a pixel's colour, a level (a uv
+//   on a texel's edge, the fog's edge). The composite turns the picture the right way up.
+// - Depth as OpenGL made it. With GL_DEPTH, z stays OpenGL's: the viewport's depth range, 0.5 to 1, makes
+//   z / w * 0.5 + 0.5 of it, as glDepthRange(0, 1) did, to the bit; depth clamping stands in for wgpu's clipping at
+//   z = 0, and the clip distances (leave) clip at OpenGL's near and far planes. Without GL_DEPTH, z goes from -w..w to
+//   0..w here: the same depth but for its last bit, which decides between two faces at one depth (where the two
+//   planes of a plant cross, or where a cloud's faces meet).
 fn toWgpuClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
+    let y = select(p.y, -p.y, glWindow);
+#ifdef GL_DEPTH
+    return vec4<f32>(p.x, y, p.z, p.w);
+#else
+    return vec4<f32>(p.x, y, (p.z + p.w) * 0.5, p.w);
+#endif
+}
+
+// What the vertex stage hands on: VertexData, and with GL_DEPTH how far each vertex is inside OpenGL's near and far
+// planes. Clip distances leave the vertex stage alone, so the fragment stage takes VertexData.
+#ifdef GL_DEPTH
+struct VertexOut {
+    @builtin(position) position: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) uv: vec2<f32>,
+    @location(2) eye: vec3<f32>,
+    @location(3) normal: vec3<f32>,
+    @location(4) light: vec4<f32>,
+    @location(5) shadow: vec4<f32>,
+#ifdef TERRAIN
+    @location(6) @interpolate(flat) sectionFade: f32,
+#endif
+    @builtin(clip_distances) planes: array<f32, 2>,
+};
+#else
+alias VertexOut = VertexData;
+#endif
+
+// A vertex as it leaves the stage, from one whose position is OpenGL's clip position.
+fn leave(v: VertexData) -> VertexOut {
+#ifdef GL_DEPTH
+    let p = v.position;
+    var o: VertexOut;
+    o.position = toWgpuClip(p);
+    o.color = v.color;
+    o.uv = v.uv;
+    o.eye = v.eye;
+    o.normal = v.normal;
+    o.light = v.light;
+    o.shadow = v.shadow;
+#ifdef TERRAIN
+    o.sectionFade = v.sectionFade;
+#endif
+    o.planes = array<f32, 2>(p.z + p.w, p.w - p.z);
+    return o;
+#else
+    var o = v;
+    o.position = toWgpuClip(v.position);
+    return o;
+#endif
 }
 
 @vertex
-fn vs_main(in: VertexIn) -> VertexData {
+fn vs_main(in: VertexIn) -> VertexOut {
 #ifdef TERRAIN
     let position = in.sectionPosition + in.sectionOffset.xyz;
 #else
@@ -326,8 +392,7 @@ fn vs_main(in: VertexIn) -> VertexData {
 #ifdef TERRAIN
     v.sectionFade = in.sectionOffset.w;
 #endif
-    v.position = toWgpuClip(v.position);
-    return v;
+    return leave(v);
 }
 
 #ifndef TERRAIN
@@ -353,7 +418,7 @@ struct LineEnd {
 };
 
 @vertex
-fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> VertexData {
+fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> VertexOut {
     let v0 = coreVertex(attributes(s.position, s.uv, s.color, s.normal, s.light));
     let v1 = coreVertex(attributes(e.position, e.uv, e.color, e.normal, e.light));
     let p0 = v0.position;
@@ -365,7 +430,7 @@ fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> Ver
     if (d0 < 0.0 && d1 < 0.0) {
         // Nothing to draw: every corner at one point outside the view.
         o.position = vec4<f32>(2.0, 2.0, 2.0, 1.0);
-        return o;
+        return leave(o);
     }
 
     var t0 = 0.0;
@@ -412,8 +477,8 @@ fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> Ver
     o.normal = mix(v0.normal, v1.normal, t);
     o.light = mix(v0.light, v1.light, t);
     o.shadow = mix(v0.shadow, v1.shadow, t);
-    o.position = toWgpuClip(vec4<f32>(position.xy + offset * position.w, position.zw));
-    return o;
+    o.position = vec4<f32>(position.xy + offset * position.w, position.zw);
+    return leave(o);
 }
 #endif
 

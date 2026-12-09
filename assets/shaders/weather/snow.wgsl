@@ -11,7 +11,11 @@
 //
 // Bindings: group 0 the frame and its inputs (as core.wgsl: the light volume is uWorldLight, uDynamic and uFalling);
 // group 1 the snow's uniforms (Snow, each GLSL uniform uX its field x; the float arrays as vec4s); group 2 the map of
-// columns (uColumns). Positions are worked out in OpenGL's clip space and turned into wgpu's as they leave.
+// columns (uColumns). Positions are worked out in OpenGL's clip space and handed to wgpu as core.wgsl hands them
+// (toWgpuClip, leave), with OpenGL's depth where the device has GL_DEPTH.
+#ifdef GL_DEPTH
+enable clip_distances;
+#endif
 #include "frame.wgsl"
 #include "world_inputs.wgsl"
 #include "atmosphere.wgsl"
@@ -146,13 +150,47 @@ fn openSky(rel: vec3<f32>) -> f32 {
     return shown;
 }
 
-// OpenGL's clip space to wgpu's: depth from -w..w to 0..w.
+// Set where the pipeline draws into the scene target, which is drawn upside down (core.wgsl's toWgpuClip).
+override glWindow: bool = false;
+
+// An OpenGL clip position as wgpu takes it: core.wgsl's toWgpuClip.
 fn toWgpuClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
+    let y = select(p.y, -p.y, glWindow);
+#ifdef GL_DEPTH
+    return vec4<f32>(p.x, y, p.z, p.w);
+#else
+    return vec4<f32>(p.x, y, (p.z + p.w) * 0.5, p.w);
+#endif
+}
+
+// What the vertex stage hands on: SnowData, and with GL_DEPTH how far the corner is inside OpenGL's near and far planes
+// (core.wgsl's VertexOut).
+#ifdef GL_DEPTH
+struct SnowVertex {
+    @builtin(position) position: vec4<f32>,
+    @location(0) color: vec4<f32>,
+    @location(1) glow: vec4<f32>,
+    @location(2) corner: vec2<f32>,
+    @builtin(clip_distances) planes: array<f32, 2>,
+};
+#else
+alias SnowVertex = SnowData;
+#endif
+
+// A corner as it leaves the stage, from one whose position is OpenGL's clip position.
+fn leave(v: SnowData) -> SnowVertex {
+#ifdef GL_DEPTH
+    let p = v.position;
+    return SnowVertex(toWgpuClip(p), v.color, v.glow, v.corner, array<f32, 2>(p.z + p.w, p.w - p.z));
+#else
+    var o = v;
+    o.position = toWgpuClip(v.position);
+    return o;
+#endif
 }
 
 @vertex
-fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> SnowData {
+fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> SnowVertex {
     var v: SnowData;
     var seed = hash(instance + u32(snow.boxCamera.w) * 0x9E3779B9u);
     let rx = random(&seed);
@@ -208,7 +246,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance
         v.color = vec4<f32>(0.0);
         v.glow = vec4<f32>(0.0);
         v.corner = vec2<f32>(0.0);
-        return v;
+        return leave(v);
     }
 
     // Its light: the sky's, the sun's or the moon's, and the torches'; light behind it comes through it toward the eye.
@@ -265,13 +303,13 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance
     let cover = pixels / drawn;
     let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 2.0 - 1.0;
     eye = vec4<f32>(eye.xy + corner * (0.5 * drawn * depth / focal), eye.zw);
-    v.position = toWgpuClip(snow.projection * eye);
+    v.position = snow.projection * eye;
     // Right at the eye a flake is a large soft blur, as out of focus, and as much fainter as it is larger.
     let alpha = shown * cover * cover * 0.95 * clamp(24.0 / pixels, 0.3, 1.0);
     v.color = vec4<f32>(color * alpha, alpha);
     v.glow = vec4<f32>(glow * alpha, alpha);
     v.corner = corner;
-    return v;
+    return leave(v);
 }
 
 struct SnowOut {

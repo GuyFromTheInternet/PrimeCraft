@@ -26,15 +26,20 @@ struct SkyOut {
     @location(1) glow: vec4<f32>,
 };
 
-// A clip position as OpenGL has it made one wgpu takes: depth from -w..w to 0..w (core.wgsl's toWgpuClip).
+// Set where the pipeline draws into the scene target, which is drawn upside down as OpenGL's window had it (core.wgsl's
+// toWgpuClip): its rows count from the bottom, as OpenGL's did.
+override glWindow: bool = false;
+
+// A clip position as OpenGL has it made one wgpu takes: upside down in the scene, and depth from -w..w to 0..w. The sky
+// is drawn without a depth buffer, so its depth only has to be inside the view.
 fn skyClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
+    return vec4<f32>(p.x, select(p.y, -p.y, glWindow), (p.z + p.w) * 0.5, p.w);
 }
 
-// gl_FragCoord.xy for a fragment: in pixels from the bottom left of the target, as OpenGL counted, where wgpu counts
-// from the top left.
+// gl_FragCoord.xy for a fragment: in pixels from the bottom left of the target, as OpenGL counted. The scene's rows
+// already count so; another target's count from the top.
 fn glFragCoord(position: vec4<f32>) -> vec2<f32> {
-    return vec2<f32>(position.x, frame.viewport.y - position.y);
+    return select(vec2<f32>(position.x, frame.viewport.y - position.y), position.xy, glWindow);
 }
 
 // The direction round the camera seen through a point of the screen (normalised device coordinates, as OpenGL's).

@@ -108,19 +108,22 @@ Keep these pictures under `target/` or a scratch folder, never in git.
 
 **The same world on both sides.** In a normal run each game picks its spawn with the level's random, which b1.7.3
 seeds from the clock, and trees and plants at chunk borders depend on the order the chunks were made. So two normal
-runs of one seed differ in places. For the same world, run both games in exact mode:
-- **Rust:** add `--exact`. The server logs where the player joins ("logged in ... at (x, y, z)").
-- **Java:** `minecraft/bin` is older than PrimeCraft's exact switch (`util.Randoms`, `-Dprimecraft.exact=true`). Build
-  the client from `minecraft/src` into this repository's `target/` (nothing under the Java project changes), and run
-  the harness from that build:
+runs of one seed differ in places. For the same world, run both games in exact mode, and take both pictures of the
+world held still:
+- **Rust:** add `--exact`, and `--time T` to hold the sky at the time of day T (the harness's `time set T`). After
+  `--seconds`, an offscreen run holds its world still for the picture, as the harness's `freeze on` holds the Java one
+  (`Client::hold_for_picture`): no more ticks, the animated textures and the clouds where a new game has them, and no
+  particles. It logs where the player stands ("the picture: the player's feet at x y z, yaw ..., pitch ..."). An
+  exact run makes its chunks on the server's tick thread, so give them time to arrive: about `--seconds 30` (at 15,
+  some trees far off were still missing).
+- **Java:** `minecraft/bin` is older than PrimeCraft's exact switch (`util.Randoms`, `-Dprimecraft.exact=true`).
+  `tools/java-ref/compare/build-java.sh` builds the client from `minecraft/src` into this repository's
+  `target/java-build`, and nothing under the Java project changes. The patches beside the script go into copies of the
+  files they change: `particles-clear.patch` gives the harness its `particles clear`. Run the harness from that build:
 
   ```sh
-  M=D:/Downoloads/MinecraftMod; P=D:/Downoloads/PrimeCraft; mkdir -p target/java-build
-  LIBS=""; for m in lwjgl lwjgl-glfw lwjgl-opengl lwjgl-openal lwjgl-stb; do
-    d="$M/libraries/org/lwjgl/$m/3.4.3"; LIBS="$LIBS${LIBS:+;}$d/$m-3.4.3.jar;$d/$m-3.4.3-natives-windows.jar"; done
-  find $M/minecraft/src -name '*.java' > target/java-build/sources.txt
-  "C:/Program Files/Java/jdk-25/bin/javac" -nowarn -encoding UTF-8 -d target/java-build/classes \
-    -cp "$LIBS;$M/minecraft/jars/deobfuscated.jar" @target/java-build/sources.txt
+  M=D:/Downoloads/MinecraftMod; P=D:/Downoloads/PrimeCraft
+  tools/java-ref/compare/build-java.sh
   HARNESS_GAME_JAR="$P/target/java-build/classes;$M/minecraft/src;$M/minecraft/bin;$M/minecraft/jars/deobfuscated.jar" \
     HARNESS_JAVA_OPTS=-Dprimecraft.exact=true HARNESS_DIR="$P/target/java-harness" HARNESS_PORT=25604 \
     HARNESS_JAVA="C:/Program Files/Java/jdk-25/bin/java.exe" \
@@ -129,13 +132,26 @@ runs of one seed differ in places. For the same world, run both games in exact m
 
   The paths in `HARNESS_GAME_JAR` must be Windows paths (`D:/...`). Java skips Git Bash's `/d/...` without a word and
   runs the old classes in `minecraft/bin`; `world info` then shows a spawn other than the Rust one.
-- Put the Java player where the Rust one stands (`tp x y z yaw pitch`) and hold the time (`time set`).
-- Take the Rust frame late enough that every chunk has arrived and faded in (about `--seconds 12` with the reference
-  textures). The harness's `screenshot` waits for them.
-- The clouds still differ: they drift with the client's ticks since it started, and the harness starts them afresh
-  for each new world.
+- **The Java scene** holds its world as the Rust run holds its own, with the player where the Rust log put it:
 
-Seed 42 this way, at its spawn facing south: 94% of the pixels are identical, and the rest is the clouds.
+  ```
+  time set 6000
+  tp -3.5 66 -58.5 0 0
+  wait 60
+  freeze on
+  particles clear
+  screenshot java
+  ```
+
+- **To see a value inside a shader,** write it into the colour, 24 bits a pixel. A changed copy of a Java shader under
+  `target/java-build/classes/shaders/` comes first on the classpath and is used in place of the original; delete it
+  afterwards. The Rust game reads `assets/shaders` when it starts. Take such pictures without the HUD, because its
+  vignette darkens the whole frame: `screenshot NAME nohud` in Java, and in Rust a build whose `Options::hide_gui`
+  starts true. The Rust scene target is upside down, as OpenGL's window was (ARCHITECTURE.md, "Rendering"), so a Rust
+  composite that shows a value reads the scene at `(x, height - 1 - y)`.
+
+Seed 42 this way, with `--seconds 30 --time 6000` and the scene above: all 409,920 pixels are identical. At midnight
+(`--time 18000`, `time set 18000`), 7 are one level off, 6 of them in the night sky.
 
 ## Style
 

@@ -46,19 +46,18 @@ wave 5:                       WP21 harness, then parity sweeps over the whole ga
 A package can start as soon as everything it depends on is merged.
 
 **Joins at merge time.** Packages written in parallel leave marked seams (`// WP03:`, `// WP01:`). The parent closes
-each one when the second package merges. Open now:
-- **WP09 + WP11, WP11b + WP11, WP11 + WP13** (close at WP11's merge): population and the tree grower on the server's
-  levels; `Level::explode`, the mob spawner and the portal forcer called where Java's server called them
-  (docs/reports/WP11b.md, "Interfaces WP11 calls"), with one Java-ordered set, WP11b's `pc_world::level::JavaHashSet`,
-  in place of the server's copy; what the client expects of the server (docs/reports/WP13.md, "WP11"). WP11's
-  "singleplayer plays" commit is on main already (9d851b8): the integrated server sends the world.
-- **WP19 + WP11** (close at WP11's merge): the effects screen's 18 world effects arrive as `ServerboundPacket::Effect`
-  and its items as `GiveItem`, at the `// WP11:` mark in `player_packet_listener.rs` (docs/reports/WP19.md, "WP11").
-  Java's `give` dropped what did not fit in the inventory; `GiveItem` only adds.
-- **WP19b + WP11** (close at WP11's merge): when the integrated server's save meets another game's session lock
-  (`LevelConflict`), the client leaves the level and opens LevelConflictScreen, as `Minecraft.run` did
-  (`Minecraft.java` lines 511 and 591). The screen is ported (`gui::level_conflict_screen`); nothing carries the
-  conflict to it yet.
+each one when the second package merges. Open now: none.
+
+Closed at WP11's merge:
+- **WP09 + WP11, WP11b + WP11, WP11 + WP13:** the server's levels populate through `LevelGenerator` and grow trees
+  with `pc_worldgen::feature::grow_tree`; `Level::explode`, the mob spawner and the portal forcer are called where
+  Java's server called them, and the chunk cache and the levels keep WP11b's `pc_world::level::JavaHashSet`; the
+  client gets from the server what it expects (docs/reports/WP11.md).
+- **WP19 + WP11:** the effects screen's world effects and items reach the integrated server (`pc_server::effects`),
+  and `give` drops what does not fit, as `EffectsScreen` did.
+- **WP19b + WP11:** when another game takes the world's session lock, the integrated server sends `LevelConflict`,
+  and the client leaves the level and opens LevelConflictScreen, as `Minecraft.run` did. A dedicated server stops
+  without saving.
 
 Closed at WP19's and WP19b's merges:
 - **WP19 + WP19b:** WP19b's menus sit on WP19's framework, and WP19's screens read WP19b's `I18n` and `Options`. The
@@ -199,7 +198,7 @@ Closed at WP02's merge:
 | WP08 | light engine | done |
 | WP09 | population, features, Konsent | done |
 | WP10 | storage | done |
-| WP11 | server | in progress (started at WP13's merge; singleplayer on main at 9d851b8; explosions, spawning and portals split off as WP11b) |
+| WP11 | server | done (singleplayer and the dedicated server; explosions, spawning and portals were WP11b's) |
 | WP11b | explosions, mob spawning, portals | done (its calls are WP11's) |
 | WP12 | protocol | done |
 | WP13 | client play | done |
