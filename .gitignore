@@ -3,11 +3,12 @@
 /harness-run/
 *.log
 
-# Never commit Mojang's files. Textures and sounds are generated placeholders or your own (assets/pack/README.md).
+# A texture pack unpacked locally.
 /assets/pack/**
 !/assets/pack/README.md
-/assets/sounds/**
-!/assets/sounds/README.md
+
+# The resource download thread's file in progress.
+/assets/sounds/.download-*
 
 # Local cargo settings, such as a target folder of your own.
 /.cargo/
