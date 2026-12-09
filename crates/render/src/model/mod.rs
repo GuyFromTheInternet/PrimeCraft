@@ -1,11 +1,9 @@
 //! Mob and object models: boxes on a skin, posed each frame (Java: `net.minecraft.client.model`).
 //!
 //! A model is a set of [`Cube`]s (parts) with a pose worked out from the mob's walk, its head's turn and its own
-//! state ([`Model::setup_anim`]), exactly as the Java worked it out. Drawing differs in one way: the Java drew each part
-//! as its own draw, under its own matrix, and here [`Model::render`] puts every part's quads, already moved into place,
-//! into a [`ModelBuffer`], which [`ModelBuffer::draw`] then draws at once under the model's matrix. The parts are moved
-//! with the same float operations the Java's matrix stack used, so the geometry is the Java's; a mob costs one draw
-//! instead of six to eleven.
+//! state ([`Model::setup_anim`]), exactly as the Java worked it out. [`Model::render`] puts the parts' quads and the
+//! steps that move them into a [`ModelBuffer`], and [`ModelBuffer::draw`] draws each part under its own matrix, as the
+//! Java did, but in one draw for parts one after another under the same matrix.
 
 pub mod boat;
 pub mod chicken;
@@ -46,9 +44,10 @@ pub use wolf::WolfModel;
 
 use glam::Mat4;
 use pc_world::entity::Entity;
+use std::ops::Range;
 
 use crate::gpu::draw_list::Mode;
-use crate::gpu::matrix;
+use crate::gpu::matrix::{self, MatrixStack};
 use crate::gpu::pipelines::RenderSystem;
 use crate::gpu::vertex_layout::{self, Vertex};
 
@@ -102,13 +101,33 @@ pub struct PartDraw {
     pub vertices: Vec<Vertex>,
 }
 
-/// Where a model's parts put their quads: each part's quads moved by the transform its pivot and rotation make (the
-/// top of a small matrix stack, starting from no transform for each model), ready to draw as one under the model's
-/// matrix.
+/// A step in drawing a model, as the Java took it on the matrix stack round each part's `mesh.draw()`
+/// (`Cube.render`).
+#[derive(Clone, Debug, PartialEq)]
+enum Step {
+    Push,
+    Pop,
+    Translate(f32, f32, f32),
+    Rotate(f32, f32, f32, f32),
+    /// Quads of the buffer's, drawn under the matrix the steps before them made.
+    Quads(Range<usize>),
+}
+
+/// Where a model's parts put their quads: each part's own quads, as its mesh held them in the Java, and the steps that
+/// move it to its pivot and turn it there (the push, translate, rotate and pop round each `mesh.draw()`).
+/// [`ModelBuffer::draw`] takes the same steps on the render system's matrix stack and draws each part under the matrix
+/// they make, so the graphics card has the Java's matrices and normals. Parts drawn one after another under the same
+/// matrix share a draw: a mob costs one draw for each part that is moved or turned.
+///
+/// Moving the quads here instead, for one draw a mob, turned the normals here too, and packing them back into bytes
+/// tilted a turned face's normal by up to half a 127th: a few of its pixels came out a level darker or lighter than
+/// the Java's (the arm in first person, turned by its sway).
 #[derive(Clone, Debug)]
 pub struct ModelBuffer {
-    stack: Vec<Mat4>,
     vertices: Vec<Vertex>,
+    steps: Vec<Step>,
+    /// The transform as the steps so far left it, from none for each model: kept only for the trace.
+    stack: Vec<Mat4>,
     trace: Option<Vec<PartDraw>>,
 }
 
@@ -120,7 +139,12 @@ impl Default for ModelBuffer {
 
 impl ModelBuffer {
     pub fn new() -> Self {
-        Self { stack: vec![Mat4::IDENTITY], vertices: Vec::with_capacity(1024), trace: None }
+        Self {
+            vertices: Vec::with_capacity(1024),
+            steps: Vec::with_capacity(64),
+            stack: vec![Mat4::IDENTITY],
+            trace: None,
+        }
     }
 
     /// A buffer that also keeps each part's transform and quads, for comparing with the Java's.
@@ -129,65 +153,58 @@ impl ModelBuffer {
     }
 
     pub(crate) fn push(&mut self) {
-        let top = *self.top();
-        self.stack.push(top);
+        self.steps.push(Step::Push);
+        if self.trace.is_some() {
+            let top = *self.top();
+            self.stack.push(top);
+        }
     }
 
     pub(crate) fn pop(&mut self) {
-        assert!(self.stack.len() > 1, "ModelBuffer: popped more than pushed");
-        self.stack.pop();
+        self.steps.push(Step::Pop);
+        if self.trace.is_some() {
+            assert!(self.stack.len() > 1, "ModelBuffer: popped more than pushed");
+            self.stack.pop();
+        }
     }
 
     fn top(&self) -> &Mat4 {
         self.stack.last().expect("the stack keeps its base")
     }
 
-    fn top_mut(&mut self) -> &mut Mat4 {
-        self.stack.last_mut().expect("the stack keeps its base")
-    }
-
     pub(crate) fn translate(&mut self, x: f32, y: f32, z: f32) {
-        matrix::translate(self.top_mut(), x, y, z);
+        self.steps.push(Step::Translate(x, y, z));
+        if self.trace.is_some() {
+            matrix::translate(self.stack.last_mut().expect("the stack keeps its base"), x, y, z);
+        }
     }
 
     pub(crate) fn rotate(&mut self, degrees: f32, x: f32, y: f32, z: f32) {
-        matrix::rotate(self.top_mut(), degrees, x, y, z);
+        self.steps.push(Step::Rotate(degrees, x, y, z));
+        if self.trace.is_some() {
+            matrix::rotate(self.stack.last_mut().expect("the stack keeps its base"), degrees, x, y, z);
+        }
     }
 
-    /// Adds quads moved by the current transform. Positions are transformed as the graphics card would have, and
-    /// normals turned with them (a part is only ever moved and turned, never scaled, so they stay unit length).
+    /// Adds a part's quads, to be drawn under the matrix the steps so far make.
     pub(crate) fn add(&mut self, quads: &[Vertex]) {
-        let m = *self.top();
         if let Some(trace) = &mut self.trace {
-            trace.push(PartDraw { matrix: m, vertices: quads.to_vec() });
+            let matrix = *self.stack.last().expect("the stack keeps its base");
+            trace.push(PartDraw { matrix, vertices: quads.to_vec() });
         }
-        if m == Mat4::IDENTITY {
-            self.vertices.extend_from_slice(quads);
+        if quads.is_empty() {
             return;
         }
-        let a = m.to_cols_array();
-        self.vertices.extend(quads.iter().map(|v| {
-            let [x, y, z] = v.position;
-            let n = [v.normal[0] as f32 / 127.0, v.normal[1] as f32 / 127.0, v.normal[2] as f32 / 127.0];
-            let pack = |c: f32| (c * 127.0).round().clamp(-127.0, 127.0) as i8;
-            Vertex {
-                position: [
-                    a[0] * x + a[4] * y + a[8] * z + a[12],
-                    a[1] * x + a[5] * y + a[9] * z + a[13],
-                    a[2] * x + a[6] * y + a[10] * z + a[14],
-                ],
-                normal: [
-                    pack(a[0] * n[0] + a[4] * n[1] + a[8] * n[2]),
-                    pack(a[1] * n[0] + a[5] * n[1] + a[9] * n[2]),
-                    pack(a[2] * n[0] + a[6] * n[1] + a[10] * n[2]),
-                    0,
-                ],
-                ..*v
-            }
-        }));
+        let start = self.vertices.len();
+        self.vertices.extend_from_slice(quads);
+        let end = self.vertices.len();
+        match self.steps.last_mut() {
+            Some(Step::Quads(r)) => r.end = end,
+            _ => self.steps.push(Step::Quads(start..end)),
+        }
     }
 
-    /// The quads put in so far.
+    /// The parts' quads put in so far, each as its own mesh held it (not moved).
     pub fn vertices(&self) -> &[Vertex] {
         &self.vertices
     }
@@ -200,6 +217,7 @@ impl ModelBuffer {
     /// Forgets what was put in.
     pub fn clear(&mut self) {
         self.vertices.clear();
+        self.steps.clear();
         self.stack.truncate(1);
         self.stack[0] = Mat4::IDENTITY;
         if let Some(trace) = &mut self.trace {
@@ -207,9 +225,35 @@ impl ModelBuffer {
         }
     }
 
-    /// Draws what was put in with the current state (texture, colour, light, model-view), then forgets it.
+    /// Takes the steps on `stack` and hands each draw to `draw` with the matrix it is drawn under: what
+    /// [`ModelBuffer::draw`] does on the render system's model-view.
+    pub fn replay(&self, stack: &mut MatrixStack, mut draw: impl FnMut(&Mat4, &[Vertex])) {
+        for step in &self.steps {
+            match step {
+                Step::Push => stack.push(),
+                Step::Pop => stack.pop(),
+                &Step::Translate(x, y, z) => stack.translate(x, y, z),
+                &Step::Rotate(degrees, x, y, z) => stack.rotate(degrees, x, y, z),
+                Step::Quads(r) => draw(stack.top(), &self.vertices[r.clone()]),
+            }
+        }
+    }
+
+    /// Draws what was put in with the current state (texture, colour, light), each part under the model-view the
+    /// steps make of the current one, then forgets it.
     pub fn draw(&mut self, rs: &mut RenderSystem) {
-        rs.draw(Mode::Quads, &self.vertices, vertex_layout::HAS_UV | vertex_layout::HAS_NORMAL);
+        for step in &self.steps {
+            match step {
+                Step::Push => rs.push_matrix(),
+                Step::Pop => rs.pop_matrix(),
+                &Step::Translate(x, y, z) => rs.translate(x, y, z),
+                &Step::Rotate(degrees, x, y, z) => rs.rotate(degrees, x, y, z),
+                Step::Quads(r) => {
+                    let quads = &self.vertices[r.clone()];
+                    rs.draw(Mode::Quads, quads, vertex_layout::HAS_UV | vertex_layout::HAS_NORMAL);
+                }
+            }
+        }
         self.clear();
     }
 }

@@ -205,7 +205,7 @@ impl MobRenderer {
         self.render_name(c, e, x, y, z);
     }
 
-    /// `model.render(...)`: the model posed and drawn in one draw.
+    /// `model.render(...)`: the model posed and drawn.
     fn draw_model(&mut self, c: &mut EntityContext<'_>, pose: &Pose) {
         self.model.render(&mut self.out, pose);
         self.out.draw(c.rs);
