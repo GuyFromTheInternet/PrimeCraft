@@ -38,6 +38,10 @@ fn start(dedicated: bool) -> (MinecraftServer, ClientLink) {
     };
     options.overworld = DimensionKind::Flat(FlatLayers::parse("7,2*3,2").unwrap());
     options.view_distance = 3;
+    // No natural spawning: the flat world is low enough for slimes, which would come into view with what the effects
+    // put down.
+    options.spawn_animals = false;
+    options.spawn_monsters = false;
     let server = MinecraftServer::new(options, incoming, Arc::new(Stats::default())).unwrap();
     client.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: settings.username }).unwrap();
     (server, client)

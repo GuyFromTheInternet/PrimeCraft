@@ -1,3 +1,6 @@
+//! How the server is doing: ticks a second and the mean tick time, for the client's debug screen and the console's
+//! `tps` (not in b1.7.3).
+
 use pc_protocol::ServerStatus;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
