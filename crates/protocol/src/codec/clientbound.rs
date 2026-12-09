@@ -47,6 +47,7 @@ mod id {
     pub const LEVEL_NOTICE: u8 = 70;
     pub const ADD_LEVEL_ENTITY: u8 = 71;
     pub const WEATHER: u8 = 72;
+    pub const LEVEL_CONFLICT: u8 = 73;
     pub const CONTAINER_OPEN: u8 = 100;
     pub const CONTAINER_CLOSE: u8 = 101;
     pub const CONTAINER_SET_SLOT: u8 = 103;
@@ -113,6 +114,7 @@ impl Encode for ClientboundPacket {
                 out.put_u8(id::LEVEL_NOTICE);
                 out.put_u8(notice.id());
             }
+            P::LevelConflict => out.put_u8(id::LEVEL_CONFLICT),
             P::Weather { rain_level, thunder_level } => {
                 out.put_u8(id::WEATHER);
                 out.put_f32(*rain_level);
@@ -425,6 +427,7 @@ impl Decode for ClientboundPacket {
                 notice: LevelNotice::from_id(r.u8()?).ok_or(DecodeError::Invalid("an unknown level notice"))?,
             },
             id::WEATHER => P::Weather { rain_level: r.f32()?, thunder_level: r.f32()? },
+            id::LEVEL_CONFLICT => P::LevelConflict,
             id::SET_HEALTH => P::SetHealth { health: r.var_i32()? },
             id::RESPAWN => P::Respawn { dimension: r.var_i32()? },
             id::MOVE_PLAYER => {

@@ -70,7 +70,7 @@ pub use entities::with_entity_query;
 pub use entity_arena::EntityArena;
 pub use explosion::Explosion;
 pub use java_hash_set::JavaHashSet;
-pub use level::{Level, LightRequestHook, NoUpdateChange};
+pub use level::{InteractRule, Level, LightRequestHook, NoUpdateChange};
 pub use level_info::LevelInfo;
 pub use level_listener::LevelListener;
 pub use level_source::LevelSource;

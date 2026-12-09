@@ -42,6 +42,7 @@ use pc_render::map_drawer::MapPicture;
 use pc_render::particle::{NoParticles, ParticleLayers};
 use pc_render::ptexture::AnimationContext;
 use pc_render::sky::{NeutralLight, SkyCamera, SkyLevel, SkyLevelState, SkyOptions};
+use pc_render::terrain::terrain_renderer::view_radius_chunks;
 use pc_render::tesselator::Tesselator;
 use pc_render::textures::Textures;
 use pc_render::weather::weather_renderer::WeatherRenderer;
@@ -327,6 +328,7 @@ impl Client {
         let new_world =
             self.game_dir.as_ref().is_none_or(|dir| !dir.join("saves").join(&settings.name).join("level.dat").exists());
         let (server, link) = (self.launcher)(settings)?;
+        server.set_view_distance(view_radius_chunks(self.play.options.view_distance));
         link.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: self.play.user.name.clone() })
             .map_err(|e| e.to_string())?;
         self.server = Some(server);
@@ -596,6 +598,9 @@ impl Client {
     /// Draws a frame at partial tick `a`, after `GameRenderer.renderLevel`'s `pick(a)`.
     pub fn render(&mut self, a: f32) {
         self.drawing.sync_with(&mut self.play);
+        if let Some(server) = &self.server {
+            server.set_view_distance(view_radius_chunks(self.play.options.view_distance));
+        }
         self.play.pick(a);
         match &mut self.output {
             Output::Window { window, surface } => {

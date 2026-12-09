@@ -193,6 +193,40 @@ impl PlayerViewMap {
         self.players.retain(|&p| p != player.id);
     }
 
+    /// Singleplayer's view, which follows how far its client draws (b1.7.3 had no such change): each player's square
+    /// grows ring by ring, nearest first, or shrinks, round where its view is placed.
+    pub fn set_view_radius(&mut self, radius: i32, players: &mut [HubPlayer], work: &mut ChunkWork) {
+        let old = self.view_radius;
+        if radius == old {
+            return;
+        }
+        for id in self.players.clone() {
+            let Some(player) = players.iter_mut().find(|p| p.id == id) else { continue };
+            let xc = view_chunk(player.x_view);
+            let zc = view_chunk(player.z_view);
+            if radius > old {
+                for d in old + 1..=radius {
+                    for x in -d..=d {
+                        for z in -d..=d {
+                            if x.abs().max(z.abs()) == d {
+                                self.add_to_chunk(ChunkPos::new(xc + x, zc + z), player, work);
+                            }
+                        }
+                    }
+                }
+            } else {
+                for x in -old..=old {
+                    for z in -old..=old {
+                        if x.abs().max(z.abs()) > radius {
+                            self.remove_from_chunk(ChunkPos::new(xc + x, zc + z), player, work);
+                        }
+                    }
+                }
+            }
+        }
+        self.view_radius = radius;
+    }
+
     fn is_in_view(&self, x: i32, z: i32, xc: i32, zc: i32) -> bool {
         let xd = x - xc;
         let zd = z - zc;

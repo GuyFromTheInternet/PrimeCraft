@@ -1,117 +1,19 @@
-//! Singleplayer end to end: the client's play half (no window, no GPU) joins the integrated server over the in-memory
-//! link, as the game does. It stands on the spawn area, walks, digs a block and picks it up, puts it back, and leaves.
-//! The world is saved; a second session on the same folder finds the block and the player where they were left.
+//! Singleplayer end to end: the client's play half joins the integrated server over the in-memory link, as the game
+//! does (`common`). It stands on the spawn area, walks, digs a block and picks it up, puts it back, and leaves. The
+//! world is saved; a second session on the same folder finds the block and the player where they were left.
 //!
-//! Both sides run in real time, the server on its own thread at 20 ticks a second and the client stepped every 50 ms,
-//! so the server's checks on digging time and distance see what they would in play.
+//! It runs exact (`pc_core::randoms`), so the spawn and the land round it are the same on every run. The switch is the
+//! whole process's: this file keeps to this one test.
 
-use pc_client::game::play::{NoFrame, Play, Screen};
-use pc_client::gamemode::{Ctx, MultiPlayerGameMode};
+mod common;
+
+use common::{Session, world_dir};
+use pc_client::game::play::{NoFrame, Screen};
 use pc_client::player::Input;
-use pc_client::user::User;
-use pc_core::phys::{HitResult, Vec3};
-use pc_protocol::{LocalServer, PROTOCOL_VERSION, ServerboundPacket, WorldSettings};
-use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::time::{Duration, Instant};
-
-const SEED: i64 = 42;
-
-/// A folder of its own under the build's temporary folder, empty.
-fn world_dir(name: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!("pc-singleplayer-{}-{name}", std::process::id()));
-    let _ = std::fs::remove_dir_all(&dir);
-    dir
-}
-
-/// One session: the integrated server on `dir` and the client joined to it.
-struct Session {
-    server: Option<Box<dyn LocalServer>>,
-    play: Play,
-}
-
-impl Session {
-    fn start(dir: &Path) -> Session {
-        let settings =
-            WorldSettings { name: "sp".into(), level_name: None, seed: SEED, username: "Tester".into(), start_time: 0 };
-        let (server, link) = pc_server::start_integrated(&settings, Some(dir.to_owned())).unwrap();
-        link.send(ServerboundPacket::Hello { protocol: PROTOCOL_VERSION, username: settings.username.clone() })
-            .unwrap();
-        let mut play = Play::new(User::new(settings.username), true);
-        play.connect(Arc::new(link));
-        let mut session = Session { server: Some(Box::new(server)), play };
-        session.until("the server lets the player in", 120, |p| p.player.is_some() && p.screen.is_none());
-        session
-    }
-
-    /// One client tick, then the rest of the 50 ms.
-    fn step(&mut self) {
-        let started = Instant::now();
-        self.play.tick(None, &mut NoFrame);
-        if let Some(rest) = Duration::from_millis(50).checked_sub(started.elapsed()) {
-            std::thread::sleep(rest);
-        }
-    }
-
-    /// Steps until `done`, failing after `seconds`.
-    fn until(&mut self, what: &str, seconds: u64, mut done: impl FnMut(&Play) -> bool) {
-        let deadline = Instant::now() + Duration::from_secs(seconds);
-        while !done(&self.play) {
-            assert!(Instant::now() < deadline, "timed out waiting until {what}");
-            self.step();
-        }
-    }
-
-    fn steps(&mut self, n: usize) {
-        for _ in 0..n {
-            self.step();
-        }
-    }
-
-    /// Where the player's feet are.
-    fn feet(&self) -> (f64, f64, f64) {
-        let p = self.play.player_ref().unwrap();
-        (p.x, p.bb.y0, p.z)
-    }
-
-    /// Whether a block can be walked or placed into: air or water.
-    fn open(&self, x: i32, y: i32, z: i32) -> bool {
-        matches!(self.tile(x, y, z), 0 | 8 | 9)
-    }
-
-    fn tile(&self, x: i32, y: i32, z: i32) -> i32 {
-        self.play.level.as_ref().unwrap().level.get_tile(x, y, z)
-    }
-
-    /// Works the client's game mode, as `Play` does for a click.
-    fn dig(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx)) {
-        let link = self.play.link();
-        let mut game_mode = self.play.game_mode.take().unwrap();
-        self.play.with_player(|player, cl| {
-            f(&mut game_mode, &mut Ctx { link: link.as_deref(), level: &mut cl.level, player });
-        });
-        self.play.game_mode = Some(game_mode);
-    }
-
-    /// Aims at a block's face, as the crosshair would.
-    fn aim(&mut self, x: i32, y: i32, z: i32, face: i32) {
-        let pos = Vec3::new(x as f64 + 0.5, y as f64 + 1.0, z as f64 + 0.5);
-        self.play.hit_result = Some(HitResult::Tile { x, y, z, face, pos });
-    }
-
-    /// Leaves as the client does when it quits, and stops the server, which saves.
-    fn quit(mut self) {
-        if let Some(link) = self.play.link() {
-            let _ = link.send(ServerboundPacket::Disconnect { reason: "Quitting".into() });
-            link.close_after_flush();
-        }
-        std::thread::sleep(Duration::from_millis(200));
-        self.server.take().unwrap().stop();
-    }
-}
 
 #[test]
 fn singleplayer_plays() {
+    pc_core::randoms::set_exact(true);
     let dir = world_dir("plays");
 
     let mut s = Session::start(&dir);
@@ -119,7 +21,7 @@ fn singleplayer_plays() {
     // the column's middle (b1.7.3's `moveTo` put the eyes, not the feet, at the spawn's y + 1). The chunks round it
     // are there before it moves, so it drops onto the sand and stays at the middle.
     let (x0, y0, z0) = s.feet();
-    s.until("the player lands", 10, |p| p.player_ref().is_some_and(|p| p.on_ground));
+    s.until("the player lands", 200, |p| p.player_ref().is_some_and(|p| p.on_ground));
     s.steps(5);
     let (x, y, z) = s.feet();
     assert!((x - x0).abs() < 1e-9 && (z - z0).abs() < 1e-9, "pushed from ({x0}, {y0}, {z0}) to ({x}, {y}, {z})");
@@ -141,14 +43,14 @@ fn singleplayer_plays() {
     let (tx, ty, tz) = (bx, by - 1, bz);
     s.play.set_screen(Some(Screen::Chat));
     s.dig(|gm, ctx| gm.start_destroy_block(ctx, tx, ty, tz, 1));
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let start = s.server_ticks();
     while s.tile(tx, ty, tz) != 0 {
-        assert!(Instant::now() < deadline, "the sand at ({tx}, {ty}, {tz}) never broke");
+        assert!(s.server_ticks() - start < 600, "the sand at ({tx}, {ty}, {tz}) never broke");
         s.step();
         s.dig(|gm, ctx| gm.continue_destroy_block(ctx, tx, ty, tz, 1));
     }
     s.play.set_screen(None);
-    s.until("the dug sand is picked up", 10, |p| {
+    s.until("the dug sand is picked up", 200, |p| {
         p.player_ref().is_some_and(|p| p.inventory.items[0].as_ref().is_some_and(|i| i.id == SAND && i.count == 1))
     });
     // Water may run in from a shore.
@@ -184,7 +86,7 @@ fn singleplayer_plays() {
     });
     s.steps(20);
     s.play.with_player(|p, _| p.input = Box::new(Input::default()));
-    s.until("the player stands or swims again", 10, |p| p.player_ref().is_some_and(|p| p.on_ground || p.was_in_water));
+    s.until("the player stands or swims again", 200, |p| p.player_ref().is_some_and(|p| p.on_ground || p.was_in_water));
     s.steps(20);
     // Water may have run into the hole.
     let hole = s.tile(tx, ty, tz);

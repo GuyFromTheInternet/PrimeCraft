@@ -10,7 +10,6 @@
 
 use crate::chunk_cache::{CacheKind, FindingSpawn, ServerChunkCache, ensure_at};
 use crate::hub::HubRef;
-use crate::java_hash_set::JavaHashSet;
 use crate::server_level_listener::ServerLevelListener;
 use crate::server_player::ServerPlayer;
 use pc_core::pos::ChunkPos;
@@ -24,8 +23,11 @@ use pc_world::block::blocks;
 use pc_world::entity::Entity;
 use pc_world::entity::lightning::Lightning;
 use pc_world::ids::block as tile;
-use pc_world::level::Level;
+use pc_world::level::JavaHashSet;
+use pc_world::level::mob_spawner::{self, MobSpawner};
+use pc_world::level::{InteractRule, Level};
 use pc_world::light::light_layer::LightLayer;
+use std::sync::Arc;
 
 /// See the module docs.
 pub struct ServerLevel {
@@ -38,6 +40,9 @@ pub struct ServerLevel {
     chunks_to_poll: JavaHashSet<ChunkPos>,
     /// The rain and thunder last sent (`Weather`), so they go out when they change.
     sent_weather: (f32, f32),
+    /// A save found `session.lock` taken by another game (Java's `LevelConflictException`): the world is no longer
+    /// this server's to write.
+    pub conflict: bool,
 }
 
 impl ServerLevel {
@@ -46,17 +51,38 @@ impl ServerLevel {
     pub fn new(mut level: Level, cache: ServerChunkCache, level_data: Option<LevelData>, hub: HubRef) -> Self {
         level.server_tick_rules = true;
         level.tree_grower = Some(pc_worldgen::feature::grow_tree);
+        if cache.kind() == CacheKind::Dedicated {
+            // `ServerLevel.explode` passed `addParticles(false)`: the smoke's numbers are not drawn.
+            level.explosion_particles = false;
+            level.interact_rule = Some(spawn_protection(hub.clone()));
+        }
         let dimension = level.dimension.id;
         level.add_listener(Box::new(ServerLevelListener::new(hub.clone(), dimension)));
-        // The rest of `new Level(...)`: `updateSkyBrightness()`, then `initWeather()`.
-        level.sky_darken = sky_darken(&level, 1.0);
+        let mut sl = ServerLevel {
+            level,
+            cache,
+            level_data,
+            hub,
+            chunks_to_poll: JavaHashSet::new(),
+            sent_weather: (-1.0, -1.0),
+            conflict: false,
+        };
+        sl.reset_weather();
+        sl
+    }
+
+    /// The rest of `new Level(...)`, for the level's data as it now is: `updateSkyBrightness()`, then
+    /// `initWeather()`.
+    pub fn reset_weather(&mut self) {
+        let level = &mut self.level;
+        level.sky_darken = sky_darken(level, 1.0);
+        (level.rain_level, level.thunder_level) = (0.0, 0.0);
         if level.info.raining {
             level.rain_level = 1.0;
             if level.info.thundering {
                 level.thunder_level = 1.0;
             }
         }
-        ServerLevel { level, cache, level_data, hub, chunks_to_poll: JavaHashSet::new(), sent_weather: (-1.0, -1.0) }
     }
 
     /// The dimension's id: 0 the overworld, -1 the Nether.
@@ -107,8 +133,15 @@ impl ServerLevel {
     /// from 128 blocks out) and `level.prepare()`, or the dedicated server's `loadLevel` (25 × 25 from 196 out).
     /// `progress` hears the percentage done.
     pub fn prepare_spawn_area(&mut self, progress: &mut dyn FnMut(i32)) {
-        let r = if self.is_integrated() { 128 } else { 196 };
         let spawn = self.level.get_shared_spawn_pos();
+        self.prepare_area(spawn.x, spawn.z, progress);
+    }
+
+    /// The spawn area's loop round `(x, z)`: singleplayer's `prepareLevel` ran it round the player on respawning and
+    /// on changing dimension.
+    pub fn prepare_area(&mut self, x: i32, z: i32, progress: &mut dyn FnMut(i32)) {
+        let r = if self.is_integrated() { 128 } else { 196 };
+        let spawn = pc_core::pos::BlockPos::new(x, 64, z);
         let per_side = r * 2 / 16 + 1;
         let max = per_side * per_side;
         let mut places = Vec::with_capacity(max as usize);
@@ -151,7 +184,7 @@ impl ServerLevel {
 
     /// `Level.tick()`: the weather, sleeping through the night, the mobs (WP11b), the chunk cache, the sky, saving,
     /// the clock, the scheduled ticks and the random ticks.
-    pub fn tick(&mut self, storage: Option<&mut (dyn LevelStorage + 'static)>) {
+    pub fn tick(&mut self, storage: Option<&mut (dyn LevelStorage + 'static)>, spawner: &mut MobSpawner) {
         let was_raining = self.level.is_raining();
         self.tick_weather();
         if was_raining != self.level.is_raining() {
@@ -162,8 +195,10 @@ impl ServerLevel {
         self.send_weather();
 
         if self.level.all_players_sleeping() {
-            let spawned = false;
-            // WP11b: `if (spawnEnemies && difficulty >= 1) spawned = MobSpawner.spawnNearSleepers(level, players)`.
+            let mut spawned = false;
+            if self.level.spawn_enemies && self.level.difficulty >= 1 {
+                spawned = mob_spawner::spawn_near_sleepers(&mut self.level);
+            }
             if !spawned {
                 let time = self.level.info.time + 24000;
                 self.level.info.time = time - time % 24000;
@@ -171,7 +206,8 @@ impl ServerLevel {
             }
         }
 
-        // WP11b: `MobSpawner.tick(level, spawnEnemies, spawnFriendlies)`.
+        let (enemies, friendlies) = (self.level.spawn_enemies, self.level.spawn_friendlies);
+        spawner.tick(&mut self.level, enemies, friendlies);
         self.tick_chunk_cache();
         self.update_sky_darken();
 
@@ -299,7 +335,12 @@ impl ServerLevel {
             return;
         }
         if let Err(e) = storage.check_session() {
-            tracing::error!("Couldn't save the level: {e}");
+            if !e.is_level_conflict() {
+                tracing::error!("Couldn't save the level: {e}");
+            } else if !self.conflict {
+                tracing::error!("Couldn't save the level: {e}");
+                self.conflict = true;
+            }
             return;
         }
         let first = self.first_player_tag();
@@ -503,4 +544,17 @@ pub fn time_of_day(level: &Level, a: f32) -> f32 {
     } else {
         level.dimension.get_time_of_day(level.get_time(), a * level.day_time_speed as f32)
     }
+}
+
+/// `ServerLevel.mayInteract`: within 16 blocks of the spawn, by the larger of the two distances along x and z, only an
+/// operator changes blocks. The Nether reads the overworld's spawn, as its `DerivedLevelData` did.
+fn spawn_protection(hub: HubRef) -> InteractRule {
+    Arc::new(move |level: &Level, player: &dyn Entity, x: i32, _y: i32, z: i32| {
+        let xd = mth::abs((x - level.info.x_spawn) as f32) as i32;
+        let mut zd = mth::abs((z - level.info.z_spawn) as f32) as i32;
+        if xd > zd {
+            zd = xd;
+        }
+        zd > 16 || hub.lock().player(player.base().id).is_some_and(|p| p.op)
+    })
 }

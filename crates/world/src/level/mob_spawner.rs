@@ -281,8 +281,8 @@ pub fn spawn_near_sleepers(level: &mut Level) -> bool {
                         let (id, kind) = (mob.base().id, mob.kind());
                         level.add_entity(mob);
                         finalize_mob_settings(level, id, kind, 0.0, sx, sy, sz);
-                        // WP11: the server's player overrides `stopSleepInBed` to tell the players round it and
-                        // move its client; call that here once `ServerPlayer` has it.
+                        // `ServerPlayer.stopSleepInBed` told the players round it and moved its client: the
+                        // server's player sees itself wake at the end of its tick and does both then.
                         level.with_entity(pid, |p, level| {
                             if let Some(p) = p.as_player_mut() {
                                 player_stop_sleep_in_bed(p, level, true, false, false);

@@ -7,6 +7,7 @@
 //! Singleplayer ([`ServerKind::Integrated`](crate::server::ServerKind)) checks nothing of the player's moves, as the
 //! single-player game had no server to check them: no kicks, no putting the player back. The spawn is not protected.
 
+use crate::command::CommandIssuer;
 use crate::player_view_map::tile_update;
 use crate::server::MinecraftServer;
 use crate::server_level::ServerLevel;
@@ -56,6 +57,7 @@ fn with_player<R>(
 ) -> Option<R> {
     let (id, dimension) = (server.connections[i].id, server.connections[i].dimension);
     let li = server.level_index(dimension);
+    server.share_with(li);
     let sl = &mut server.levels[li];
     let mut e = sl.level.entities.take(id)?;
     let r = e.downcast_mut::<ServerPlayer>().map(|sp| f(sp, sl));
@@ -72,7 +74,13 @@ fn handle(server: &mut MinecraftServer, i: usize, packet: ServerboundPacket) {
             server.player_left(i, "disconnect.quitting");
         }
         ServerboundPacket::Chat { message } => handle_chat(server, i, &message),
-        ServerboundPacket::MovePlayer { pos, rot, on_ground } => handle_move_player(server, i, pos, rot, on_ground),
+        ServerboundPacket::MovePlayer { pos, rot, on_ground } => {
+            handle_move_player(server, i, pos, rot, on_ground);
+            // The portal's `toggleDimension`, which Java called from inside the player's tick.
+            if with_player(server, i, |sp, _| std::mem::take(&mut sp.toggle_dimension_due)) == Some(true) {
+                server.toggle_dimension(i);
+            }
+        }
         ServerboundPacket::Input { xa, ya, jumping, sneaking, x_rot, y_rot } => {
             with_player(server, i, |sp, _| {
                 // `setInput`.
@@ -149,16 +157,21 @@ fn handle(server: &mut MinecraftServer, i: usize, packet: ServerboundPacket) {
                 server.paused = paused;
             }
         }
-        // WP11: the effects screen's world effects (`Effect`) and the creative inventory (`GiveItem`).
-        ServerboundPacket::Effect { effect } => tracing::debug!("effect {effect:?} is not done yet"),
+        // The effects screen's world effects and its items: singleplayer's only, as the screen opened only offline.
+        ServerboundPacket::Effect { effect } => {
+            if server.is_integrated() {
+                let mut random = crate::effects::new_random();
+                with_player(server, i, |sp, sl| crate::effects::apply(effect, sp, sl, &mut random));
+            } else {
+                tracing::debug!("{} asked for an effect on a server", server.connections[i].name);
+            }
+        }
         ServerboundPacket::GiveItem { item } => {
-            with_player(server, i, |sp, sl| {
-                let mut stack = item.to_stack();
-                if !sp.inventory.add(&mut stack) {
-                    tracing::debug!("{} has no room for {stack:?}", sp.name);
-                }
-                sp.broadcast_menu_changes(&mut sl.level);
-            });
+            if server.is_integrated() {
+                with_player(server, i, |sp, sl| crate::effects::give(item.to_stack(), sp, sl));
+            } else {
+                tracing::debug!("{} asked for an item on a server", server.connections[i].name);
+            }
         }
         ServerboundPacket::Hello { .. } => {
             tracing::warn!("{} sent a login packet while playing", server.connections[i].name);
@@ -609,8 +622,12 @@ pub fn acceptable_letter(c: char) -> bool {
     !c.is_control() && c != '§'
 }
 
-/// `handleChat(packet)`.
+/// `handleChat(packet)`. Singleplayer's chat went nowhere: b1.7.3's single-player `LocalPlayer.chat` did nothing, so
+/// its server neither shows a line nor runs a command.
 fn handle_chat(server: &mut MinecraftServer, i: usize, message: &str) {
+    if server.is_integrated() {
+        return;
+    }
     if message.chars().count() > 100 {
         server.disconnect(i, "Chat message too long");
         return;
@@ -659,7 +676,8 @@ fn run_chat_command(server: &mut MinecraftServer, i: usize, name: &str, message:
     } else if is_op(server, i) {
         let command = &message[1..];
         tracing::info!("{name} issued server command: {command}");
-        // WP11: the command queue (`queueCommand`), with this player as the issuer.
+        let issuer = CommandIssuer::Player { id: server.connections[i].id, name: name.to_owned() };
+        server.queue_command(command, issuer);
     } else {
         tracing::info!("{name} tried command: {}", &message[1..]);
     }

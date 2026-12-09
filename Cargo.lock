@@ -1742,6 +1742,7 @@ dependencies = [
 name = "pc-server"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "crossbeam-channel",
  "parking_lot",
  "pc-core",
@@ -1753,6 +1754,7 @@ dependencies = [
  "rayon",
  "thiserror 2.0.21",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -1909,9 +1911,9 @@ name = "primecraft-server"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "mimalloc",
  "pc-core",
- "pc-protocol",
  "pc-server",
  "tracing",
  "tracing-subscriber",

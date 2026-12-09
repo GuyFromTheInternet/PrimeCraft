@@ -12,8 +12,8 @@
 //!
 //! **Additions.** A few packets carry what b1.7.3's multiplayer never sent but its singleplayer client read straight
 //! from the shared level: [`ClientboundPacket::Weather`], [`ClientboundPacket::BlockEntityData`], the clock in
-//! [`ClientboundPacket::SetTime`], and the integrated server's [`ServerboundPacket::Pause`],
-//! [`ServerboundPacket::Effect`] and [`ServerboundPacket::GiveItem`].
+//! [`ClientboundPacket::SetTime`], and the integrated server's [`ClientboundPacket::LevelConflict`],
+//! [`ServerboundPacket::Pause`], [`ServerboundPacket::Effect`] and [`ServerboundPacket::GiveItem`].
 
 use crate::chunk_data::{BlockRegion, ChunkSnapshot};
 use pc_core::EntityId;
@@ -29,6 +29,10 @@ pub enum ClientboundPacket {
     // ---- The connection ----------------------------------------------------------------------------------------------
     /// The server is closing the link, and why. (b1.7.3: `DisconnectPacket`, 255.)
     Disconnect { reason: String },
+    /// Singleplayer: another copy of the game took the world (its `session.lock`), so the server stopped without
+    /// saving it again, and the client leaves the level for `LevelConflictScreen`. (Not in b1.7.3, whose
+    /// single-player game caught `LevelConflictException` itself.)
+    LevelConflict,
     /// The answer to [`ServerboundPacket::Hello`]: the player is in, as this entity, in this world and dimension, with
     /// the level's clock and the spawn point. (b1.7.3: `LoginPacket`, 1, server to client, which carried the entity
     /// id, the seed and the dimension; the first `SetSpawnPositionPacket` and `SetTimePacket` followed it.)
@@ -691,6 +695,7 @@ impl PacketInfo for ClientboundPacket {
         use ClientboundPacket as P;
         match self {
             P::Disconnect { .. } => "Disconnect",
+            P::LevelConflict => "LevelConflict",
             P::Welcome { .. } => "Welcome",
             P::KeepAlive { .. } => "KeepAlive",
             P::Chat { .. } => "Chat",
