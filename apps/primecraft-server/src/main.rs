@@ -1,5 +1,6 @@
 //! `primecraft-server`: the dedicated server. Its settings are in `server.properties`, in the folder it runs in; the
-//! flags set some of them over the file. Type `help` for the console's commands, `stop` to stop it.
+//! flags set some of them over the file. Type `help` for the console's commands, `stop` to stop it. It logs to the
+//! console and to `server.log` in that folder.
 //!
 //! ```text
 //! primecraft-server [--dir FOLDER] [--world NAME] [--seed SEED] [--ip ADDRESS] [--port PORT] [--exact]
@@ -9,14 +10,12 @@ use anyhow::{Context, Result, bail};
 use mimalloc::MiMalloc;
 use pc_server::dedicated::DedicatedArgs;
 
+mod log;
+
 #[global_allocator]
 static GLOBAL: MiMalloc = MiMalloc;
 
 fn main() -> Result<()> {
-    tracing_subscriber::fmt()
-        .with_env_filter(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "info".into()))
-        .init();
-
     let mut args = DedicatedArgs { dir: ".".into(), ..Default::default() };
     let mut exact = false;
     let mut it = std::env::args().skip(1);
@@ -37,9 +36,10 @@ fn main() -> Result<()> {
         }
     }
 
+    std::fs::create_dir_all(&args.dir).with_context(|| format!("could not make {}", args.dir.display()))?;
+    log::init(&args.dir);
     pc_core::randoms::set_exact(exact || std::env::var_os("PRIMECRAFT_EXACT").is_some());
     pc_core::mth::init();
-    std::fs::create_dir_all(&args.dir).with_context(|| format!("could not make {}", args.dir.display()))?;
     pc_server::run_dedicated(args)?;
     Ok(())
 }

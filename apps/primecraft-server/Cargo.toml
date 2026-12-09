@@ -12,6 +12,7 @@ pc-server.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+chrono.workspace = true
 mimalloc.workspace = true
 
 [lints]
