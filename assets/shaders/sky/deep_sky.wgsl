@@ -66,7 +66,7 @@ fn vs_main(@builtin(vertex_index) index: u32, instance: Instance) -> DeepOut {
     let k = CORNERS[index];
     let reach = halfWidth + 2.0 * skyPixel;
     let corner = centre + (k.x * east + k.y * north) * reach;
-    out.position = skyClip(sky.matrix * vec4<f32>(corner * 100.0, 1.0));
+    out.position = sky.matrix * vec4<f32>(corner * 100.0, 1.0);
     return out;
 }
 

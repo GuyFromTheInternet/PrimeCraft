@@ -17,7 +17,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> FullscreenOut {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> SkyOut {
-    // The Java's vUV ran up the screen; this uv runs down it.
+    // The uv runs down the screen, and normalised device coordinates up it.
     let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     let far = sky.inverse * vec4<f32>(ndc, 1.0, 1.0);
     let dir = normalize(mat3Of(frame.viewInverse) * (far.xyz / far.w));

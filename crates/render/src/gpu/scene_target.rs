@@ -208,7 +208,7 @@ impl SceneTarget {
         let textures = self.textures.as_ref().expect("checked above");
         let group = if bloom_drawn { textures.composite_bloom.as_ref() } else { None };
         let group = group.unwrap_or(&textures.composite_plain).clone();
-        queue.write_buffer(&self.composite_params, 0, bytemuck::bytes_of(&[strength, height as f32, 0.0, 0.0]));
+        queue.write_buffer(&self.composite_params, 0, bytemuck::bytes_of(&[strength, 0.0, 0.0, 0.0]));
         let format = outer.formats.color;
         let pipeline = match self.composite_pipelines.iter().find(|(f, _)| *f == format) {
             Some((_, p)) => p.clone(),

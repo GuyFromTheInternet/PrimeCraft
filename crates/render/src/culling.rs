@@ -3,12 +3,12 @@
 //! tested against them.
 //!
 //! Java kept one frustum in a static and filled it from the render system's matrices on asking. Here a [`Frustum`] is
-//! a value made from the matrices it is given. The planes come out as Java's did, float for float: the product of the
-//! matrices summed in the same order, each plane divided by its normal's length, and boxes tested in doubles.
+//! a value made from the matrices it is given. The projections are wgpu's (depth 0 to 1, `crate::gpu::matrix`), so the
+//! near plane is z >= 0 where OpenGL's was z >= -w. Boxes are tested in doubles, as Java's were.
 
 use crate::gpu::state::DrawState;
-use glam::Mat4;
-use pc_core::{Aabb, mth};
+use glam::{Mat4, Vec4};
+use pc_core::Aabb;
 
 /// `Culler`: tells whether a box may be seen.
 pub trait Culler {
@@ -31,29 +31,14 @@ impl Frustum {
         Self::from_matrices(state.get_projection(), state.get_model_view())
     }
 
-    /// `calculateFrustum`: the planes of `projection * model_view`.
+    /// `calculateFrustum`: the planes of `projection * model_view`, from the rows of the product (Gribb and Hartmann):
+    /// w - x, w + x, w + y, w - y and w - z for the right, left, bottom, top and far planes, and z alone for the near
+    /// one. Each is divided by its normal's length.
     pub fn from_matrices(projection: &Mat4, model_view: &Mat4) -> Self {
-        let proj = projection.to_cols_array();
-        let modl = model_view.to_cols_array();
-        let mut clip = [0f32; 16];
-        for i in 0..4 {
-            for j in 0..4 {
-                clip[i * 4 + j] = modl[i * 4] * proj[j]
-                    + modl[i * 4 + 1] * proj[4 + j]
-                    + modl[i * 4 + 2] * proj[8 + j]
-                    + modl[i * 4 + 3] * proj[12 + j];
-            }
-        }
-        // Row 3 of the product less or plus row 0 (x), 1 (y) and 2 (z).
-        let plane = |row: usize, sign: f32| -> [f32; 4] {
-            let mut p = [0f32; 4];
-            for (c, v) in p.iter_mut().enumerate() {
-                *v = if sign < 0.0 { clip[c * 4 + 3] - clip[c * 4 + row] } else { clip[c * 4 + 3] + clip[c * 4 + row] };
-            }
-            let magnitude = mth::sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]);
-            p.map(|v| v / magnitude)
-        };
-        Self { planes: [plane(0, -1.0), plane(0, 1.0), plane(1, 1.0), plane(1, -1.0), plane(2, -1.0), plane(2, 1.0)] }
+        let clip = *projection * *model_view;
+        let (x, y, z, w) = (clip.row(0), clip.row(1), clip.row(2), clip.row(3));
+        let plane = |p: Vec4| -> [f32; 4] { (p / p.truncate().length()).into() };
+        Self { planes: [plane(w - x), plane(w + x), plane(w + y), plane(w - y), plane(w - z), plane(z)] }
     }
 
     /// `cubeInFrustum`: whether a box may be inside: false only when all eight corners are outside one plane.

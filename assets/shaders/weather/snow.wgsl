@@ -11,7 +11,7 @@
 //
 // Bindings: group 0 the frame and its inputs (as core.wgsl: the light volume is uWorldLight, uDynamic and uFalling);
 // group 1 the snow's uniforms (Snow, each GLSL uniform uX its field x; the float arrays as vec4s); group 2 the map of
-// columns (uColumns). Positions are worked out in OpenGL's clip space and turned into wgpu's as they leave.
+// columns (uColumns). Positions are in wgpu's clip space, as the projection gives them (pc_render::gpu::matrix).
 #include "frame.wgsl"
 #include "world_inputs.wgsl"
 #include "atmosphere.wgsl"
@@ -146,11 +146,6 @@ fn openSky(rel: vec3<f32>) -> f32 {
     return shown;
 }
 
-// OpenGL's clip space to wgpu's: depth from -w..w to 0..w.
-fn toWgpuClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
-}
-
 @vertex
 fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance: u32) -> SnowData {
     var v: SnowData;
@@ -265,7 +260,7 @@ fn vs_main(@builtin(vertex_index) vertex: u32, @builtin(instance_index) instance
     let cover = pixels / drawn;
     let corner = vec2<f32>(f32(vertex & 1u), f32(vertex >> 1u)) * 2.0 - 1.0;
     eye = vec4<f32>(eye.xy + corner * (0.5 * drawn * depth / focal), eye.zw);
-    v.position = toWgpuClip(snow.projection * eye);
+    v.position = snow.projection * eye;
     // Right at the eye a flake is a large soft blur, as out of focus, and as much fainter as it is larger.
     let alpha = shown * cover * cover * 0.95 * clamp(24.0 / pixels, 0.3, 1.0);
     v.color = vec4<f32>(color * alpha, alpha);

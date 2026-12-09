@@ -149,9 +149,13 @@ world held still:
   vignette darkens the whole frame: `screenshot NAME nohud` in Java, and in Rust a build whose `Options::hide_gui`
   starts true.
 
-Seed 42 this way, with `--seconds 30 --time 6000` and the scene above: 409,884 of the 409,920 pixels are identical.
-Of the other 36, 32 are one level off, scattered over the lit ground, and 4 lie on the edges of a cloud, a grass blade
-and the arm, a pixel apart.
+**Compare to one level, not to the bit.** The port draws with wgpu's conventions, not OpenGL's (ARCHITECTURE.md,
+Rendering): pixels count from the top left, depth runs from 0 to 1. So the frame's dither falls on other pixels than
+the Java's, and the GPU rounds a little differently here and there. Seed 42 this way, with `--seconds 30 --time 6000`
+and the scene above, every pixel but three is within one level of the Java's. The three lie on the edges of a cloud, a
+grass blade and the arm. About 232,000 pixels are one level off. With the dither counted from the bottom left, as
+OpenGL counted it, only 182 differ, so the rest are the dither. The night scene (`--time 18000`, `time set 18000`)
+gives the same: three pixels beyond one level, at the same places.
 
 ## Style
 

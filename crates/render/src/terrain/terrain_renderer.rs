@@ -1077,8 +1077,8 @@ impl TerrainRenderer {
             return true;
         }
         let dy = t * ly;
-        let row = |r: usize| [m.col(0)[r], m.col(1)[r], m.col(2)[r], m.col(3)[r]];
-        let (r2, r3) = (row(2), row(3));
+        // The near plane is z = 0 (wgpu's depth range).
+        let r2 = [m.col(0)[2], m.col(1)[2], m.col(2)[2], m.col(3)[2]];
         for i in 0..16 {
             let x = ox + if (i & 1) == 0 { -REACH_BEYOND } else { 16.0 + REACH_BEYOND };
             let y = oy
@@ -1087,9 +1087,7 @@ impl TerrainRenderer {
             let z = oz
                 + if (i & 4) == 0 { -REACH_BEYOND } else { 16.0 + REACH_BEYOND }
                 + if (i & 8) == 0 { 0.0 } else { dz };
-            let cz = r2[0] * x + r2[1] * y + r2[2] * z + r2[3];
-            let cw = r3[0] * x + r3[1] * y + r3[2] * z + r3[3];
-            if cz < -cw {
+            if r2[0] * x + r2[1] * y + r2[2] * z + r2[3] < 0.0 {
                 return true;
             }
         }

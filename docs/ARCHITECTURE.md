@@ -133,6 +133,15 @@ needed OpenGL 4.6, so it never ran on a Mac; this one can.
 - **Pipelines replace the state machine.** `RenderSystem`'s switches and matrix stacks do not carry over. Each kind
   of draw has its own pipeline, made once and cached by the state it needs. What changes per draw goes in uniforms or
   push data.
+- **wgpu's conventions, not OpenGL's.** The ported code keeps OpenGL's calls (`translate`, `rotate`, `ortho`,
+  `perspective`, multiplying on the right), but the math is plain glam and the results are wgpu's:
+  - projections take depth from 0 at the near plane to 1 at the far one, so the shaders pass positions on as they are;
+  - pixel positions count from the top left;
+  - the shadow map's v runs down it, as its rows do;
+  - rotations are worked out in f64 and rounded to f32 once.
+
+  So pictures match the Java game's to rounding, not to the bit: a pixel here and there is a level off where the GPU
+  rounds a little differently, and the composite's dither, counted from the top left, falls on other pixels.
 - **No geometry shaders.** WGSL has none. Lines that `core_lines.gsh` expanded become instanced quads expanded in the
   vertex shader.
 - **Shader sources** go through pc-assets' preprocessor (`#include`, `#ifdef`, `#define`), so one file makes several

@@ -412,10 +412,11 @@ impl ShadowFitter {
         let z1 = zc + hz + BEYOND;
         let angle = pc_core::java::atan2(ly as f64, lz as f64).to_degrees() as f32;
 
-        // From a point relative to the camera to the map: the same view and box, then from -1..1 to 0..1.
+        // From a point relative to the camera to the map: the same view and box, then x and y from -1..1 to the map's
+        // u and v, 0..1, v down the map as its rows go (depth is 0..1 already).
         let mut m = Mat4::IDENTITY;
-        matrix::translate(&mut m, 0.5, 0.5, 0.5);
-        matrix::scale(&mut m, 0.5, 0.5, 0.5);
+        matrix::translate(&mut m, 0.5, 0.5, 0.0);
+        matrix::scale(&mut m, 0.5, -0.5, 1.0);
         matrix::ortho(&mut m, u0 as f64, u1 as f64, v0 as f64, v1 as f64, -z1 as f64, -z0 as f64);
         matrix::rotate(&mut m, turn, 0.0, 0.0, 1.0);
         matrix::rotate(&mut m, angle, 1.0, 0.0, 0.0);

@@ -12,8 +12,8 @@
 //
 // Bindings (pc_render::gpu::bindings documents them): group 0 the frame, group 1 the draw (a dynamic offset into a
 // buffer of Draw), group 2 the material (texture, emission map, sampler). The vertex layout is
-// pc_render::gpu::vertex_layout's. Positions are worked out in OpenGL's clip space, as the Java renderer had them, and
-// turned into wgpu's depth range (0 to 1 rather than -1 to 1) as each vertex leaves the stage.
+// pc_render::gpu::vertex_layout's. Positions are in wgpu's clip space, depth 0 to 1, as the projections give them
+// (pc_render::gpu::matrix).
 #include "frame.wgsl"
 #include "world_inputs.wgsl"
 #include "atmosphere.wgsl"
@@ -158,7 +158,7 @@ fn blendLight(own: vec2<f32>, front: vec2<f32>) -> vec2<f32> {
     return mix(own, front, clamp(1.0 - (own.x + own.y) * 16.0, 0.0, 1.0));
 }
 
-// core.vsh's main, in OpenGL's clip space: everything but the terrain's section fade.
+// core.vsh's main: everything but the terrain's section fade.
 fn coreVertex(a: Attributes) -> VertexData {
     var v: VertexData;
     let eye = draw.modelView * vec4<f32>(a.position, 1.0);
@@ -309,12 +309,6 @@ fn coreVertex(a: Attributes) -> VertexData {
     return v;
 }
 
-// OpenGL's clip space to wgpu's: depth from -w..w to 0..w. Window depth comes out the same, as glDepthRange(0, 1) made
-// it.
-fn toWgpuClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
-}
-
 @vertex
 fn vs_main(in: VertexIn) -> VertexData {
 #ifdef TERRAIN
@@ -326,7 +320,6 @@ fn vs_main(in: VertexIn) -> VertexData {
 #ifdef TERRAIN
     v.sectionFade = in.sectionOffset.w;
 #endif
-    v.position = toWgpuClip(v.position);
     return v;
 }
 
@@ -358,9 +351,9 @@ fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> Ver
     let v1 = coreVertex(attributes(e.position, e.uv, e.color, e.normal, e.light));
     let p0 = v0.position;
     let p1 = v1.position;
-    // Cut the line where it crosses the near plane, so that both ends are in front of the camera.
-    let d0 = p0.z + p0.w;
-    let d1 = p1.z + p1.w;
+    // Cut the line where it crosses the near plane (z = 0), so that both ends are in front of the camera.
+    let d0 = p0.z;
+    let d1 = p1.z;
     var o: VertexData;
     if (d0 < 0.0 && d1 < 0.0) {
         // Nothing to draw: every corner at one point outside the view.
@@ -412,7 +405,7 @@ fn vs_lines(@builtin(vertex_index) corner: u32, s: LineStart, e: LineEnd) -> Ver
     o.normal = mix(v0.normal, v1.normal, t);
     o.light = mix(v0.light, v1.light, t);
     o.shadow = mix(v0.shadow, v1.shadow, t);
-    o.position = toWgpuClip(vec4<f32>(position.xy + offset * position.w, position.zw));
+    o.position = vec4<f32>(position.xy + offset * position.w, position.zw);
     return o;
 }
 #endif

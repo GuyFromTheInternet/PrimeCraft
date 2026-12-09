@@ -24,7 +24,7 @@ struct StarOut {
     @location(0) color: vec3<f32>,
     @location(1) @interpolate(flat) kind: u32,
     @location(2) @interpolate(flat) sparkle: f32,
-    // The middle of the sprite on the screen, in pixels from the bottom left, as gl_FragCoord counts.
+    // The middle of the sprite on the screen, in pixels from the top left, as the fragment's position counts.
     @location(3) @interpolate(flat) center: vec2<f32>,
 };
 
@@ -72,7 +72,7 @@ fn vs_main(@builtin(vertex_index) index: u32, star: Star) -> StarOut {
     }
 
     let clip = sky.matrix * vec4<f32>(world * 100.0, 1.0);
-    if (any(abs(clip.xyz) > vec3<f32>(clip.w))) {
+    if (any(abs(clip.xy) > vec2<f32>(clip.w)) || clip.z < 0.0 || clip.z > clip.w) {
         // Its middle is outside the view: OpenGL dropped such a point whole.
         return dropped();
     }
@@ -85,11 +85,13 @@ fn vs_main(@builtin(vertex_index) index: u32, star: Star) -> StarOut {
     out.color = color;
     out.kind = kind;
     out.sparkle = 0.6 + 0.4 * sin(t * speed * 2.3 + phase * 2.0);
-    out.center = (clip.xy / clip.w * 0.5 + 0.5) * frame.viewport.xy;
+    // Its middle in pixels from the top left, as the fragments' positions count.
+    let ndc = clip.xy / clip.w;
+    out.center = vec2<f32>(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5) * frame.viewport.xy;
     // A pixel more all round than the sprite, for the screen pixels it only partly covers: the point's size.
     let size = SIZES[kind] * sky.params.x + 2.0;
     let corner = CORNERS[index] * size * frame.viewport.zw * clip.w;
-    out.position = skyClip(clip + vec4<f32>(corner, 0.0, 0.0));
+    out.position = clip + vec4<f32>(corner, 0.0, 0.0);
     return out;
 }
 
@@ -133,7 +135,7 @@ fn fs_main(in: StarOut) -> SkyOut {
     let pixel = sky.params.x;
     let reach = i32(SIZES[in.kind]) / 2;
     // This screen pixel, in the sky's pixels from the middle of the sprite.
-    let lo = (glFragCoord(in.position) - 0.5 - in.center) / pixel;
+    let lo = (in.position.xy - 0.5 - in.center) / pixel;
     let hi = lo + 1.0 / pixel;
     let first = vec2<i32>(floor(lo + 0.5));
     let last = vec2<i32>(floor(hi + 0.5));

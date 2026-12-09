@@ -13,9 +13,12 @@
 //! ```
 //!
 //! Every float is compared bit for bit, and every texture brick the light volume sends by a hash of its texels, against
-//! what the Java read back from its textures. Nothing here needs a graphics card.
+//! what the Java read back from its textures. The one exception is the matrix to the shadow map. The Java's is
+//! OpenGL's (v up the map); the port's is wgpu's (v down it), made with glam, and is compared with the Java's turned
+//! to wgpu's layout, to a millionth. Nothing here needs a graphics card.
 
 use flate2::read::GzDecoder;
+use glam::{Mat4, Vec4};
 use pc_core::{Aabb, EntityId};
 use pc_render::culling::Culler;
 use pc_render::gpu::FrameUniforms;
@@ -446,9 +449,18 @@ fn the_shadow_map_is_fitted_as_the_java_fits_it() {
         let b = fit.bounds;
         assert_eq!(info, [b.z1 - b.z0, 1.0, b.ly, b.lz].map(fx).to_vec(), "frame {frame}: the shadow's info");
 
-        let matrix: Vec<String> = lines.next().unwrap().split(' ').skip(1).map(hex).collect();
-        let ours: Vec<String> = fitter.to_map().to_cols_array().iter().map(|&v| fx(v)).collect();
-        assert_eq!(ours, matrix, "frame {frame}: the matrix to the map");
+        let java: Vec<f32> = lines.next().unwrap().split(' ').skip(1).map(f).collect();
+        // OpenGL's map runs v up from its first row and wgpu's down: v becomes w - v. Depth is the same in both, as
+        // GL's z * 0.5 + 0.5 is wgpu's depth from 0 to 1.
+        let flip = Mat4::from_cols(Vec4::X, Vec4::new(0.0, -1.0, 0.0, 0.0), Vec4::Z, Vec4::new(0.0, 1.0, 0.0, 1.0));
+        let expected = (flip * Mat4::from_cols_slice(&java)).to_cols_array();
+        let ours = fitter.to_map().to_cols_array();
+        for k in 0..16 {
+            assert!(
+                (ours[k] - expected[k]).abs() <= 1e-6 * expected[k].abs().max(1.0),
+                "frame {frame}: the matrix to the map, element {k}: {ours:?} and {expected:?}"
+            );
+        }
 
         let w: Vec<&str> = lines.next().unwrap().split(' ').skip(1).collect();
         let bounds: Vec<String> = [b.u0, b.u1, b.v0, b.v1, b.z0, b.z1, b.ly, b.lz].iter().map(|&v| fx(v)).collect();

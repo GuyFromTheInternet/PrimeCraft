@@ -31,7 +31,7 @@ fn vs_main(@builtin(vertex_index) index: u32) -> BodyOut {
     let corner = vec2<f32>(f32(index & 1u), f32(index >> 1u)) * 2.0 - 1.0;
     var out: BodyOut;
     out.local = corner * sky.place.y;
-    out.position = skyClip(sky.matrix * vec4<f32>(out.local.x, sky.place.x, out.local.y, 1.0));
+    out.position = sky.matrix * vec4<f32>(out.local.x, sky.place.x, out.local.y, 1.0);
     return out;
 }
 

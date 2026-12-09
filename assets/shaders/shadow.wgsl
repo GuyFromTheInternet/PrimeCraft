@@ -6,9 +6,8 @@
 // each with vs_shadow and fs_shadow, drawing into a target of depth alone.
 //
 // Bindings as core.wgsl's: group 0 the frame (of which only the cut-outs' sampler is read here), group 1 the draw,
-// group 2 the material. The map is drawn upside down in clip space, so that its rows lie in memory as OpenGL laid
-// them: core.wgsl reads it at the place SunShadow's matrix gives, as core.fsh did, and the dither below falls on the
-// same texels.
+// group 2 the material. core.wgsl reads the map at the place SunShadow's matrix gives (its v runs down the map, as the
+// map's rows do).
 #include "frame.wgsl"
 
 // The state of one draw: core.wgsl's Draw, field for field (pc_render::gpu::state::DrawUniforms).
@@ -90,10 +89,7 @@ fn vs_shadow(in: VertexIn) -> ShadowVertex {
         return v;
     }
 
-    let p = draw.projection * draw.modelView * vec4<f32>(position, 1.0);
-    // OpenGL's clip space to wgpu's (depth from -w..w to 0..w, as core.wgsl's toWgpuClip), and upside down: OpenGL's
-    // first row was its bottom one, wgpu's is its top one.
-    v.position = vec4<f32>(p.x, -p.y, (p.z + p.w) * 0.5, p.w);
+    v.position = draw.projection * draw.modelView * vec4<f32>(position, 1.0);
     v.uv = (draw.textureMatrix * vec4<f32>(uv, 0.0, 1.0)).xy;
     v.alpha = color.a;
     return v;

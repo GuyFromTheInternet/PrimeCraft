@@ -26,20 +26,10 @@ struct SkyOut {
     @location(1) glow: vec4<f32>,
 };
 
-// A clip position as OpenGL has it made one wgpu takes: depth from -w..w to 0..w (core.wgsl's toWgpuClip).
-fn skyClip(p: vec4<f32>) -> vec4<f32> {
-    return vec4<f32>(p.xy, (p.z + p.w) * 0.5, p.w);
-}
-
-// gl_FragCoord.xy for a fragment: in pixels from the bottom left of the target, as OpenGL counted, where wgpu counts
-// from the top left.
-fn glFragCoord(position: vec4<f32>) -> vec2<f32> {
-    return vec2<f32>(position.x, frame.viewport.y - position.y);
-}
-
-// The direction round the camera seen through a point of the screen (normalised device coordinates, as OpenGL's).
+// The direction round the camera seen through a point of the screen, in normalised device coordinates (y up, depth 0
+// at the near plane and 1 at the far one).
 fn skyDirectionAt(ndc: vec2<f32>) -> vec3<f32> {
-    let near = sky.inverse * vec4<f32>(ndc, -1.0, 1.0);
+    let near = sky.inverse * vec4<f32>(ndc, 0.0, 1.0);
     let far = sky.inverse * vec4<f32>(ndc, 1.0, 1.0);
     return normalize(far.xyz / far.w - near.xyz / near.w);
 }
@@ -48,8 +38,8 @@ fn skyDirectionAt(ndc: vec2<f32>) -> vec3<f32> {
 // across, so the faint glows are made of the same whole pixels as the stars.
 fn skyPixelDirection(position: vec4<f32>) -> vec3<f32> {
     let pixel = sky.params.x;
-    let window = (floor(glFragCoord(position) / pixel) + 0.5) * pixel;
-    return skyDirectionAt(window * frame.viewport.zw * 2.0 - 1.0);
+    let window = (floor(position.xy / pixel) + 0.5) * pixel * frame.viewport.zw;
+    return skyDirectionAt(vec2<f32>(window.x * 2.0 - 1.0, 1.0 - window.y * 2.0));
 }
 
 // Whether a direction is behind the moon's face: the moon stands straight below in the frame that turns with the sun.
