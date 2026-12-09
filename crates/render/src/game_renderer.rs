@@ -24,7 +24,7 @@ use crate::culling::{Culler, Frustum, FrustumCuller};
 use crate::entity::{EntityOptions, EntityRenderDispatcher, Frame};
 use crate::font::Font;
 use crate::gpu::frame_profiler::{CLOUDS, ENTITIES, HAND, OVERLAY, POST, SKY};
-use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget};
+use crate::gpu::{FrameUniforms, GpuError, MatrixMode, RenderSystem, SceneTarget, matrix};
 use crate::item_in_hand_renderer::ItemInHandRenderer;
 use crate::level_renderer::{LevelRenderer, ShadowCasters, TerrainCamera};
 use crate::light::{SunShadow, WorldLight, item_lighting};
@@ -1085,7 +1085,10 @@ impl GameRenderer {
         height: u32,
     ) {
         let [x, y, z] = cam.offset(a);
-        let view_inverse = rs.get_model_view().inverse();
+        // Inverted as Matrix4f.invert does it, not by glam's own sums: the normals turned back to the world by it
+        // light the hand, and glam's last bits put a few of its pixels one level away from Java's.
+        let mut view_inverse = *rs.get_model_view();
+        matrix::invert(&mut view_inverse);
         let frame = &mut rs.frame;
         frame.set_matrix(FrameUniforms::VIEW_INVERSE, &view_inverse);
         frame.set(FrameUniforms::CAMERA, x as f32, y as f32, z as f32, self.atmosphere.time);
