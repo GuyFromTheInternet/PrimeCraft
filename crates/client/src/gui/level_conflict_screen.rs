@@ -2,8 +2,8 @@
 //! `net.minecraft.client.gui.LevelConflictScreen`).
 //!
 //! b1.7.3 opened it when saving found the session lock changed under it. The port's world belongs to its server,
-//! which checks the lock and stops saving on a conflict, but does not tell the client yet (a seam between WP11's server
-//! and the connection). Once it does, the client opens this screen through [`crate::gui::level_conflict_screen`].
+//! which checks the lock, saves nothing more on a conflict and says so (`ClientboundPacket::LevelConflict`); the
+//! client then leaves the level and opens this screen through [`crate::gui::level_conflict_screen`].
 
 use super::button::Button;
 use super::screen::{self, Screen, ScreenBase};

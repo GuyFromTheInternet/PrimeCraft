@@ -59,6 +59,18 @@ const UPLOADS_PER_FRAME: usize = 96;
 const NEAR: f32 = 256.0;
 /// How many sections the grid keeps beyond the view on every side.
 pub const MARGIN: i32 = 2;
+
+/// The sections drawn across the view for a render distance (0 far to 3 tiny): b1.7.3's `64 << (3 - distance)`
+/// blocks, at most 400, in sections of 16, and one more.
+pub fn view_sections(view_distance: i32) -> i32 {
+    (64 << (3 - view_distance)).min(400) / 16 + 1
+}
+
+/// How many chunks the drawn sections reach from the camera's chunk, the farthest way (13 far, 9 normal, 5 short,
+/// 3 tiny): what a singleplayer server must send round the player for the view to be full.
+pub fn view_radius_chunks(view_distance: i32) -> i32 {
+    (view_sections(view_distance) + 1) / 2
+}
 /// How many vertices of solid blocks to make room for, for each section of the view, when a grid is made: a view of
 /// forest and hills needs some 1530 a section (and water little). More is made as needed.
 const SOLID_VERTICES_PER_SECTION: u64 = 1536;
@@ -296,8 +308,7 @@ impl TerrainRenderer {
         if !self.has_level {
             return;
         }
-        let dist = (64 << (3 - view_distance)).min(400);
-        self.view_sections = dist / 16 + 1;
+        self.view_sections = view_sections(view_distance);
         self.grid_sections = self.view_sections + 2 * MARGIN;
         self.y_sections = 8;
         let count = (self.grid_sections * self.y_sections * self.grid_sections) as usize;
@@ -1397,6 +1408,24 @@ pub fn shadow_groups(lx: f32, ly: f32, lz: f32, edge_on: bool, solid_back: bool)
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `place` puts the view's sections from `(x - 8 - v * 8 + 15) / 16` on; for every camera place, they reach
+    /// exactly as far as [`view_radius_chunks`] says from the camera's chunk.
+    #[test]
+    fn the_view_reaches_its_radius() {
+        for distance in 0..4 {
+            let v = view_sections(distance);
+            let r = view_radius_chunks(distance);
+            let mut reach = 0;
+            for x in -64i32..64 {
+                let c = x.div_euclid(16);
+                let first = (x - 8 - v * 8 + 15).div_euclid(16);
+                reach = reach.max(c - first).max(first + v - 1 - c);
+            }
+            assert_eq!(reach, r, "render distance {distance}");
+        }
+        assert_eq!([0, 1, 2, 3].map(view_radius_chunks), [13, 9, 5, 3]);
+    }
 
     #[test]
     fn offsets_are_exact_and_shared_edges_agree() {

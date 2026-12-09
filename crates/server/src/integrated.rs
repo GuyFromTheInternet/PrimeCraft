@@ -9,13 +9,15 @@ use crate::stats::Stats;
 use pc_protocol::{ClientLink, LocalServer, ServerStatus, WorldSettings, memory_pair};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::thread::JoinHandle;
 
 pub struct IntegratedServer {
     thread: Option<JoinHandle<()>>,
     stop: Arc<AtomicBool>,
     stats: Arc<Stats>,
+    /// How many chunks round the camera the client draws (0 until it says).
+    view: Arc<AtomicI32>,
 }
 
 /// Starts a server for `settings` on a new thread, with its world in `world_dir` (none: in memory), and returns it
@@ -31,17 +33,22 @@ pub fn start_integrated(
     let stop = Arc::new(AtomicBool::new(false));
     let stats = Arc::new(Stats::default());
     let options = ServerOptions::integrated(settings.clone(), world_dir);
+    let view = Arc::new(AtomicI32::new(0));
     let thread_stop = stop.clone();
     let thread_stats = stats.clone();
+    let thread_view = view.clone();
     let thread = std::thread::Builder::new().name("Server thread".into()).spawn(move || {
         // Kept alive so LAN play can hand the loop more links later.
         let _incoming_tx = incoming_tx;
         match MinecraftServer::new(options, incoming, thread_stats) {
-            Ok(server) => server.run(&thread_stop),
+            Ok(mut server) => {
+                server.follow_client_view(thread_view);
+                server.run(&thread_stop)
+            }
             Err(e) => tracing::error!("the world could not be opened: {e}"),
         }
     })?;
-    Ok((IntegratedServer { thread: Some(thread), stop, stats }, client))
+    Ok((IntegratedServer { thread: Some(thread), stop, stats, view }, client))
 }
 
 impl LocalServer for IntegratedServer {
@@ -51,6 +58,10 @@ impl LocalServer for IntegratedServer {
 
     fn stop(mut self: Box<Self>) {
         self.shutdown();
+    }
+
+    fn set_view_distance(&self, chunks: i32) {
+        self.view.store(chunks, Ordering::Release);
     }
 }
 

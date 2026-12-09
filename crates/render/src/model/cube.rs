@@ -14,9 +14,9 @@ const DEG: f32 = 180.0 / std::f32::consts::PI;
 /// One part of a model: a box (or none), placed at a pivot `(x, y, z)` and turned about it by `z_rot`, then
 /// `y_rot`, then `x_rot`, in radians.
 ///
-/// Its quads are built the first time it is drawn, at the scale it is drawn with then, and kept. The Java kept them
-/// on the graphics card and drew each part on its own; here a part's quads go into the [`ModelBuffer`] of the model
-/// being drawn, moved to the part's place, so that a whole model is one draw.
+/// Its quads are built the first time it is drawn, at the scale it is drawn with then, and kept, as the Java kept them
+/// on the graphics card. Drawing puts them into the [`ModelBuffer`] of the model being drawn, with the steps that move
+/// and turn them to the part's place, as the Java took them on the matrix stack.
 #[derive(Clone, Debug)]
 pub struct Cube {
     polygons: Vec<Polygon>,

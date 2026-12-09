@@ -294,7 +294,7 @@ impl Rng {
 }
 
 /// How many kinds of clientbound packet there are; [`clientbound_kind`] numbers them.
-pub const CLIENTBOUND_KINDS: usize = 48;
+pub const CLIENTBOUND_KINDS: usize = 49;
 /// How many kinds of serverbound packet there are; [`serverbound_kind`] numbers them.
 pub const SERVERBOUND_KINDS: usize = 20;
 
@@ -350,6 +350,7 @@ pub fn clientbound_kind(p: &ClientboundPacket) -> usize {
         P::ContainerAck { .. } => 44,
         P::ItemData { .. } => 45,
         // Two numbers spare for the shapes of MoveEntity that the generator makes separately.
+        P::LevelConflict => 48,
     }
 }
 
@@ -524,6 +525,7 @@ pub fn clientbound(rng: &mut Rng, kind: usize) -> ClientboundPacket {
         43 => P::ContainerSetData { container: rng.i32(), id: rng.i32(), value: rng.i32() },
         44 => P::ContainerAck { container: rng.i32(), uid: rng.next_u64() as i16, accepted: rng.bool() },
         45 => P::ItemData { item: rng.i32(), aux: rng.i32(), data: rng.bytes(limits::ITEM_DATA) },
+        48 => P::LevelConflict,
         _ => unreachable!("no clientbound kind {kind}"),
     }
 }

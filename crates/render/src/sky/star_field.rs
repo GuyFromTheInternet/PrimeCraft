@@ -20,7 +20,7 @@ use super::sky_pass::{DEEP_STRIDE, STAR_STRIDE, SkyPass, SkyProgram, SkyUniforms
 use super::star_catalogue::{
     FROM_SRGB, GRAIN, MAP_HEIGHT, MAP_WIDTH, MILKY_WAY, SkyDataError, StarCatalogue, east_and_north, equatorial,
 };
-use crate::gpu::RenderSystem;
+use crate::gpu::{RenderSystem, matrix};
 use glam::Mat4;
 use pc_assets::Assets;
 use std::sync::LazyLock;
@@ -293,7 +293,9 @@ impl StarField {
         let anaglyph = if anaglyph { 1.0 } else { 0.0 };
 
         let u = &mut self.uniforms;
-        u.inverse = view_projection.inverse().to_cols_array();
+        let mut inverse = *view_projection;
+        matrix::invert(&mut inverse);
+        u.inverse = inverse.to_cols_array();
         u.galactic = mat3(&galactic_from_world(&field.galaxy, &star_day, &year));
         u.day = mat3(&day);
         u.sky = [atm.stars, moon_wash, moon_reach, atm.time];

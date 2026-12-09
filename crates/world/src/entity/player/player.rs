@@ -949,8 +949,8 @@ fn check_bed(pb: &PlayerBase, level: &Level) -> bool {
     }
 }
 
-/// `Player.getBedRespawnPosition(level, pos)`: where to stand up beside the bed at `pos`, if it is still a bed. WP11:
-/// the server makes the four chunks round it first (`chunkSource.create`).
+/// `Player.getBedRespawnPosition(level, pos)`: where to stand up beside the bed at `pos`, if it is still a bed. Java
+/// made the four chunks round it first (`chunkSource.create`); the server does that before it calls this.
 pub fn get_bed_respawn_position(level: &Level, pos: BlockPos) -> Option<BlockPos> {
     if level.get_tile(pos.x, pos.y, pos.z) != tile::BED {
         return None;

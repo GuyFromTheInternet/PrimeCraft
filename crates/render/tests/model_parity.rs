@@ -12,10 +12,12 @@
 //!   crates/render/tests/data/models.txt.gz
 //! ```
 //!
-//! (tools/java-ref/EntityRenderRef.java says how to build the agent.) The Java drew each part under its own matrix;
-//! the port moves the parts into place itself ([`ModelBuffer`]), and a traced buffer keeps each part's matrix and
+//! (tools/java-ref/EntityRenderRef.java says how to build the agent.) The Java drew each part under its own matrix,
+//! and so does the port ([`ModelBuffer`] keeps the steps that make it); a traced buffer keeps each part's matrix and
 //! quads to compare.
 
+use glam::Mat4;
+use pc_render::gpu::matrix::MatrixStack;
 use pc_render::gpu::vertex_layout::Vertex;
 use pc_render::model::{self, Model, ModelBuffer, Pose};
 use std::collections::HashMap;
@@ -163,25 +165,25 @@ fn models_are_posed_and_built_as_the_java_did() {
     assert!(checked > 1000, "{checked} parts checked");
 }
 
-/// Without a trace, a model's parts come out already moved: the same points the Java's matrices took the parts' own
-/// vertices to.
+/// The parts are drawn as the Java drew them: each part's own quads, under the matrix its steps make. Taken from no
+/// transform, the steps put every quad under the matrix the trace (checked against the Java above) has for its part,
+/// and every push is popped.
 #[test]
-fn moved_parts_are_where_the_matrices_put_them() {
+fn parts_are_drawn_under_their_own_matrices() {
     let mut m = model::SpiderModel::new();
     let pose = Pose { time: 12.5, r: 0.7, bob: 3.0, y_rot: 30.0, x_rot: -20.0, scale: 0.0625 };
     let mut traced = ModelBuffer::traced();
     m.render(&mut traced, &pose);
-    let mut moved = Vec::new();
-    for part in traced.trace() {
-        for v in &part.vertices {
-            let p = pc_render::gpu::matrix::transform(&part.matrix, v.position[0], v.position[1], v.position[2], 1.0);
-            moved.push([p[0], p[1], p[2]]);
-        }
-    }
-    assert_eq!(traced.vertices().len(), moved.len());
-    for (v, p) in traced.vertices().iter().zip(&moved) {
-        for k in 0..3 {
-            assert!((v.position[k] - p[k]).abs() < 1.0e-6, "{:?} vs {:?}", v.position, p);
-        }
-    }
+    let mut stack = MatrixStack::new("model-view", 64);
+    let mut drawn: Vec<(Mat4, Vertex)> = Vec::new();
+    let mut draws = 0;
+    traced.replay(&mut stack, |matrix, quads| {
+        draws += 1;
+        drawn.extend(quads.iter().map(|v| (*matrix, *v)));
+    });
+    assert_eq!(stack.depth(), 0, "every push popped");
+    let parts: Vec<(Mat4, Vertex)> =
+        traced.trace().iter().flat_map(|p| p.vertices.iter().map(move |v| (p.matrix, *v))).collect();
+    assert_eq!(drawn, parts);
+    assert!(draws > 1 && draws <= traced.trace().len(), "{draws} draws for {} parts", traced.trace().len());
 }

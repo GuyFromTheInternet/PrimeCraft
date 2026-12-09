@@ -9,6 +9,10 @@
 //! what is not given), and `--connect` joins a server, as b1.7.3's `--server` did. An `--offscreen` run opens a world
 //! unless `--title-screen` asks for the title screen.
 //!
+//! `--time` sets a new world's clock. An `--offscreen` run draws for `--seconds`, then holds the world still for its
+//! picture as the Java harness held its screenshots (`freeze on`), with the sky at `--time` when that is given (the
+//! harness's `time set`), so the Java game can draw the same picture (CLAUDE.md, "Comparing with the Java game").
+//!
 //! The game's folder (worlds, stats, options) is `run/` in the folder the game is started from, so `cargo run` in
 //! the project folder keeps it in the project's `run/` (`pc_client::game_dir`); `--game-dir` chooses another. An
 //! `--offscreen` run keeps no files unless `--game-dir` is given: the agents' and the checks' smoke runs then never
@@ -59,7 +63,11 @@ fn parse_args() -> Result<Args> {
                 args.world_named = true;
             }
             "--title-screen" => args.title_screen = true,
-            "--time" => args.config.world.start_time = value()?.parse().context("--time takes ticks")?,
+            "--time" => {
+                let time = value()?.parse().context("--time takes ticks")?;
+                args.config.world.start_time = time;
+                args.config.hold_day_time = Some(time);
+            }
             "--size" => {
                 let v = value()?;
                 let (w, h) = v.split_once('x').context("--size takes WxH, such as 1280x720")?;

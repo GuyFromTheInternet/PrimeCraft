@@ -2,63 +2,16 @@
 //!
 //! `tickbench` runs the server's level ticks back to back on the game thread, as b1.7.3's single-player game ran them
 //! (entities, then the level's own tick), with the light after each, and reports the time per tick. `worldhash` hashes
-//! what the simulation computed, byte for byte as the Java harness hashed it: the same script from the same seed in
-//! exact runs gives the same hash in both games.
+//! what the simulation computed, byte for byte as the Java harness hashed it (WP11's `world_hash`): the same script
+//! from the same seed in exact runs gives the same hash in both games.
 
 use crate::args::parse_java_int;
 use crate::command_registry::CommandRegistry;
+use crate::fmt_fixed;
 use crate::harness_command::done;
 use crate::harness_exception::{HResult, HarnessException};
 use crate::test_harness::TestHarness;
-use crate::{fmt_fixed, registries};
-use pc_core::JavaRandom;
-use pc_nbt::CompoundTag;
-use pc_world::entity::Entity;
-use sha2::{Digest, Sha256};
 use std::time::Instant;
-
-/// `ObjectOutputStream.writeObject(random)`: the stream header and `java.util.Random`'s class description, as JDK 25
-/// writes them, then its three serialized fields and the end of its block data.
-pub fn random_bytes(random: &JavaRandom) -> Vec<u8> {
-    const HEAD: &[u8] = b"\xac\xed\x00\x05\x73\x72\x00\x10java.util.Random\x36\x32\x96\x34\x4b\xf0\x0a\x53\x03\x00\x03\
-\x5a\x00\x14haveNextNextGaussian\x44\x00\x10nextNextGaussian\x4a\x00\x04seed\x78\x70";
-    let (seed, next_next_gaussian, have) = random.state();
-    let mut out = HEAD.to_vec();
-    out.push(have as u8);
-    out.extend_from_slice(&next_next_gaussian.to_bits().to_be_bytes());
-    out.extend_from_slice(&seed.to_be_bytes());
-    out.push(0x78);
-    out
-}
-
-/// `NbtIo.write(tag, out)`: the compound as a named tag with the empty name.
-pub fn nbt_bytes(tag: &CompoundTag) -> Vec<u8> {
-    pc_nbt::io::write("", tag).unwrap_or_default()
-}
-
-fn int_bytes(a: i32, b: i32, c: i32) -> [u8; 12] {
-    let mut out = [0; 12];
-    out[..4].copy_from_slice(&a.to_be_bytes());
-    out[4..8].copy_from_slice(&b.to_be_bytes());
-    out[8..].copy_from_slice(&c.to_be_bytes());
-    out
-}
-
-/// The first 8 bytes of a digest, in hex.
-pub fn hex(digest: &[u8]) -> String {
-    digest[..8].iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// An entity's part of the hash: its class, id and whether it is removed, then its saved data.
-pub fn entity_bytes(e: &dyn Entity, local: bool) -> Vec<u8> {
-    let mut tag = CompoundTag::new();
-    e.save_without_id(&mut tag);
-    let b = e.base();
-    let mut out = registries::entity_class(e.kind(), local).as_bytes().to_vec();
-    out.extend_from_slice(&int_bytes(b.id.0, b.removed as i32, 0));
-    out.extend_from_slice(&nbt_bytes(&tag));
-    out
-}
 
 pub fn register(r: &mut CommandRegistry) {
     r.group("benchmark");
@@ -157,7 +110,8 @@ fn tick_bench(h: &mut TestHarness, name: &str, ticks: usize, warmup: usize, ligh
     let mut s = h.server.get().ok_or_else(|| HarnessException::new("No world loaded"))?;
     let li = h.level_index_of(&s);
     let s = &mut *s;
-    let difficulty = s.options.difficulty;
+    s.share_with(li);
+    let (difficulty, monsters, animals) = (s.options.difficulty, s.options.spawn_monsters, s.options.spawn_animals);
     let (mut total, mut entities, mut level_tick, mut lights) =
         (vec![0u128; ticks], vec![0u128; ticks], vec![0u128; ticks], vec![0u128; ticks]);
     let mut light_calls = 0u64;
@@ -167,6 +121,7 @@ fn tick_bench(h: &mut TestHarness, name: &str, ticks: usize, warmup: usize, ligh
             measured_from = Instant::now();
         }
         let storage = s.storage.as_deref_mut();
+        let spawner = &mut s.spawner;
         let sl = &mut s.levels[li];
         let t0 = Instant::now();
         if sl.level.lightning_flash > 0 {
@@ -174,10 +129,13 @@ fn tick_bench(h: &mut TestHarness, name: &str, ticks: usize, warmup: usize, ligh
         }
         sl.level.tick_entities();
         let t1 = Instant::now();
-        // The spawner is WP11b's; until it is in, the level's spawn settings are the integrated server's.
-        sl.level.spawn_enemies = difficulty > 0;
+        // `setSpawnSettings`, as the integrated server sets it (mob spawning follows `spawning`).
+        sl.level.spawn_enemies = difficulty > 0 && monsters;
+        sl.level.spawn_friendlies = animals;
+        sl.tick(storage, spawner);
+        // As the integrated server: the settings reach the spawner only (b1.7.3's single-player level removed no
+        // animals with spawning off).
         sl.level.spawn_friendlies = true;
-        sl.tick(storage);
         let t2 = Instant::now();
         let mut calls = 0;
         match light {
@@ -302,68 +260,22 @@ fn gen_bench(h: &mut TestHarness, name: &str, bx: i32, bz: i32, radius: i32) -> 
     ))
 }
 
-/// `worldhash`'s line: the server's level the player is in, hashed as the Java harness hashed b1.7.3's level. The
-/// player the harness drives is hashed as its client has it, as Java hashed its `LocalPlayer`.
+/// `worldhash`'s line: the server's level the player is in, hashed as the Java harness hashed b1.7.3's level
+/// (WP11's [`pc_server::world_hash`]; the player is written as the single-player `LocalPlayer`).
 fn world_hash(h: &mut TestHarness, radius: i32) -> HResult<String> {
-    let player = h.player_id()?;
-    let player_bytes = h.client.play.player_ref().map(|p| entity_bytes(p, true));
     let o = h.origin();
-    let (cx, cz) = (o[0] >> 4, o[2] >> 4);
     let s = h.server.get().ok_or_else(|| HarnessException::new("No world loaded"))?;
     let li = h.level_index_of(&s);
-    let level = &s.levels[li].level;
-    let mut blocks = Sha256::new();
-    let mut things = Sha256::new();
-    let (mut chunks, mut tile_entities) = (0, 0);
-    for x in cx - radius..=cx + radius {
-        for z in cz - radius..=cz + radius {
-            let Some(c) = level.get_chunk(x, z) else { continue };
-            if c.is_empty() {
-                continue;
-            }
-            chunks += 1;
-            blocks.update(int_bytes(x, z, c.terrain_populated as i32));
-            let flat = c.to_flat();
-            blocks.update(&flat.blocks);
-            blocks.update(&flat.data);
-            blocks.update(&flat.sky_light);
-            blocks.update(&flat.block_light);
-            blocks.update(c.heightmap);
-            let mut tes: Vec<_> = c.block_entities.iter().map(|(_, te)| te).collect();
-            tes.sort_by_key(|te| (te.base().x, te.base().y, te.base().z));
-            for te in tes {
-                let mut tag = CompoundTag::new();
-                te.save(&mut tag);
-                things.update(nbt_bytes(&tag));
-                tile_entities += 1;
-            }
-        }
+    Ok(pc_server::world_hash::world_hash(&s.levels[li].level, o[0], o[2], radius).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn chunk_stats_lose_their_labels_as_java_did() {
+        assert_eq!(strip_labels("ServerChunkCache: 441 Drop: 0"), "441 0");
+        assert_eq!(strip_labels("12"), "12");
     }
-    for &id in &level.entities.order {
-        if id == player {
-            if let Some(bytes) = &player_bytes {
-                things.update(bytes);
-            }
-            continue;
-        }
-        if let Some(e) = level.entities.get(id) {
-            things.update(entity_bytes(e, false));
-        }
-    }
-    things.update(random_bytes(&level.random));
-    things.update(level.get_time().to_be_bytes());
-    let b = blocks.finalize();
-    let t = things.finalize();
-    let mut all = Sha256::new();
-    all.update(b);
-    all.update(t);
-    let all = all.finalize();
-    Ok(format!(
-        "WORLDHASH {} blocks={} things={} chunks={chunks} tileEntities={tile_entities} entities={} time={}",
-        hex(&all),
-        hex(&b),
-        hex(&t),
-        level.entities.order.len(),
-        level.get_time()
-    ))
 }

@@ -20,7 +20,7 @@ use super::sky_math::{mix, smooth};
 use super::sky_pass::{SkyPass, SkyProgram, SkyUniforms};
 use super::star_field::StarField;
 use super::{SkyLevel, SkyOptions};
-use crate::gpu::{GpuError, Mode, RenderSystem};
+use crate::gpu::{GpuError, Mode, RenderSystem, matrix};
 use crate::tesselator::Tesselator;
 use crate::textures::{TextureId, Textures};
 use pc_assets::{Assets, RgbaImage};
@@ -167,7 +167,9 @@ impl SkyRenderer {
     /// has gone below the horizon, blended on by its alpha.
     fn render_dome(&mut self, rs: &mut RenderSystem, cover: bool, anaglyph: bool) {
         let u = &mut self.uniforms;
-        u.inverse = rs.get_projection().inverse().to_cols_array();
+        let mut inverse = *rs.get_projection();
+        matrix::invert(&mut inverse);
+        u.inverse = inverse.to_cols_array();
         u.params = [0.0, 0.0, flag(anaglyph), flag(cover)];
         self.pass.draw(rs, SkyProgram::Dome, u, None, 3, None);
     }

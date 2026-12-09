@@ -13,11 +13,16 @@ pc-world.workspace = true
 pc-worldgen.workspace = true
 pc-storage.workspace = true
 pc-protocol.workspace = true
+chrono.workspace = true
 crossbeam-channel.workspace = true
 parking_lot.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+# The bot load test (examples/bots.rs) prints the server's warnings.
+tracing-subscriber.workspace = true
 
 [lints]
 workspace = true

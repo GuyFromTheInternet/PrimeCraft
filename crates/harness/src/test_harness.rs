@@ -320,7 +320,7 @@ impl TestHarness {
         let frozen = self.is_world_frozen();
         self.client.play.frozen = frozen;
         self.client.tick();
-        self.server.tick(frozen, self.client.play.pause);
+        self.server.tick(frozen, self.client.play.pause, self.mob_spawning);
         if frozen {
             // b1.7.3's renderer made every chunk it drew, frozen or not; a still player asks the server for none.
             self.server.send_all_chunks();

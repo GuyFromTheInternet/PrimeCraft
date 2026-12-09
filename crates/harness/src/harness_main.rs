@@ -65,6 +65,8 @@ fn client_config(config: &HarnessConfig) -> ClientConfig {
         connect: None,
         game_dir: Some(config.game_dir.clone()),
         title_screen: true,
+        // The harness holds the time of day itself (`time`).
+        hold_day_time: None,
     }
 }
 

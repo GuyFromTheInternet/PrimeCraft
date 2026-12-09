@@ -5,6 +5,7 @@
 
 use crate::hub::HubRef;
 use pc_core::EntityId;
+use pc_core::pos::BlockPos;
 use pc_protocol::ClientboundPacket;
 use pc_world::block_entity::BlockEntity;
 use pc_world::block_entity::mob_spawner::MobSpawnerBlockEntity;
@@ -72,6 +73,12 @@ impl LevelListener for ServerLevelListener {
             id,
             ClientboundPacket::EntityEvent { entity: id, event },
         );
+    }
+
+    /// `ServerLevel.explode`: the blocks it blew, to the players within 64 blocks, whose clients blow them too.
+    fn explode(&mut self, x: f64, y: f64, z: f64, r: f32, to_blow: &[BlockPos]) {
+        let packet = ClientboundPacket::Explode { x, y, z, radius: r, to_blow: to_blow.to_vec() };
+        self.hub.lock().send_to_nearby(None, x, y, z, 64.0, self.dimension, packet);
     }
 
     /// `ServerLevel.tileEvent`: to the players within 64 blocks.

@@ -71,6 +71,18 @@ impl ScheduledTicks {
         self.set.len()
     }
 
+    /// Moves every waiting tick `by` ticks later (earlier if negative). Their order stays.
+    pub fn shift(&mut self, by: i64) {
+        let list = std::mem::take(&mut self.list);
+        self.list = list
+            .into_values()
+            .map(|mut td| {
+                td.delay += by;
+                ((td.delay, td.c), td)
+            })
+            .collect();
+    }
+
     /// Every waiting tick, in order.
     pub fn iter(&self) -> impl Iterator<Item = &TickNextTickData> {
         self.list.values()

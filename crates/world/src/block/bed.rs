@@ -138,8 +138,8 @@ impl Block for BedBlock {
             }
             Self::set_occupied(level, x, y, z, false);
         }
-        // WP11: the server's player tells the players around when it lies down (its `startSleepInBed` override sends
-        // WP12's `UseBed`).
+        // `ServerPlayer.startSleepInBed` told the players round it with `UseBed`: the server's player sees itself lie
+        // down at the end of its tick and sends it then.
         let result = player_start_sleep_in_bed(p, level, x, y, z);
         if result == BedSleepingResult::Ok {
             Self::set_occupied(level, x, y, z, true);

@@ -36,6 +36,9 @@ pub trait LocalServer: Send {
     fn status(&self) -> ServerStatus;
     /// Asks the server to save and stop, and waits until it has.
     fn stop(self: Box<Self>);
+    /// Singleplayer: how many chunks round the camera the client draws. b1.7.3's single-player game made every
+    /// chunk its renderer asked for, so the client's own server sends that far. Other servers ignore it.
+    fn set_view_distance(&self, _chunks: i32) {}
 }
 
 /// Starts a server for a world and returns it with the client's end of a link to it.

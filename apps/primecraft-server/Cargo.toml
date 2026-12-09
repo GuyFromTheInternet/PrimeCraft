@@ -9,10 +9,10 @@ publish.workspace = true
 [dependencies]
 pc-core.workspace = true
 pc-server.workspace = true
-pc-protocol.workspace = true
 anyhow.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+chrono.workspace = true
 mimalloc.workspace = true
 
 [lints]

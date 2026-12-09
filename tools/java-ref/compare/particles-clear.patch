@@ -1,0 +1,23 @@
+--- a/net/minecraft/client/harness/ParticleCommands.java
++++ b/net/minecraft/client/harness/ParticleCommands.java
+@@ -37,13 +37,18 @@
+                 out.line("added " + count + " " + name);
+                 return null;
+             });
+-        r.add("particles", "",
++        r.add("particles", "[clear]",
+             "How many particles there are, and of them the soft ones and those going; for each kind (the chips of each block by "
+                 + "themselves) how many, what one weighs and how fast it falls through still air at most, or whether it is of the air "
+                 + "itself or no thing in the air at all, how fast they move on average, how many are in the air, lying on a block "
+                 + "and against one, and how fast the wind blows where they are; the falling leaves flying, lying and afloat, and "
+-                + "how fast the flying ones drift and fall; and the weather's wind.",
++                + "how fast the flying ones drift and fall; and the weather's wind. With clear, takes every particle away "
++                + "first, as a new world does: a picture to compare with another then has none where it was taken.",
+             (h, a, out) -> {
++                if (a.flag("clear")) {
++                    h.mc.particleEngine.setLevel(h.mc.level);
++                }
++
+                 a.end();
+                 for (String line : h.mc.particleEngine.describe()) {
+                     out.line(line);

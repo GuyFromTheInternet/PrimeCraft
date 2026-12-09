@@ -16,7 +16,7 @@ use pc_server::{MinecraftServer, ServerOptions};
 use pc_world::dimension::DimensionKind;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI32, AtomicU64, Ordering};
 
 /// The server the client last started, with the number its stub knows it by.
 type Slot = Arc<Mutex<Option<(u64, MinecraftServer)>>>;
@@ -53,14 +53,17 @@ impl SteppedServer {
             let (client, server_end) = memory_pair();
             let (incoming_tx, incoming) = crossbeam_channel::unbounded();
             incoming_tx.send(server_end).map_err(|e| e.to_string())?;
-            let server = MinecraftServer::new(options, incoming, Arc::new(Stats::default()))?;
+            let mut server = MinecraftServer::new(options, incoming, Arc::new(Stats::default()))?;
+            // Singleplayer's view follows how far the client draws (WP11).
+            let view = Arc::new(AtomicI32::new(0));
+            server.follow_client_view(view.clone());
             let id = next_id.fetch_add(1, Ordering::Relaxed);
             let old = slot.lock().replace((id, server));
             if let Some((_, mut old)) = old {
                 // A server the client never stopped: stop it now, so its world is saved.
                 old.stop();
             }
-            Ok((Box::new(Stub { slot: slot.clone(), id }) as Box<dyn LocalServer>, client))
+            Ok((Box::new(Stub { slot: slot.clone(), id, view }) as Box<dyn LocalServer>, client))
         })
     }
 
@@ -79,11 +82,13 @@ impl SteppedServer {
     }
 
     /// One server tick. A frozen world's server runs paused: it reads packets, sends changes and tracks entities, but
-    /// its levels stand still. Chunks the background has made are taken in either way. (The harness's `spawning` has
-    /// nothing to switch yet: the server spawns no mobs until WP11b's `MobSpawner` is in.)
-    pub fn tick(&self, frozen: bool, client_paused: bool) {
+    /// its levels stand still. Chunks the background has made are taken in either way. Natural spawning follows the
+    /// harness's `spawning`.
+    pub fn tick(&self, frozen: bool, client_paused: bool, mob_spawning: bool) {
         let Some(mut s) = self.get() else { return };
         s.paused = frozen || client_paused;
+        s.options.spawn_monsters = mob_spawning;
+        s.options.spawn_animals = mob_spawning;
         s.tick();
         if s.paused {
             for level in &mut s.levels {
@@ -146,11 +151,17 @@ impl SteppedServer {
 struct Stub {
     slot: Slot,
     id: u64,
+    /// How far the client draws, in chunks, which the server's view follows.
+    view: Arc<AtomicI32>,
 }
 
 impl LocalServer for Stub {
     fn status(&self) -> ServerStatus {
         ServerStatus::default()
+    }
+
+    fn set_view_distance(&self, chunks: i32) {
+        self.view.store(chunks, Ordering::Release);
     }
 
     fn stop(self: Box<Self>) {

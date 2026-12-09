@@ -29,8 +29,10 @@ fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
         c = 1.0 - (1.0 - c) * exp(-glow);
     }
 
-    // Interleaved gradient noise (Jimenez, 2014): an even dither with no pattern to see.
+    // Interleaved gradient noise (Jimenez, 2014): an even dither with no pattern to see. The dot product is written
+    // out as the Java's GPU worked it (NVIDIA's GLSL compiler made y's term an FMA onto x's), so that the dither is
+    // the same to the bit; summed as two rounded products, it rounded the other way in a few pixels.
     let fragCoord = vec2<f32>(in.position.x, composite.params.y - in.position.y);
-    let noise = fract(52.9829189 * fract(dot(fragCoord, vec2<f32>(0.06711056, 0.00583715))));
+    let noise = fract(52.9829189 * fract(fma(fragCoord.y, 0.00583715, fragCoord.x * 0.06711056)));
     return vec4<f32>(c + (noise - 0.5) / 255.0, 1.0);
 }

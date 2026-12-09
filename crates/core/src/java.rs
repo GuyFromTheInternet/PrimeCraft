@@ -56,16 +56,15 @@ impl JavaRandom {
         Self::new(unique ^ nanos)
     }
 
-    /// The fields Java serializes (`seed`, scrambled, `nextNextGaussian`, `haveNextNextGaussian`): the test harness's
-    /// world hash writes them as `ObjectOutputStream` did.
-    pub fn state(&self) -> (i64, f64, bool) {
-        (self.seed, self.next_next_gaussian, self.have_next_next_gaussian)
-    }
-
     /// `setSeed(seed)`.
     pub fn set_seed(&mut self, seed: i64) {
         self.seed = (seed ^ MULTIPLIER) & MASK;
         self.have_next_next_gaussian = false;
+    }
+
+    /// What `writeObject` saves: the scrambled 48-bit seed, the spare Gaussian, and whether there is one.
+    pub fn state(&self) -> (i64, f64, bool) {
+        (self.seed, self.next_next_gaussian, self.have_next_next_gaussian)
     }
 
     /// `next(bits)`: the next `bits` random bits, as an int.

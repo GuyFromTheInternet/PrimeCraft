@@ -10,7 +10,8 @@
 //! - the mob renderers are one [`mob::MobRenderer`] whose [`mob::MobKind`] stands for the Java subclass, each
 //!   subclass's overrides in a module named after it ([`creeper`], [`spider`], ...);
 //! - the calls entities make to `WorldLight` are in [`world_light`] (WP16's class);
-//! - models are drawn through a [`ModelBuffer`](crate::model::ModelBuffer): a mob is one draw, not one per part.
+//! - models are drawn through a [`ModelBuffer`](crate::model::ModelBuffer): each part under its own matrix, as in the
+//!   Java, and parts one after another under the same matrix in one draw.
 //!
 //! What Java fetched over HTTP (players' skins and cloaks) is left out: players wear the default skin, and no cloak or
 //! ears are drawn, as the Java game drew them when the download failed.

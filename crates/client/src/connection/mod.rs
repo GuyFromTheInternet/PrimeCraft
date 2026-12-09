@@ -147,6 +147,7 @@ impl ClientConnection {
         use ClientboundPacket as P;
         match packet {
             P::Disconnect { reason } => self.handle_disconnect(play, reason),
+            P::LevelConflict => self.handle_level_conflict(play),
             P::Welcome { entity, seed, dimension, level_time, spawn } => {
                 self.handle_login(play, entity, seed, dimension);
                 // b1.7.3's server followed the login with the spawn point and the time.
@@ -476,6 +477,15 @@ impl ClientConnection {
             reason: "disconnect.genericReason".into(),
             detail: reason,
         }));
+    }
+
+    /// Singleplayer's `catch (LevelConflictException e)` in `Minecraft.run`: `level = null; setLevel(null);
+    /// setScreen(new LevelConflictScreen())`. Its server has stopped saving, and stops with the link.
+    fn handle_level_conflict(&mut self, play: &mut Play) {
+        self.link.close("levelConflict");
+        self.done = true;
+        play.set_level(None, None, None);
+        play.open_screen(Some(crate::gui::level_conflict_screen()));
     }
 
     /// `onDisconnect`: the link closed.
