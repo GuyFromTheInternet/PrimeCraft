@@ -6,6 +6,7 @@
 
 use crate::args::ArgsContext;
 use crate::command_registry::{CommandRegistry, execute};
+use crate::harness_camera::HarnessCamera;
 use crate::harness_command::Pending;
 use crate::harness_config::HarnessConfig;
 use crate::harness_exception::{HResult, HarnessException};
@@ -168,6 +169,10 @@ pub struct TestHarness {
     chunk_updates: (u32, u32, Instant),
     /// The block the harness digs, shared with the client's dig hook.
     mining: Rc<RefCell<Mining>>,
+    /// The options as the harness set them up at start-up, for `reset`.
+    startup_options: Vec<(&'static str, String)>,
+    /// Whether the player's client has said where it stands since the world opened (`stand_player`).
+    player_moved: bool,
 }
 
 /// The harness's dig: the block and face, ticks dug, and ticks left before it holds (-1: until it breaks).
@@ -257,6 +262,8 @@ impl TestHarness {
             camera_detached: false,
             chunk_updates: (0, 0, Instant::now()),
             mining: Rc::new(RefCell::new(Mining::default())),
+            startup_options: Vec::new(),
+            player_moved: false,
         }
     }
 
@@ -282,6 +289,7 @@ impl TestHarness {
         options.gamma = 0.0;
         options.bloom = true;
         options.save();
+        self.startup_options = crate::camera_commands::option_values(&self.client.play.options);
         if self.config.create_world {
             let c = &self.config;
             let (name, seed, flat, layers) = (c.world_name.clone(), c.seed, c.flat, c.flat_layers.clone());
@@ -306,12 +314,19 @@ impl TestHarness {
         for _ in 0..self.client.timer.ticks {
             self.tick();
         }
+        // The frame's one pass of the light queue (`Minecraft.java:526`), on the server's level, which is b1.7.3's
+        // single-player level; the client's draws its own in `finish_frame`. A frozen world drains too.
+        let _ = self.with_server_level(|l| l.update_lights());
         self.client.finish_frame();
         self.end_frame();
     }
 
     /// At the start of every frame, before ticks and drawing.
     fn begin_frame(&mut self) {
+        let view = &mut self.client.play.harness_view;
+        view.hide_clouds = self.clouds_hidden;
+        view.gui_mouse = self.mouse_override.then_some((self.mouse_x, self.mouse_y));
+        view.hide_toasts = !self.toasts;
         self.apply_day_time();
     }
 
@@ -431,6 +446,9 @@ impl TestHarness {
         for _ in 0..self.client.timer.ticks {
             self.tick();
         }
+        // The frame's one pass of the light queue (`Minecraft.java:526`), on the server's level, which is b1.7.3's
+        // single-player level; the client's draws its own in `finish_frame`. A frozen world drains too.
+        let _ = self.with_server_level(|l| l.update_lights());
         self.client.finish_frame();
         self.frames += 1;
     }
@@ -527,6 +545,7 @@ impl TestHarness {
                 )));
             }
         }
+        self.player_moved = false;
         self.world_flat = flat;
         self.world_layers = layers.to_string();
         let settings = WorldSettings {
@@ -548,9 +567,10 @@ impl TestHarness {
         if is_new || fresh {
             self.set_time(6000);
             // The game drops a new player in from a block up; stand it on the ground so the origin is ground level.
-            let (x, z, yaw) = self.client.play.player_ref().map(|p| (p.x, p.z, p.y_rot)).unwrap_or_default();
+            let (x, z) = self.client.play.player_ref().map(|p| (p.x, p.z)).unwrap_or_default();
             let ground = self.with_server_level(|l| l.get_top_solid_block(x.floor() as i32, z.floor() as i32))?;
-            self.teleport_player(x, ground as f64, z, yaw, 0.0)?;
+            // A new single-player player faced -180 (`GameMode.initPlayer`); the server's has no such turn.
+            self.teleport_player(x, ground as f64, z, -180.0, 0.0)?;
             self.with_both_players(|p| p.base_mut().on_ground = true)?;
         }
         // Hold the sky where this world's clock is now: noon for a new world.
@@ -567,10 +587,32 @@ impl TestHarness {
     pub fn join(&mut self) -> HResult<()> {
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
-            self.exchange();
+            self.server.exchange();
+            self.server.send_all_chunks();
+            self.client.play.tick_connection();
+            self.client.play.take_level_changes();
+            self.client.play.take_player_events();
             let placed = self.client.play.connection.as_ref().is_some_and(|c| c.is_started());
             if self.client.is_joined() && placed && self.player_chunk_loaded() {
-                self.exchange();
+                // b1.7.3's single-player player was placed, not moved. The client answers its placement with a move,
+                // which the server would take with a tick of the player's physics (`handleMovePlayer`'s `doTick`):
+                // that answer is left unread, and the placement counted as answered.
+                if let Some(s) = self.server.get() {
+                    for c in s.connections.iter().filter(|c| !c.gone) {
+                        while let Ok(Some(_)) = c.link.try_recv() {}
+                    }
+                }
+                let _ = self.with_server_player(|sp, _| {
+                    sp.moves.position_accepted = true;
+                    (sp.moves.x_last, sp.moves.y_last, sp.moves.z_last) = (sp.x, sp.y, sp.z);
+                });
+                // The client added its player before the player's chunk came, so the player is in no chunk, and
+                // `tick(entity, actual)` would skip its next tick. The single-player player was always in its chunk:
+                // `level.tick(player, false)` puts it there without a tick.
+                if let (Some(id), Some(cl)) = (self.client.play.player, &mut self.client.play.level) {
+                    cl.level.tick_entity(id, false);
+                }
+                self.server.exchange();
                 return Ok(());
             }
             if Instant::now() > deadline {
@@ -596,6 +638,8 @@ impl TestHarness {
         self.server.send_all_chunks();
         self.client.play.tick_connection();
         self.client.play.take_level_changes();
+        // What the packets asked of the player (a menu opened, closed), as its tick would see to.
+        self.client.play.take_player_events();
         self.server.exchange();
     }
 
@@ -620,10 +664,17 @@ impl TestHarness {
         self.mob_spawning = false;
         self.toasts = false;
         self.client.drawing_mut().game_renderer.fov_override = 0.0;
+        self.client.drawing_mut().renderer.terrain_mut().hold_fades(false);
         let options = &mut self.client.play.options;
         options.hide_gui = false;
         options.third_person_view = false;
         options.render_debug = false;
+        let startup = self.startup_options.clone();
+        crate::camera_commands::restore_options(self, &startup)?;
+        if self.client.play.width != self.config.width || self.client.play.height != self.config.height {
+            let (w, h) = (self.config.width, self.config.height);
+            self.set_resolution(w, h)?;
+        }
         self.client.play.gui.clear_messages();
         self.variables.clear();
         self.last_image = None;
@@ -755,17 +806,29 @@ impl TestHarness {
     /// tells the client, and on the client at once.
     pub fn teleport_player(&mut self, x: f64, feet_y: f64, z: f64, yaw: f32, pitch: f32) -> HResult<()> {
         let id = self.player_id()?;
+        // Both sides at once, as b1.7.3's single-player teleport was: no packet goes, so the server's player takes no
+        // move (and no tick of its physics) from its client's answer; it counts the place as its client's.
         self.with_server_level(|l| {
             l.with_entity(id, |e, _| {
-                if let Some(sp) = e.downcast_mut::<pc_server::server_player::ServerPlayer>() {
-                    sp.set_position(x, feet_y, z, yaw, pitch);
-                }
                 teleport(e, x, feet_y, z, yaw, pitch);
+                if let Some(sp) = e.downcast_mut::<pc_server::server_player::ServerPlayer>() {
+                    sp.moves.position_accepted = true;
+                    (sp.moves.x_last, sp.moves.y_last, sp.moves.z_last) = (sp.x, sp.y, sp.z);
+                }
             })
         })?;
         self.client.play.with_player(|p, _| teleport(p, x, feet_y, z, yaw, pitch));
-        self.exchange();
         Ok(())
+    }
+
+    /// The player's client says it stands where it is, as a still `LocalPlayer` does each tick (for `tickbench`,
+    /// whose ticks run no client): on the ground after its first move.
+    pub fn stand_player(&mut self) {
+        let on_ground = self.player_moved;
+        self.player_moved = true;
+        if let Some(link) = self.client.play.link() {
+            let _ = link.send(pc_protocol::ServerboundPacket::MovePlayer { pos: None, rot: None, on_ground });
+        }
     }
 
     /// Runs `f` on the server's level the player is in, with its chunk cache and players.
@@ -929,9 +992,19 @@ impl TestHarness {
         Ok(self.server.get().and_then(|s| s.connections.iter().find(|c| !c.gone).map(|c| c.dimension)).unwrap_or(0))
     }
 
-    /// Travels to the Nether or back (`toggleDimension`).
+    /// Travels to the Nether or back (`toggleDimension`): the server moves the player, then the client is let in
+    /// to the other level and given the chunk it stands in, as the single-player game's travel was at once.
     pub fn toggle_dimension(&mut self) -> HResult<()> {
-        Err(HarnessException::new("The Nether needs WP11's server, which is not merged yet"))
+        self.player_id()?;
+        {
+            let mut s =
+                self.server.get().ok_or_else(|| HarnessException::new("No world is loaded; use 'world new'"))?;
+            let Some(i) = s.connections.iter().position(|c| !c.gone) else {
+                return Err(HarnessException::new("There is no player"));
+            };
+            s.toggle_dimension(i);
+        }
+        self.join()
     }
 
     /// The difficulty on the server's levels, as the options' was on b1.7.3's level.
@@ -965,6 +1038,17 @@ impl TestHarness {
     /// Respawns a dead player: its client asks, the server sends it back, and the client is placed again.
     pub fn respawn_player(&mut self) -> HResult<()> {
         self.client.play.with_player(|p, cl| pc_world::entity::player::Player::respawn(p, &mut cl.level));
+        self.await_respawn()
+    }
+
+    /// Whether the player is dead.
+    pub fn player_dead(&self) -> bool {
+        self.client.play.player_ref().is_some_and(|p| p.health <= 0)
+    }
+
+    /// Lets packets through until a respawn the client asked for is done: b1.7.3's single-player game respawned at
+    /// once, the server's takes a few round trips.
+    pub fn await_respawn(&mut self) -> HResult<()> {
         let deadline = Instant::now() + Duration::from_secs(30);
         loop {
             self.exchange();
@@ -973,11 +1057,25 @@ impl TestHarness {
             if alive && placed && self.player_chunk_loaded() {
                 return Ok(());
             }
+            if self.client.play.level.is_none() {
+                // Left the world instead (the death screen's other button).
+                return Ok(());
+            }
             if Instant::now() > deadline {
                 return Err(HarnessException::new("The player did not come back to life"));
             }
             std::thread::sleep(Duration::from_millis(1));
         }
+    }
+
+    /// A block broken by the player, as its own client shows it (the server tells only the others): the break's
+    /// sound and chips (level event 2001), made at once.
+    pub fn client_break_effect(&mut self, x: i32, y: i32, z: i32, tile: i32, data: i32) {
+        let player = self.client.play.player;
+        if let Some(cl) = &mut self.client.play.level {
+            cl.level.level_event(player, 2001, x, y, z, tile + data * 256);
+        }
+        self.client.make_particles_now();
     }
 
     /// The player swings its arm: the client's, which tells the server and so the others.
@@ -1187,9 +1285,49 @@ impl TestHarness {
         self.camera_detached
     }
 
-    /// Back to looking through the player's eyes.
+    /// Back to looking through the player's eyes. The free camera is let go.
     pub fn camera_to_player(&mut self) {
         self.camera_detached = false;
+        self.client.play.camera_entity = None;
+    }
+
+    /// Detaches the view from the player: the eye goes to (x, y, z) looking along yaw and pitch.
+    pub fn place_camera(&mut self, x: f64, eye_y: f64, z: f64, yaw: f32, pitch: f32) -> HResult<()> {
+        self.require_level()?;
+        let play = &mut self.client.play;
+        let has = play.camera_entity.as_mut().and_then(|e| e.downcast_mut::<HarnessCamera>()).is_some();
+        if !has {
+            let Some(cl) = &play.level else {
+                return Err(HarnessException::new("No world is loaded; use 'world new'"));
+            };
+            play.camera_entity = Some(Box::new(HarnessCamera::new(&cl.level)));
+        }
+        if let Some(camera) = play.camera_entity.as_mut().and_then(|e| e.downcast_mut::<HarnessCamera>()) {
+            camera.place(x, eye_y, z, yaw, pitch);
+        }
+        self.camera_detached = true;
+        Ok(())
+    }
+
+    /// Where the view is: the free camera's eye, or the player's (its `y` is its eyes), with its yaw and pitch.
+    pub fn view_pose(&self) -> HResult<[f64; 5]> {
+        self.require_level()?;
+        let play = &self.client.play;
+        let e: &dyn Entity = match &play.camera_entity {
+            Some(c) => &**c,
+            None => play.player_ref().ok_or_else(|| HarnessException::new("There is no player"))?,
+        };
+        let b = e.base();
+        Ok([b.x, b.y, b.z, b.y_rot as f64, b.x_rot as f64])
+    }
+
+    /// Changes the render size; in a window, asks the window for it.
+    pub fn set_resolution(&mut self, width: i32, height: i32) -> HResult<()> {
+        if !(16..=8192).contains(&width) || !(16..=8192).contains(&height) {
+            return Err(HarnessException::new("Resolution must be between 16 and 8192 on each side"));
+        }
+        self.client.set_size(width as u32, height as u32);
+        Ok(())
     }
 }
 

@@ -130,9 +130,12 @@ pub fn register(r: &mut CommandRegistry) {
             a.end()?;
             h.player_id()?;
             let before = h.with_server_level(|l| describe_short(l, p[0], p[1], p[2]))?;
-            if h.with_server_level(|l| l.get_tile(p[0], p[1], p[2]))? == 0 {
+            let (tile, data) = h.with_server_level(|l| (l.get_tile(p[0], p[1], p[2]), l.get_data(p[0], p[1], p[2])))?;
+            if tile == 0 {
                 return Err(HarnessException(format!("There is no block at {} {} {}", p[0], p[1], p[2])));
             }
+            // The breaker's own client shows the break (the server tells the others), as the game mode does.
+            h.client_break_effect(p[0], p[1], p[2], tile, data);
             let changed = h.with_server_player(|sp, level| {
                 let mut gm = std::mem::take(&mut sp.game_mode);
                 let changed = gm.destroy_block(sp, level, p[0], p[1], p[2]);
@@ -170,11 +173,15 @@ pub fn register(r: &mut CommandRegistry) {
             a.end()?;
             h.swing_player()?;
             let before = h.with_server_level(|l| describe_short(l, p[0], p[1], p[2]))?;
+            let (tile, data) = h.with_server_level(|l| (l.get_tile(p[0], p[1], p[2]), l.get_data(p[0], p[1], p[2])))?;
             h.with_server_player(|sp, level| {
                 let mut gm = std::mem::take(&mut sp.game_mode);
                 gm.start_destroy_block(sp, level, p[0], p[1], p[2], face);
                 sp.game_mode = gm;
             })?;
+            if tile != 0 && h.with_server_level(|l| l.get_tile(p[0], p[1], p[2]))? == 0 {
+                h.client_break_effect(p[0], p[1], p[2], tile, data);
+            }
             h.sync_player_inventory()?;
             h.exchange();
             let after = h.with_server_level(|l| describe_short(l, p[0], p[1], p[2]))?;

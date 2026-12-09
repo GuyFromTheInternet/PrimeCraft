@@ -105,53 +105,85 @@ fn percentile(sorted: &[u128], p: f64) -> f64 {
     sorted[i.clamp(0, sorted.len() as i64 - 1) as usize] as f64 / 1.0e6
 }
 
-/// `tickbench`'s lines: the server's level the player is in, ticked as the single-player game ticked its level.
+/// `tickbench`'s lines: the server's level the player is in, ticked as the single-player game ticked its level. With
+/// `light=frame` that is the integrated server's own tick (WP11), whose parts are not timed apart: its whole time is
+/// counted as the level's. With `drain` or `none` the level is ticked here, in its parts. The player's client stands
+/// still meanwhile and says so each tick, and the server takes that move after the level's tick, as its own tick does:
+/// the player's physics, b1.7.3's part of `tickEntities`, and what it picks up.
 fn tick_bench(h: &mut TestHarness, name: &str, ticks: usize, warmup: usize, light: &str) -> HResult<Vec<String>> {
-    let mut s = h.server.get().ok_or_else(|| HarnessException::new("No world loaded"))?;
-    let li = h.level_index_of(&s);
-    let s = &mut *s;
-    s.share_with(li);
-    let (difficulty, monsters, animals) = (s.options.difficulty, s.options.spawn_monsters, s.options.spawn_animals);
     let (mut total, mut entities, mut level_tick, mut lights) =
         (vec![0u128; ticks], vec![0u128; ticks], vec![0u128; ticks], vec![0u128; ticks]);
     let mut light_calls = 0u64;
     let mut measured_from = Instant::now();
+    // Natural spawning follows the harness's `spawning` from the first tick, as Java's `setSpawnSettings` here did;
+    // a frame would only set it at its tick.
+    if let Some(mut s) = h.server.get() {
+        s.options.spawn_monsters = h.mob_spawning;
+        s.options.spawn_animals = h.mob_spawning;
+    }
     for i in 0..warmup + ticks {
         if i == warmup {
             measured_from = Instant::now();
         }
-        let storage = s.storage.as_deref_mut();
-        let spawner = &mut s.spawner;
-        let sl = &mut s.levels[li];
-        let t0 = Instant::now();
-        if sl.level.lightning_flash > 0 {
-            sl.level.lightning_flash -= 1;
-        }
-        sl.level.tick_entities();
-        let t1 = Instant::now();
-        // `setSpawnSettings`, as the integrated server sets it (mob spawning follows `spawning`).
-        sl.level.spawn_enemies = difficulty > 0 && monsters;
-        sl.level.spawn_friendlies = animals;
-        sl.tick(storage, spawner);
-        // As the integrated server: the settings reach the spawner only (b1.7.3's single-player level removed no
-        // animals with spawning off).
-        sl.level.spawn_friendlies = true;
-        let t2 = Instant::now();
-        let mut calls = 0;
-        match light {
-            "frame" => {
-                sl.level.update_lights();
-                calls = 1;
+        h.stand_player();
+        if light == "frame" {
+            // The integrated server's tick is `tickbench light=frame`'s (WP11): the lightning, the entities, the
+            // level's tick and one pass of the light, then the player's move, the changes and the trackers.
+            let t0 = Instant::now();
+            h.server.tick_running();
+            let t1 = Instant::now();
+            h.client.play.tick_connection();
+            if i >= warmup {
+                let j = i - warmup;
+                total[j] = (t1 - t0).as_nanos();
+                level_tick[j] = total[j];
+                light_calls += 1;
             }
-            "drain" => loop {
-                calls += 1;
-                if !sl.level.update_lights() {
-                    break;
-                }
-            },
-            _ => {}
+            continue;
         }
-        let t3 = Instant::now();
+        let (t0, t1, t2, t3, calls) = {
+            let mut s = h.server.get().ok_or_else(|| HarnessException::new("No world loaded"))?;
+            let li = h.level_index_of(&s);
+            let s = &mut *s;
+            s.share_with(li);
+            let (difficulty, monsters, animals) =
+                (s.options.difficulty, s.options.spawn_monsters, s.options.spawn_animals);
+            let storage = s.storage.as_deref_mut();
+            let spawner = &mut s.spawner;
+            let sl = &mut s.levels[li];
+            let t0 = Instant::now();
+            if sl.level.lightning_flash > 0 {
+                sl.level.lightning_flash -= 1;
+            }
+            sl.level.tick_entities();
+            let t1 = Instant::now();
+            // `setSpawnSettings`, as the integrated server sets it (mob spawning follows `spawning`).
+            sl.level.spawn_enemies = difficulty > 0 && monsters;
+            sl.level.spawn_friendlies = animals;
+            sl.tick(storage, spawner);
+            // As the integrated server: the settings reach the spawner only (b1.7.3's single-player level removed no
+            // animals with spawning off).
+            sl.level.spawn_friendlies = true;
+            let t2 = Instant::now();
+            let mut calls = 0;
+            match light {
+                "frame" => {
+                    sl.level.update_lights();
+                    calls = 1;
+                }
+                "drain" => loop {
+                    calls += 1;
+                    if !sl.level.update_lights() {
+                        break;
+                    }
+                },
+                _ => {}
+            }
+            (t0, t1, t2, Instant::now(), calls)
+        };
+        // The player's move, after the level's tick; what the server sends is read and let go.
+        h.server.exchange();
+        h.client.play.tick_connection();
         if i >= warmup {
             let j = i - warmup;
             total[j] = (t3 - t0).as_nanos();
@@ -165,9 +197,10 @@ fn tick_bench(h: &mut TestHarness, name: &str, ticks: usize, warmup: usize, ligh
     let cpu = measured_from.elapsed().as_nanos() as f64 / 1.0e6 / ticks as f64;
     let mut sorted = total.clone();
     sorted.sort_unstable();
+    let s = h.server.get().ok_or_else(|| HarnessException::new("No world loaded"))?;
+    let li = h.level_index_of(&s);
     let sl = &s.levels[li];
-    let stats = sl.cache.gather_stats(&sl.level);
-    let chunks = strip_labels(&stats);
+    let chunks = strip_labels(&sl.cache.gather_stats(&sl.level));
     Ok(vec![
         format!(
             "ms/tick: entities {} level {} light {} ({light_calls} light calls)",

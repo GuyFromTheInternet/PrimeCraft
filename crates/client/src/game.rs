@@ -652,6 +652,25 @@ impl Client {
         }
     }
 
+    /// Changes the drawing size, for the test harness's `resolution`: a new offscreen frame of that size at once, or a
+    /// window asked for it (the game takes it up as the window changes).
+    pub fn set_size(&mut self, width: u32, height: u32) {
+        match &mut self.output {
+            Output::Offscreen { target, frame } => {
+                *target = OffscreenTarget::new(&self.gpu, width, height);
+                *frame = RenderTarget::new(
+                    (target.view.clone(), OffscreenTarget::FORMAT),
+                    None,
+                    None,
+                    target.width,
+                    target.height,
+                );
+                self.play.resize(width as i32, height as i32);
+            }
+            Output::Window { window, .. } => window.set_framebuffer_size(width, height),
+        }
+    }
+
     /// `handleMouseClick(button)`, as a click in play makes it: for the test harness's `click`.
     pub fn click(&mut self, button: i32) {
         self.play.handle_mouse_click(button, &mut self.drawing);
@@ -692,6 +711,20 @@ impl Client {
         let atlas = self.drawing.textures.get_block_atlas();
         let mesh = self.drawing.renderer.options().mesh_settings();
         Some(f(particles, &cl.level, atlas, mesh))
+    }
+
+    /// Makes at once the particles asked for since the last tick (`addParticle`, the chips of a broken block), as Java
+    /// made them when asked: for the test harness, whose world may be held still with no particle tick to make them.
+    pub fn make_particles_now(&mut self) {
+        self.play.take_level_changes();
+        let camera = match &self.play.camera_entity {
+            Some(c) => Some([c.base().x, c.base().y, c.base().z]),
+            None => self.play.player_ref().map(|p| [p.x, p.y, p.z]),
+        };
+        let ctx = ParticleContext { camera, ..self.drawing.particle_context() };
+        if let (Some(cl), Some(particles)) = (&mut self.play.level, &mut self.play.particles) {
+            particles.take_requests(&mut cl.level, &ctx);
+        }
     }
 
     /// Brings the sky's easing straight to the weather now, as a frozen tick does (for the test harness's `freeze`).
@@ -900,7 +933,9 @@ impl Drawing {
             return;
         };
         let level = &cl.level;
-        let cam = CameraView::of_entity(player, level, true);
+        // The test harness's free camera, when it has one, else the player's eyes.
+        let camera: &dyn Entity = play.camera_entity.as_deref().unwrap_or(player);
+        let cam = CameraView::of_entity(camera, level, play.camera_entity.is_none());
         // The world's light seen from the player: the Brightness option, and the eyes under water or lava.
         if let Some(world_light) = &mut self.game_renderer.world_light {
             world_light.view =
@@ -909,7 +944,7 @@ impl Drawing {
         // `gameMode.render(a)`: how far the block being dug has cracked.
         self.renderer.destroy_progress = play.game_mode.as_ref().map_or(0.0, |g| g.destroy_progress(a));
         play.gui.progress = self.renderer.destroy_progress;
-        let b = player.base();
+        let b = camera.base();
         let particle_camera = ParticleCamera {
             x: b.x,
             y: b.y,
@@ -943,7 +978,7 @@ impl Drawing {
                 render_debug: o.render_debug,
                 mesh,
             },
-            clouds: true,
+            clouds: !play.harness_view.hide_clouds,
             bloom: o.bloom,
         };
         let now_ms = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64);
@@ -958,7 +993,7 @@ impl Drawing {
             sun_shadow: Some(&mut self.shadow),
             particles,
             weather: Some((&mut self.weather, play.weather.tick)),
-            camera: player,
+            camera,
             player: Some(player),
             hit_result: play.hit_result,
             map: self.held_map.as_ref().map(MapPicture::view),
@@ -984,8 +1019,10 @@ impl Drawing {
         // but a picture shows.
         rs.color_mask(true, true, true, false);
         let (w, h) = (ssc.get_width(), ssc.get_height());
-        let xm = play.mouse_x * w / play.width.max(1);
-        let ym = play.mouse_y * h / play.height.max(1);
+        let (xm, ym) = play
+            .harness_view
+            .gui_mouse
+            .unwrap_or((play.mouse_x * w / play.width.max(1), play.mouse_y * h / play.height.max(1)));
         let hud = self.hud_frame(play, a);
         let mesh = self.renderer.options().mesh_settings();
         let gpu = GuiGpu {
@@ -1018,9 +1055,11 @@ impl Drawing {
             });
         }
         // `Minecraft.run` drew the popup after the game renderer's frame.
-        let mut popup = std::mem::take(&mut play.achievement_popup);
-        popup.render(play, g);
-        play.achievement_popup = popup;
+        if !play.harness_view.hide_toasts {
+            let mut popup = std::mem::take(&mut play.achievement_popup);
+            popup.render(play, g);
+            play.achievement_popup = popup;
+        }
         // Leave the state as the level's frame expects it.
         let rs = &mut self.rs;
         rs.color_mask(true, true, true, true);
@@ -1116,7 +1155,11 @@ impl TickFrame for Drawing {
         let world_moving = !play.frozen;
         let player = play.player_ref().map(|p| p as &dyn Entity);
         self.game_renderer.tick(player, world_moving);
-        let camera = play.player_ref().map(|p| [p.x, p.y, p.z]);
+        // Where the snow and rain fall round: the camera's place (the test harness's free camera, or the player).
+        let camera = match &play.camera_entity {
+            Some(c) => Some([c.base().x, c.base().y, c.base().z]),
+            None => play.player_ref().map(|p| [p.x, p.y, p.z]),
+        };
         let fancy = self.options.fancy_graphics;
         if let (Some(cl), Some(particles), Some(camera)) = (&mut play.level, &mut play.particles, camera) {
             play.weather.tick(&mut cl.level, &mut self.weather.snow_fall, particles, camera, fancy, world_moving);
