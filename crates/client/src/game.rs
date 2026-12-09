@@ -420,6 +420,59 @@ impl Client {
         self.count_frame();
     }
 
+    /// Holds the world still for a picture, as the Java harness held its screenshots (`freeze on`, then
+    /// `screenshot`), so that the picture shows the scene and not how long the game happened to run:
+    /// - the animated textures (water, lava, fire, portals) start over from the same frame (`restartAnimations`);
+    /// - the atmosphere settles: the clouds back where a new game has them, the torches' flicker still;
+    /// - the view settles (`settleView`): the held item raised and every section faded in (the vignette is settled in
+    ///   every offscreen frame);
+    /// - the sky holds at `day_time` when one is given, as the harness's held time of day did (`applyDayTime`);
+    /// - the particles go, as with `particles clear` in the Java scene (`setLevel`): falling leaves and smoke are never
+    ///   in the same places in two runs.
+    ///
+    /// Then draw with [`Client::held_frame`]. Logs where the player stands, for the Java harness's `tp`.
+    pub fn hold_for_picture(&mut self, day_time: Option<i64>) {
+        // `restartAnimations()`: the harness's seed is 0, as at the start.
+        let context = AnimationContext { world: self.play.animation_world() };
+        self.drawing.textures.reset_animations(0, &context);
+        if let Some(particles) = &mut self.play.particles {
+            particles.set_level();
+        }
+        if let (Some(cl), Some(t)) = (&mut self.play.level, day_time) {
+            cl.level.fixed_day_time = t;
+            cl.level.sky_darken = crate::level::sky_darken(&cl.level, 1.0);
+        }
+        let d = &mut self.drawing;
+        if let (Some(cl), Some(pose)) = (&self.play.level, self.play.camera(1.0)) {
+            d.game_renderer.atmosphere.settle(cl as &dyn SkyLevel, &sky_camera(&pose), &d.options);
+        }
+        if let Some(p) = self.play.player_ref() {
+            d.game_renderer.settle_view(p);
+            let held = day_time.map_or(String::new(), |t| format!(", the sky held at {t}"));
+            tracing::info!(
+                "the picture: the player's feet at {} {} {}, yaw {}, pitch {}{held}",
+                p.x,
+                p.y - p.height_offset as f64,
+                p.z,
+                p.y_rot,
+                p.x_rot
+            );
+        }
+        d.renderer.settle_fades();
+    }
+
+    /// A frame of the world held still, as under the Java harness's freeze: no ticks, and everything drawn as of the
+    /// last tick (partial tick 1). The light and the sections still catch up, as the harness let them before its
+    /// screenshots.
+    pub fn held_frame(&mut self) {
+        if let Some(cl) = &mut self.play.level {
+            cl.level.update_lights();
+        }
+        self.play.take_level_changes();
+        self.render(1.0);
+        self.count_frame();
+    }
+
     /// What a change of the options asks of the sound and the textures (Java's `Options.set` and `toggle` called
     /// them). The renderer's own settings are read from the options every frame ([`Drawing::sync_with`]).
     fn apply_option_changes(&mut self) {

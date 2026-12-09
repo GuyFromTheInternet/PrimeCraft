@@ -20,6 +20,9 @@ pub struct ClientConfig {
     /// Start at the title screen instead of opening `world` (`connect` still joins its server, from the connect
     /// screen). The game's command line sets it unless a world, a seed or a server is named.
     pub title_screen: bool,
+    /// The time of day an offscreen picture's sky is held at, as the Java harness's `time set` held it; `None` shows
+    /// the world's own clock. The command line's `--time` sets it.
+    pub hold_day_time: Option<i64>,
 }
 
 impl Default for ClientConfig {
@@ -38,6 +41,7 @@ impl Default for ClientConfig {
             connect: None,
             game_dir: None,
             title_screen: false,
+            hold_day_time: None,
         }
     }
 }

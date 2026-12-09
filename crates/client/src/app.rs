@@ -81,8 +81,13 @@ impl ApplicationHandler for App {
     }
 }
 
+/// The frames drawn of the held world before an offscreen picture is read: sections built on the workers and light
+/// still on their way land meanwhile, as the harness's screenshot waited for them.
+const HELD_FRAMES: usize = 10;
+
 /// Runs the game without a window for `seconds` of real time (and, unless it started at the title screen, until it has
-/// joined its server), then writes the last frame to `screenshot` as a PNG. The start of the harness's offscreen mode.
+/// joined its server), then holds the world still ([`Client::hold_for_picture`]) and writes its picture to
+/// `screenshot` as a PNG. The start of the harness's offscreen mode.
 pub fn run_offscreen(
     config: ClientConfig,
     launcher: ServerLauncher,
@@ -98,6 +103,12 @@ pub fn run_offscreen(
         }
         client.frame();
         std::thread::sleep(Duration::from_millis(5));
+    }
+    // The picture is of the world held still, as the Java harness took its screenshots: the same scene gives the same
+    // picture whatever the run's timing, and the Java game's picture of it (CLAUDE.md, "Comparing with the Java game").
+    client.hold_for_picture(config.hold_day_time);
+    for _ in 0..HELD_FRAMES {
+        client.held_frame();
     }
     let image = client.read_frame().expect("an offscreen client has a frame to read");
     std::fs::write(screenshot, pc_assets::encode_png(&image))?;
