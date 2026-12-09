@@ -385,9 +385,10 @@ impl Play {
         self.connection.as_ref().map(|c| c.link().clone())
     }
 
-    /// `isOnline`: a level is open (every level is the server's).
+    /// `isOnline`: a level is open, and it is another server's (`level.isClientSide`). The integrated server's level
+    /// is the player's own, as b1.7.3's singleplayer level was, so T opens no chat in singleplayer.
     pub fn is_online(&self) -> bool {
-        self.level.is_some()
+        self.level.is_some() && !self.singleplayer
     }
 
     // ---- The local player and the entities -------------------------------------------------------------------------

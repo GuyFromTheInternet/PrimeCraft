@@ -38,6 +38,7 @@ glam = { version = "0.30", features = ["bytemuck"] } # render-side math only; ga
 wgpu = "31"                                    # the GPU: Vulkan, DX12 or Metal (GL as a last resort)
 naga = { version = "31", features = ["wgsl-in"] } # tests: validates every WGSL program without a GPU (the naga wgpu 31 uses)
 winit = "0.30"                                 # windows and input
+arboard = { version = "3", default-features = false } # the system clipboard: text boxes paste with Ctrl+V, as Java read it through AWT
 pollster = "0.4"                               # blocks on wgpu's few async calls (adapter, device, readback)
 bytemuck = { version = "1", features = ["derive"] } # plain-old-data vertex and uniform structs
 png = "0.17"
