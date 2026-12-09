@@ -210,7 +210,7 @@ Closed at WP02's merge:
 | WP19 | screens and HUD | done (menus, settings, languages and packs split off as WP19b) |
 | WP19b | menus, settings, languages, packs | done (the game starts at the title screen) |
 | WP20 | audio | done |
-| WP21 | harness | wave 5 |
+| WP21 | harness | done (all 14 Java suites pass unchanged; its open questions are the renderer's: docs/reports/WP21.md) |
 | WP22 | stats and achievements | done (its three screens come with WP19) |
 | WP23 | Java's Math.sin and Math.cos | done |
 | WP24 | b1.7.3's light for exact runs | done |
