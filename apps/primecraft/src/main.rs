@@ -17,6 +17,10 @@
 //! the project folder keeps it in the project's `run/` (`pc_client::game_dir`); `--game-dir` chooses another. An
 //! `--offscreen` run keeps no files unless `--game-dir` is given: the agents' and the checks' smoke runs then never
 //! share a world or write into the player's folder.
+//!
+//! A game in a window starts the resource download thread, as b1.7.3 did: it fetches the sounds, records and music
+//! the sound folder (`assets/sounds/`, or `$PRIMECRAFT_SOUNDS`) lacks from Mojang's asset store, and the game plays each
+//! as it arrives (`pc_audio::BackgroundDownloader`). Without a network it plays what the folder holds.
 
 use anyhow::{Context, Result, bail};
 use mimalloc::MiMalloc;
@@ -89,6 +93,8 @@ fn parse_args() -> Result<Args> {
             other => bail!("unknown argument {other} (try --help)"),
         }
     }
+    // The windowed game fetches the sounds its sound folder lacks, as b1.7.3 did at start.
+    args.config.download_resources = args.offscreen.is_none();
     // A window starts at the title screen unless a world or a server is named; an offscreen run opens a world.
     args.config.title_screen = args.title_screen || (args.offscreen.is_none() && !args.world_named);
     if args.offscreen.is_none() || args.game_dir.is_some() {

@@ -23,6 +23,10 @@ pub struct ClientConfig {
     /// The time of day an offscreen picture's sky is held at, as the Java harness's `time set` held it; `None` shows
     /// the world's own clock. The command line's `--time` sets it.
     pub hold_day_time: Option<i64>,
+    /// Starts the resource download thread (`pc_audio::BackgroundDownloader`), which fetches the sounds the sound
+    /// folder lacks. The game's window turns it on; tests, offscreen runs and the harness leave it off, as the Java
+    /// harness never started it.
+    pub download_resources: bool,
 }
 
 impl Default for ClientConfig {
@@ -42,6 +46,7 @@ impl Default for ClientConfig {
             game_dir: None,
             title_screen: false,
             hold_day_time: None,
+            download_resources: false,
         }
     }
 }

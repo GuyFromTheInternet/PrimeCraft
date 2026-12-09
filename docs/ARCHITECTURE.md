@@ -8,9 +8,6 @@ sky, weather, Konsent structure, Russian and test harness. The engine underneath
   between the two both ways.
 - **A new engine.** A server and a client in separate crates, with singleplayer running the server in-process. Work
   spread over cores where b1.7.3 did everything on one thread. wgpu in place of OpenGL. No garbage collector.
-- **No Mojang assets.** No textures, sounds or fonts from Minecraft are in this repository or downloaded by it.
-  Missing textures are drawn from generated placeholders, and missing sounds are silent. A player can drop in their
-  own files (`assets/pack/README.md`).
 
 The Java PrimeCraft is the reference for every behaviour: `D:\Downoloads\MinecraftMod\minecraft\src` (client, with
 PrimeCraft's changes) and `D:\Downoloads\MinecraftMod\minecraft_server\src` (the untouched b1.7.3 server).
@@ -31,7 +28,7 @@ pc-core        Java-exact numbers and randomness, Mth, directions, positions, AA
  ├─ pc-platform  the window, keyboard and mouse (winit)
  ├─ pc-assets    the asset folder: shaders, language files, sky data, the user's textures, placeholders
  ├─ pc-render    everything drawn, on wgpu (depends on pc-world and pc-assets)
- └─ pc-audio     sound: the user's files, or silence
+ └─ pc-audio     sound: the files of the sound folder, or silence
 pc-harness     the test harness: scripted client and server, assertions, screenshots
 
 apps/primecraft          the game: pc-client plus an integrated pc-server
@@ -87,6 +84,9 @@ smoke runs never share a world or fill the player's folder.
 - **Integrated server:** the tick loop, 20 ticks a second.
 - **Worker pools (rayon):** terrain noise, section meshing, initial light, chunk compression.
 - **Storage IO thread:** reads and writes region files.
+- **Sound:** the "Sound" thread decodes and feeds music and records (b1.7.3's streaming thread), and the device's
+  callback mixes. The resource download thread fetches the sounds the sound folder lacks, at start (b1.7.3's
+  `BackgroundDownloader`).
 
 **The dedicated server:** the tick loop, a console thread, network threads and the same worker pools.
 
@@ -167,9 +167,9 @@ needed OpenGL 4.6, so it never ran on a Mac; this one can.
 - language files;
 - the night sky's data, which is PrimeCraft's own, made from CC-licensed catalogues and photographs (credited in
   `assets/sky/CREDITS.txt` once WP15 copies it in);
-- textures that are PrimeCraft's own, if any.
-
-It never holds Mojang's textures, sounds or fonts.
+- textures that are PrimeCraft's own, if any;
+- `sounds/`: the sounds, records and music, laid out as the Java game's `resources` folder (`sound/`, `newsound/`,
+  `streaming/`, `music/`, `newmusic/`), byte for byte the files b1.7.3's launcher put there.
 
 - **Textures** are named by their path in the Java game's resources:
   - `textures/blocks/stone` for PrimeCraft's split textures;
@@ -183,7 +183,11 @@ It never holds Mojang's textures, sounds or fonts.
   3. a placeholder generated from the name, so the game runs complete without any.
 - **The font** is the user's font texture if present. Otherwise it is a built-in placeholder with the same metrics
   (WP19).
-- **Sounds** are the user's files if present, otherwise silence (WP20).
+- **Sounds** are the files in `sounds/`, or in the folder `PRIMECRAFT_SOUNDS` names (WP20). A game in a window starts
+  the resource download thread (`pc_audio::BackgroundDownloader`), as b1.7.3 did. It reads Mojang's `pre-1.6` asset
+  index, the listing of the resource bucket b1.7.3 fetched from, which is gone. It downloads what the folder lacks,
+  effects first, and the game plays each file as it arrives. Without a network, the game uses the files already in the
+  folder.
 
 ## Optimisation
 

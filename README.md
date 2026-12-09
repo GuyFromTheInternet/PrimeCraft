@@ -8,9 +8,6 @@ engine:
 - wgpu (Vulkan, DirectX 12 or Metal) in place of OpenGL;
 - worlds generated bit for bit as b1.7.3 generates them, and saves that move between this and the Java game both ways.
 
-It ships no Mojang textures, sounds or fonts. Missing textures are drawn from generated placeholders, and you can use
-your own (`assets/pack/README.md`).
-
 **Status:** the game starts its integrated server, joins it, and draws PrimeCraft's sky at the server's time: the sun,
 the moon, the stars, the clouds. Terrain, entities and play are being ported in work packages
 (`docs/WORK_PACKAGES.md`), and `docs/reports/` says what each finished package delivered.
@@ -33,7 +30,7 @@ fullscreen.
 - `crates/`: the libraries, from `pc-core` (Java-exact numbers) up to `pc-client` and `pc-server`
   (`docs/ARCHITECTURE.md`).
 - `apps/`: the two executables.
-- `assets/`: shaders, language files and data. No Mojang assets.
+- `assets/`: shaders, language files, data, and the sounds in `sounds/`.
 - `tools/`: the port map generator, and the Java programs that produce the reference data for parity tests.
 - `docs/`: architecture, porting rules, work packages, and the port map of all 722 Java files.
 

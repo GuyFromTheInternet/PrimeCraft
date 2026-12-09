@@ -104,8 +104,12 @@ RULES = [
     (r"net/minecraft/isom/\w+", "-", "-", None, "drop", "-", "the isometric preview applet, not part of the game"),
     (r"util/(IntHashMap|LongHashMap)", "-", "-", None, "replace", "WP02",
      "std HashMap with a fast hasher, or pc_world::chunk::ChunkMap for chunks"),
-    (r"net/minecraft/client/(BackgroundDownloader|StopGameException|MemoryTracker|CrashInfoPanel)", "-", "-", None,
-     "drop", "-", "downloads Mojang's resources / Java or GL plumbing with no Rust counterpart"),
+    (r"net/minecraft/client/BackgroundDownloader", "pc-audio", "!pc_audio::background_downloader", None, "redesign",
+     "WP20", "the resource bucket is gone: lists Mojang's pre-1.6 asset index instead, in the bucket's key order, and "
+     "fetches only the five folders the game plays; files land under a temporary name and are renamed once whole; "
+     "the game thread takes them from a channel (Client::add_downloaded_sounds); loadAll without a listing"),
+    (r"net/minecraft/client/(StopGameException|MemoryTracker|CrashInfoPanel)", "-", "-", None,
+     "drop", "-", "Java or GL plumbing with no Rust counterpart"),
     (r"net/minecraft/client/renderer/(HttpTexture|HttpTextureProcessor|MobSkinTextureProcessor)", "-", "-", None,
      "drop", "-", "downloaded skins and capes from Mojang's servers"),
     (r"net/minecraft/client/renderer/terrain/TileCopies", "-", "-", None, "drop", "WP14",

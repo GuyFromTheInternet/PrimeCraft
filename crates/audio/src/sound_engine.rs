@@ -236,26 +236,36 @@ impl SoundEngine {
         self.songs.add(name, path)
     }
 
+    /// `Minecraft.fileDownloaded`: adds a file named by its path in the sound folder, such as
+    /// `newsound/step/grass1.ogg`, to the effects, the records or the music by its first folder. False for a file
+    /// the game does not play, or whose name it cannot use.
+    pub fn file_downloaded(&mut self, name: &str, path: impl Into<Arc<Path>>) -> bool {
+        let Some((category, name)) = sound_folder::category(name) else {
+            // The Java game threw on a file at the top, and ignored any other folder.
+            if !name.contains('/') {
+                tracing::debug!("failed to add {name}");
+            }
+            return false;
+        };
+        let result = match category {
+            Category::Sound => self.add(name, path),
+            Category::Streaming => self.add_streaming(name, path),
+            Category::Music => self.add_music(name, path),
+        };
+        if let Err(e) = &result {
+            tracing::debug!("failed to add {name}: {e}");
+        }
+        result.is_ok()
+    }
+
     /// Adds every sound file in `dir`, laid out as the Java game's `resources` folder (`newsound/`, `sound/`,
-    /// `streaming/`, `music/`, `newmusic/`), in the order the Java game added them. Returns how many were added.
+    /// `streaming/`, `music/`, `newmusic/`), in the order the Java game added them (`loadAll`). Returns how many were
+    /// added.
     pub fn load_folder(&mut self, dir: &Path) -> usize {
         let mut added = 0;
         for (name, path) in sound_folder::list(dir) {
-            let Some((category, name)) = sound_folder::category(&name) else {
-                // The Java game threw on a file at the top, and ignored any other folder.
-                if !name.contains('/') {
-                    tracing::debug!("failed to add {name}");
-                }
-                continue;
-            };
-            let result = match category {
-                Category::Sound => self.add(name, path),
-                Category::Streaming => self.add_streaming(name, path),
-                Category::Music => self.add_music(name, path),
-            };
-            match result {
-                Ok(_) => added += 1,
-                Err(e) => tracing::debug!("failed to add {name}: {e}"),
+            if self.file_downloaded(&name, path) {
+                added += 1;
             }
         }
         if added == 0 {

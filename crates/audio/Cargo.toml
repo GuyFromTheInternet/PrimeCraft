@@ -1,6 +1,6 @@
 [package]
 name = "pc-audio"
-description = "Sound playback. Ships no sounds: plays the user's own files when present, else stays silent."
+description = "Sound playback. Plays the sound files it finds in the sound folder, else stays silent."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,6 +14,8 @@ crossbeam-channel.workspace = true
 cpal.workspace = true
 lewton.workspace = true
 hound.workspace = true
+ureq.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true
