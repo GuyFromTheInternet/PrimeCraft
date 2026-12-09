@@ -442,7 +442,7 @@ impl Play {
     }
 
     /// Runs `f` with the game mode's context: the link, the level and the player taken out of it.
-    fn with_game_mode<R>(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx) -> R) -> Option<R> {
+    pub fn with_game_mode<R>(&mut self, f: impl FnOnce(&mut MultiPlayerGameMode, &mut Ctx) -> R) -> Option<R> {
         let link = self.link();
         let mut game_mode = self.game_mode.take()?;
         let r = self.with_player(|player, cl| {

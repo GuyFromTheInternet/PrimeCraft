@@ -79,12 +79,11 @@ impl SteppedServer {
     }
 
     /// One server tick. A frozen world's server runs paused: it reads packets, sends changes and tracks entities, but
-    /// its levels stand still. Chunks the background has made are taken in either way.
-    pub fn tick(&self, frozen: bool, client_paused: bool, mob_spawning: bool) {
+    /// its levels stand still. Chunks the background has made are taken in either way. (The harness's `spawning` has
+    /// nothing to switch yet: the server spawns no mobs until WP11b's `MobSpawner` is in.)
+    pub fn tick(&self, frozen: bool, client_paused: bool) {
         let Some(mut s) = self.get() else { return };
         s.paused = frozen || client_paused;
-        s.options.spawn_monsters = mob_spawning;
-        s.options.spawn_animals = mob_spawning;
         s.tick();
         if s.paused {
             for level in &mut s.levels {

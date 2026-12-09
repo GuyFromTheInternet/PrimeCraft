@@ -594,6 +594,56 @@ impl Client {
         }
     }
 
+    /// `handleMouseClick(button)`, as a click in play makes it: for the test harness's `click`.
+    pub fn click(&mut self, button: i32) {
+        self.play.handle_mouse_click(button, &mut self.drawing);
+    }
+
+    /// `settleView()`, for the test harness's pictures: the held item fully raised and every section faded in, as
+    /// after standing still for a while. (The vignette of an offscreen frame is drawn settled already.)
+    pub fn settle_view(&mut self) {
+        if let Some(p) = self.play.player_ref() {
+            self.drawing.game_renderer.settle_view(p);
+        }
+        self.drawing.renderer.settle_fades();
+    }
+
+    /// Builds the level's dirty sections round the camera until `deadline`, those in view only or all of them; for the
+    /// test harness's settling. Returns how many are left.
+    pub fn rebuild_dirty_chunks(&mut self, deadline: Instant, visible_only: bool) -> usize {
+        let (Some(cl), Some(pose)) = (&self.play.level, self.play.camera(1.0)) else { return 0 };
+        let camera =
+            pc_render::level_renderer::TerrainCamera { pos: [pose.x, pose.y, pose.z], at: [pose.x, pose.y, pose.z] };
+        self.drawing.renderer.rebuild_dirty_chunks(&cl.level, &camera, deadline, visible_only);
+        self.drawing.renderer.count_dirty_chunks(visible_only)
+    }
+
+    /// The particles, with the level, the block atlas and how blocks are drawn: for the test harness's questions about
+    /// chips and the wind.
+    pub fn with_particles<R>(
+        &mut self,
+        f: impl FnOnce(
+            &mut ParticleEngine,
+            &pc_world::level::Level,
+            &pc_render::texture::TextureAtlas,
+            pc_render::terrain::block_renderer::MeshSettings,
+        ) -> R,
+    ) -> Option<R> {
+        let cl = self.play.level.as_ref()?;
+        let particles = self.play.particles.as_mut()?;
+        let atlas = self.drawing.textures.get_block_atlas();
+        let mesh = self.drawing.renderer.options().mesh_settings();
+        Some(f(particles, &cl.level, atlas, mesh))
+    }
+
+    /// Brings the sky's easing straight to the weather now, as a frozen tick does (for the test harness's `freeze`).
+    pub fn settle_atmosphere(&mut self) {
+        let d = &mut self.drawing;
+        let (Some(cl), Some(pose)) = (&self.play.level, self.play.camera(1.0)) else { return };
+        let camera = sky_camera(&pose);
+        d.game_renderer.atmosphere.settle(cl as &dyn SkyLevel, &camera, &d.options);
+    }
+
     /// What draws the frame, for the test harness: the renderers, the textures and the sky.
     pub fn drawing(&self) -> &Drawing {
         &self.drawing

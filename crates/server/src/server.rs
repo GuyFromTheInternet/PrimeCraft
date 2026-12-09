@@ -391,10 +391,8 @@ impl MinecraftServer {
                 level.level.lightning_flash -= 1;
             }
             level.level.tick_entities();
-            // WP11: the options' spawning (both on for singleplayer) lets the test harness turn mobs off, as its
-            // `setSpawnSettings(false, false)` did.
-            level.level.spawn_enemies = self.options.difficulty > 0 && self.options.spawn_monsters;
-            level.level.spawn_friendlies = self.options.spawn_animals;
+            level.level.spawn_enemies = self.options.difficulty > 0;
+            level.level.spawn_friendlies = true;
             level.tick(storage);
             // b1.7.3's single-player game lit the world as it drew it; the server lights it all each tick.
             while level.level.update_lights() {}

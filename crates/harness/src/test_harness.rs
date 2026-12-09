@@ -16,12 +16,15 @@ use parking_lot::Mutex;
 use pc_client::Client;
 use pc_core::EntityId;
 use pc_protocol::WorldSettings;
+use pc_server::server_player::ServerPlayer;
 use pc_world::dimension::DimensionKind;
 use pc_world::dimension::flat::FlatLayers;
-use pc_world::entity::Entity;
+use pc_world::entity::{Entity, EntityKind};
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -163,6 +166,56 @@ pub struct TestHarness {
     camera_detached: bool,
     /// The terrain's chunk builds: this second's so far, the last whole second's, and when this second began.
     chunk_updates: (u32, u32, Instant),
+    /// The block the harness digs, shared with the client's dig hook.
+    mining: Rc<RefCell<Mining>>,
+}
+
+/// The harness's dig: the block and face, ticks dug, and ticks left before it holds (-1: until it breaks).
+#[derive(Default)]
+pub struct Mining {
+    target: Option<[i32; 4]>,
+    ticks: i32,
+    left: i32,
+}
+
+/// `tickMining()`: called by the game each tick in place of reading the attack button; true while the harness digs.
+fn tick_mining(
+    state: &RefCell<Mining>,
+    play: &mut pc_client::game::play::Play,
+    frame: &mut dyn pc_client::game::play::TickFrame,
+) -> bool {
+    let mut m = state.borrow_mut();
+    let Some([x, y, z, face]) = m.target else { return false };
+    if play.level.is_none() || play.player.is_none() || play.screen.is_some() {
+        m.target = None;
+        if let Some(gm) = &mut play.game_mode {
+            gm.stop_destroy_block();
+        }
+        return false;
+    }
+    if play.level.as_ref().is_some_and(|cl| cl.level.get_tile(x, y, z) == 0) {
+        m.target = None;
+        if let Some(gm) = &mut play.game_mode {
+            gm.stop_destroy_block();
+        }
+        return true;
+    }
+    if m.left == 0 {
+        return true;
+    }
+    play.with_game_mode(|gm, ctx| gm.continue_destroy_block(ctx, x, y, z, face));
+    let ctx = frame.particle_context();
+    if let (Some(cl), Some(particles), Some(atlas)) = (&play.level, &mut play.particles, ctx.block_atlas) {
+        particles.crack(&cl.level, atlas, ctx.mesh, x, y, z, face, None);
+    }
+    m.ticks += 1;
+    if m.ticks % 5 == 0 {
+        play.with_player(|p, _| p.swing());
+    }
+    if m.left > 0 {
+        m.left -= 1;
+    }
+    true
 }
 
 impl TestHarness {
@@ -203,6 +256,7 @@ impl TestHarness {
             offscreen,
             camera_detached: false,
             chunk_updates: (0, 0, Instant::now()),
+            mining: Rc::new(RefCell::new(Mining::default())),
         }
     }
 
@@ -266,10 +320,18 @@ impl TestHarness {
         let frozen = self.is_world_frozen();
         self.client.play.frozen = frozen;
         self.client.tick();
-        self.server.tick(frozen, self.client.play.pause, self.mob_spawning);
+        self.server.tick(frozen, self.client.play.pause);
         if frozen {
             // b1.7.3's renderer made every chunk it drew, frozen or not; a still player asks the server for none.
             self.server.send_all_chunks();
+            // Digging went on in a frozen world: the single-player game timed it on the client, in its game mode's
+            // tick. The server times it in its player's tick, which a paused server skips; so that tick's dig timer
+            // runs here.
+            let _ = self.with_server_player(|sp, level| {
+                let mut gm = std::mem::take(&mut sp.game_mode);
+                gm.tick(sp, level);
+                sp.game_mode = gm;
+            });
         }
         self.on_tick();
     }
@@ -547,6 +609,8 @@ impl TestHarness {
 
     /// Puts everything back as the harness started.
     pub fn reset(&mut self) -> HResult<()> {
+        self.stop_mining();
+        self.client.play.with_player(|p, _| p.release_all_keys());
         self.mouse_override = false;
         self.clouds_hidden = false;
         self.client.drawing_mut().game_renderer.atmosphere.clear_forced();
@@ -702,6 +766,321 @@ impl TestHarness {
         self.client.play.with_player(|p, _| teleport(p, x, feet_y, z, yaw, pitch));
         self.exchange();
         Ok(())
+    }
+
+    /// Runs `f` on the server's level the player is in, with its chunk cache and players.
+    pub fn with_server_level_full<R>(
+        &self,
+        f: impl FnOnce(&mut pc_server::server_level::ServerLevel) -> R,
+    ) -> HResult<R> {
+        self.require_level()?;
+        let mut s = self.server.get().ok_or_else(|| HarnessException::new("No world is loaded; use 'world new'"))?;
+        let i = self.level_index_of(&s);
+        Ok(f(&mut s.levels[i]))
+    }
+
+    /// Runs `f` on the server's player, taken out of its level for the time, with the level.
+    pub fn with_server_player<R>(
+        &self,
+        f: impl FnOnce(&mut ServerPlayer, &mut pc_world::level::Level) -> R,
+    ) -> HResult<R> {
+        let id = self.player_id()?;
+        self.with_server_level(|l| {
+            let mut e = l.entities.take(id)?;
+            let r = e.downcast_mut::<ServerPlayer>().map(|sp| f(sp, l));
+            l.entities.put_back(e);
+            r
+        })?
+        .ok_or_else(|| HarnessException::new("There is no player"))
+    }
+
+    /// Runs `f` on an entity of the server's level (taken out of it for the time) with the level.
+    pub fn with_server_entity<R>(
+        &self,
+        id: EntityId,
+        f: impl FnOnce(&mut dyn Entity, &mut pc_world::level::Level) -> R,
+    ) -> HResult<R> {
+        self.with_server_level(|l| {
+            if l.entities.get(id).is_some() {
+                return l.with_entity(id, f);
+            }
+            // A bolt of lightning lives outside the arena.
+            let i = l.level_entities.iter().position(|e| e.base().id == id)?;
+            let mut e = l.level_entities.remove(i);
+            let r = f(&mut *e, l);
+            l.level_entities.insert(i, e);
+            Some(r)
+        })?
+        .ok_or_else(|| HarnessException(format!("No entity #{} in this world", id.0)))
+    }
+
+    /// Reads an entity: the player the harness drives as its client has it (its place is the client's to say), any
+    /// other as the server has it.
+    pub fn read_entity<R>(&mut self, id: EntityId, f: impl FnOnce(&dyn Entity) -> R) -> HResult<R> {
+        if self.client.play.player == Some(id) {
+            return self
+                .client
+                .play
+                .player_ref()
+                .map(|p| f(p))
+                .ok_or_else(|| HarnessException::new("There is no player"));
+        }
+        self.with_server_entity(id, |e, _| f(e))
+    }
+
+    /// Changes an entity on both sides: the server's, and the client's copy of it, so a picture shows it at once.
+    pub fn with_both(&mut self, id: EntityId, mut f: impl FnMut(&mut dyn Entity)) -> HResult<()> {
+        self.with_server_entity(id, |e, _| f(e))?;
+        self.client.play.with_entity(id, |e, _| f(e));
+        Ok(())
+    }
+
+    /// `describe(e)` for an entity of the world.
+    pub fn describe_entity(&mut self, id: EntityId) -> HResult<String> {
+        let local = self.client.play.player == Some(id);
+        self.read_entity(id, |e| crate::entity_commands::describe(e, local))
+    }
+
+    /// Every entity of the server's level the player is in, then its level entities (lightning): id, kind, place.
+    pub fn all_entities(&mut self) -> HResult<Vec<(EntityId, EntityKind, [f64; 3])>> {
+        let player = self.player_id()?;
+        let mut all = self.with_server_level(|l| {
+            let mut all = Vec::new();
+            for &id in &l.entities.order {
+                if let Some(e) = l.entities.get(id) {
+                    let b = e.base();
+                    all.push((id, e.kind(), [b.x, b.y, b.z]));
+                }
+            }
+            for e in &l.level_entities {
+                let b = e.base();
+                if !all.iter().any(|(i, _, _)| *i == b.id) {
+                    all.push((b.id, e.kind(), [b.x, b.y, b.z]));
+                }
+            }
+            all
+        })?;
+        // The player's place is the client's.
+        if let Some(p) = self.client.play.player_ref() {
+            for entry in all.iter_mut().filter(|e| e.0 == player) {
+                entry.2 = [p.x, p.y, p.z];
+            }
+        }
+        Ok(all)
+    }
+
+    /// Finds an entity from a reference: its id, @player, @camera or @target (the entity under the crosshair).
+    /// Variables are already substituted, so $last works too.
+    pub fn entity(&mut self, r: &str) -> HResult<EntityId> {
+        self.require_level()?;
+        let lower = r.to_lowercase();
+        if lower == "@player" || lower == "player" {
+            return self.player_id();
+        }
+        if lower == "@camera" {
+            if !self.camera_detached {
+                return Err(HarnessException::new("The camera is the player's own view; use 'camera set' first"));
+            }
+            return Err(HarnessException::new("The free camera is not an entity of the world here; 'camera' moves it"));
+        }
+        if lower == "@target" {
+            return match self.client.play.hit_result {
+                Some(pc_core::phys::HitResult::Entity { entity, .. }) => Ok(entity),
+                _ => Err(HarnessException::new("The crosshair is not on an entity")),
+            };
+        }
+        let digits = lower.strip_prefix('#').unwrap_or(&lower);
+        let Some(id) = crate::args::parse_java_int(digits) else {
+            return Err(HarnessException(format!(
+                "Bad entity reference '{r}': use an id, $variable, @player, @camera or @target"
+            )));
+        };
+        let id = EntityId(id);
+        if self.all_entities()?.iter().any(|(e, _, _)| *e == id) {
+            return Ok(id);
+        }
+        Err(HarnessException(format!("No entity #{} in this world", id.0)))
+    }
+
+    /// Removes an entity from the server's level (`remove()`); the client hears of it.
+    pub fn remove_entity(&mut self, id: EntityId) -> HResult<()> {
+        self.with_server_entity(id, |e, level| e.remove(level))
+    }
+
+    /// Holds an entity where it is now.
+    pub fn pin_entity(&mut self, id: EntityId) {
+        if let Ok(pose) = self.read_entity(id, Pose::of) {
+            self.pin(id, pose);
+        }
+    }
+
+    /// Keeps a pinned entity where it now is.
+    pub fn repin_entity(&mut self, id: EntityId) {
+        if self.is_pinned(id)
+            && let Ok(pose) = self.read_entity(id, Pose::of)
+        {
+            self.repin(id, pose);
+        }
+    }
+
+    /// The dimension the player is in.
+    pub fn player_dimension(&self) -> HResult<i32> {
+        self.player_id()?;
+        Ok(self.server.get().and_then(|s| s.connections.iter().find(|c| !c.gone).map(|c| c.dimension)).unwrap_or(0))
+    }
+
+    /// Travels to the Nether or back (`toggleDimension`).
+    pub fn toggle_dimension(&mut self) -> HResult<()> {
+        Err(HarnessException::new("The Nether needs WP11's server, which is not merged yet"))
+    }
+
+    /// The difficulty on the server's levels, as the options' was on b1.7.3's level.
+    pub fn set_difficulty(&mut self, d: i32) {
+        if let Some(mut s) = self.server.get() {
+            s.options.difficulty = d;
+            for level in &mut s.levels {
+                level.level.difficulty = d;
+            }
+        }
+    }
+
+    /// The server's inventory and health of the player, copied to the client's player at once, as the server's
+    /// menu and health packets would bring them (a frozen server sends neither).
+    pub fn sync_player_inventory(&mut self) -> HResult<()> {
+        let (items, armor, selected, health) = self.with_server_player(|sp, _| {
+            let inv = &sp.player.inventory;
+            (inv.items.clone(), inv.armor.clone(), inv.selected, sp.health)
+        })?;
+        self.client.play.with_player(|p, _| {
+            use pc_world::entity::player::Player;
+            let inv = &mut p.player_mut().inventory;
+            inv.items = items;
+            inv.armor = armor;
+            inv.selected = selected;
+            p.health = health;
+        });
+        Ok(())
+    }
+
+    /// Respawns a dead player: its client asks, the server sends it back, and the client is placed again.
+    pub fn respawn_player(&mut self) -> HResult<()> {
+        self.client.play.with_player(|p, cl| pc_world::entity::player::Player::respawn(p, &mut cl.level));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        loop {
+            self.exchange();
+            let alive = self.client.play.player_ref().is_some_and(|p| p.health > 0);
+            let placed = self.client.play.connection.as_ref().is_some_and(|c| c.is_started());
+            if alive && placed && self.player_chunk_loaded() {
+                return Ok(());
+            }
+            if Instant::now() > deadline {
+                return Err(HarnessException::new("The player did not come back to life"));
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+    }
+
+    /// The player swings its arm: the client's, which tells the server and so the others.
+    pub fn swing_player(&mut self) -> HResult<()> {
+        self.player_id()?;
+        self.client.play.with_player(|p, _| p.swing());
+        Ok(())
+    }
+
+    // ---------------------------------------------------------------- pictures
+
+    /// The frame just drawn, without making it the last image (`@last`).
+    pub fn peek_frame(&mut self) -> HResult<pc_assets::RgbaImage> {
+        match self.client.read_frame() {
+            Some(image) => Ok(crate::images::opaque(image)),
+            None => Err(HarnessException::new(
+                "This window's frames cannot be read back; take pictures with the offscreen target (--window hidden)",
+            )),
+        }
+    }
+
+    /// The frame just drawn, which becomes the last image. Only valid at the end of a frame, when commands run.
+    pub fn read_frame(&mut self) -> HResult<pc_assets::RgbaImage> {
+        let image = self.peek_frame()?;
+        self.last_image = Some(image.clone());
+        Ok(image)
+    }
+
+    /// A file for output, under the output folder; refuses names that would leave it.
+    pub fn output_file(&self, name: &str, extension: &str) -> HResult<PathBuf> {
+        let mut clean = name.replace('\\', "/");
+        let allowed = |c: char| c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '/' | '-');
+        if clean.is_empty()
+            || clean.starts_with('/')
+            || clean.contains("..")
+            || clean.contains(':')
+            || !clean.chars().all(allowed)
+        {
+            return Err(HarnessException(format!(
+                "Output names may use letters, digits, '_', '-', '.' and '/' only, and stay inside the output folder: {name}"
+            )));
+        }
+        if !clean.to_lowercase().ends_with(extension) {
+            clean.push_str(extension);
+        }
+        Ok(self.config.out_dir.join(clean))
+    }
+
+    /// A file to read: absolute, or relative to the output folder.
+    pub fn input_file(&self, name: &str) -> PathBuf {
+        let f = PathBuf::from(name);
+        if f.is_absolute() {
+            return f;
+        }
+        let f = self.config.out_dir.join(name);
+        if !f.exists() && !name.to_lowercase().ends_with(".png") {
+            return self.config.out_dir.join(format!("{name}.png"));
+        }
+        f
+    }
+
+    // ---------------------------------------------------------------- mining
+
+    /// Digs a block as if the attack button were held on it: until it breaks, or for a number of ticks after which
+    /// the dig is held (the crack stays) until mining is resumed or stopped. Resuming on the same block keeps its
+    /// progress.
+    pub fn start_mining(&mut self, x: i32, y: i32, z: i32, face: i32, for_ticks: i32) {
+        let same = self.mining.borrow().target.is_some_and(|m| m[..3] == [x, y, z]);
+        {
+            let mut m = self.mining.borrow_mut();
+            m.target = Some([x, y, z, face]);
+            m.left = for_ticks;
+        }
+        if !same {
+            self.mining.borrow_mut().ticks = 0;
+            self.client.play.with_player(|p, _| p.swing());
+            self.client.play.with_game_mode(|gm, ctx| gm.start_destroy_block(ctx, x, y, z, face));
+        }
+        let state = self.mining.clone();
+        self.client.play.dig_hook = Some(Box::new(move |play, frame| tick_mining(&state, play, frame)));
+    }
+
+    pub fn is_mining(&self) -> bool {
+        self.mining.borrow().target.is_some()
+    }
+
+    /// The block being dug, and the face it is dug from.
+    pub fn mining_target(&self) -> Option<[i32; 4]> {
+        self.mining.borrow().target
+    }
+
+    /// Whether a timed dig has used up its ticks and is holding its progress.
+    pub fn is_mining_held(&self) -> bool {
+        let m = self.mining.borrow();
+        m.target.is_some() && m.left == 0
+    }
+
+    pub fn stop_mining(&mut self) {
+        if self.mining.borrow_mut().target.take().is_some()
+            && let Some(gm) = &mut self.client.play.game_mode
+        {
+            gm.stop_destroy_block();
+        }
     }
 
     pub fn origin(&self) -> [i32; 3] {
