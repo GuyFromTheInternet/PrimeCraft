@@ -379,9 +379,7 @@ struct PipelineKey {
 impl SnowGpu {
     fn new(rs: &mut RenderSystem, assets: &Assets) -> Result<Self, GpuError> {
         let device = rs.device.clone();
-        // OpenGL's depth where the device can (crate::gpu::GL_DEPTH), as the core programs have it.
-        let flags: &[&str] = if crate::gpu::gl_depth(&device) { &["GL_DEPTH"] } else { &[] };
-        let source = pc_assets::shader_source::ShaderSource::load(assets, "weather/snow.wgsl", flags)?;
+        let source = pc_assets::shader_source::ShaderSource::load(assets, "weather/snow.wgsl", &[])?;
         let module = compile_shader(&device, "weather/snow.wgsl", &source)?;
         let snow_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("snow uniforms"),
@@ -494,24 +492,16 @@ impl SnowGpu {
             }),
         ];
         let targets = if key.glow.is_some() { &targets[..] } else { &targets[..1] };
-        // Into the scene target (the one with a glow buffer), drawn upside down as OpenGL's window had it (core.wgsl's
-        // toWgpuClip). The flakes are not culled, so which way round they turn does not matter.
-        let constants: &[(&str, f64)] = if key.glow.is_some() { &[("glWindow", 1.0)] } else { &[] };
-        let compilation_options = wgpu::PipelineCompilationOptions { constants, ..Default::default() };
         let pipeline = self.device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("weather/snow.wgsl"),
             layout: Some(&self.layout),
             vertex: wgpu::VertexState {
                 module: &self.module,
                 entry_point: Some("vs_main"),
-                compilation_options: compilation_options.clone(),
+                compilation_options: Default::default(),
                 buffers: &[],
             },
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                unclipped_depth: crate::gpu::gl_depth(&self.device),
-                ..Default::default()
-            },
+            primitive: wgpu::PrimitiveState { topology: wgpu::PrimitiveTopology::TriangleStrip, ..Default::default() },
             depth_stencil: key.depth.map(|format| wgpu::DepthStencilState {
                 format,
                 depth_write_enabled: Some(false),
@@ -523,7 +513,7 @@ impl SnowGpu {
             fragment: Some(wgpu::FragmentState {
                 module: &self.module,
                 entry_point: Some("fs_main"),
-                compilation_options,
+                compilation_options: Default::default(),
                 targets,
             }),
             multiview_mask: None,
@@ -588,8 +578,7 @@ impl SnowGpu {
         if width == 0 || height == 0 {
             return;
         }
-        let near = crate::gpu::depth_range_near(&self.device);
-        pass.set_viewport(x as f32, y as f32, width as f32, height as f32, near, 1.0);
+        pass.set_viewport(x as f32, y as f32, width as f32, height as f32, 0.0, 1.0);
         pass.set_pipeline(&pipeline);
         pass.set_bind_group(0, &frame_group, &[]);
         pass.set_bind_group(1, &self.uniform_group, &[offset as u32]);

@@ -1,8 +1,7 @@
 // Puts the frame together (Java: post/composite.fsh, SceneTarget.java): the world's picture as it was drawn, with the
 // bloom laid over it the way light falls on things, brightening the dark far more than the bright and never going past
 // white; and a dither of less than one step of the screen's 256, so the smooth gradients of the sky and the fog do not
-// break into bands. The scene and its bloom are drawn upside down, as OpenGL's window had them (core.wgsl's
-// toWgpuClip); this turns them the right way up.
+// break into bands.
 #include "fullscreen.wgsl"
 
 struct Composite {
@@ -23,11 +22,10 @@ fn vs_main(@builtin(vertex_index) index: u32) -> FullscreenOut {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> @location(0) vec4<f32> {
-    let row = i32(composite.params.y) - 1 - i32(in.position.y);
-    var c = clamp(textureLoad(scene, vec2<i32>(i32(in.position.x), row), 0).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
+    var c = clamp(textureLoad(scene, vec2<i32>(in.position.xy), 0).rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     let strength = composite.params.x;
     if (strength > 0.0) {
-        let glow = textureSampleLevel(bloom, bloomSampler, vec2<f32>(in.uv.x, 1.0 - in.uv.y), 0.0).rgb * strength;
+        let glow = textureSampleLevel(bloom, bloomSampler, in.uv, 0.0).rgb * strength;
         c = 1.0 - (1.0 - c) * exp(-glow);
     }
 

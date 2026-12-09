@@ -25,9 +25,8 @@ fn validate(assets: &Assets, file: &str, flags: &[&str]) -> Result<naga::Module,
         let at = place(e.labels().next().map(|(span, _)| span));
         format!("{name} does not parse{at}:\n{}", e.emit_to_string(&source.text))
     })?;
-    // GL_DEPTH's programs clip by clip distances, which wgpu allows where the device has them (pc_render::gpu::GL_DEPTH).
-    let capabilities = naga::valid::Capabilities::default() | naga::valid::Capabilities::CLIP_DISTANCES;
-    let mut validator = naga::valid::Validator::new(naga::valid::ValidationFlags::all(), capabilities);
+    let mut validator =
+        naga::valid::Validator::new(naga::valid::ValidationFlags::all(), naga::valid::Capabilities::default());
     validator.validate(&module).map_err(|e| {
         let at = place(e.spans().next().map(|(span, _)| *span));
         format!("{name} is not valid{at}:\n{}", e.emit_to_string(&source.text))
@@ -56,32 +55,6 @@ fn entry_points() {
     }
     let terrain = names("core.wgsl", &["TERRAIN"]);
     assert!(terrain.iter().any(|n| n == "vs_main") && !terrain.iter().any(|n| n == "vs_lines"));
-    assert_eq!(names("core.wgsl", &["GL_DEPTH"]), core);
-    assert_eq!(names("core.wgsl", &["TERRAIN", "GL_DEPTH"]), terrain);
-}
-
-/// The programs that draw into the scene have the override that turns it upside down (core.wgsl's toWgpuClip), which
-/// the pipelines set by name.
-#[test]
-fn scene_programs_have_gl_window() {
-    let assets = assets();
-    let programs: &[(&str, &[&str])] = &[
-        ("core.wgsl", &[]),
-        ("core.wgsl", &["TERRAIN", "GL_DEPTH"]),
-        ("sky/dome.wgsl", &[]),
-        ("sky/sun.wgsl", &[]),
-        ("sky/milky_way.wgsl", &[]),
-        ("sky/deep_sky.wgsl", &[]),
-        ("sky/stars.wgsl", &[]),
-        ("weather/snow.wgsl", &["GL_DEPTH"]),
-    ];
-    for (file, flags) in programs {
-        let module = validate(&assets, file, flags).unwrap();
-        assert!(
-            module.overrides.iter().any(|(_, o)| o.name.as_deref() == Some("glWindow")),
-            "{file} {flags:?} has no glWindow override"
-        );
-    }
 }
 
 /// The frame block in WGSL is laid out as `FrameUniforms` is in Rust, field for field: the offsets of Java's

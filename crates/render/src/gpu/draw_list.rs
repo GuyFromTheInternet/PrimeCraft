@@ -572,8 +572,6 @@ fn encode_pass(
     let mut material = u32::MAX;
     let mut uniform = u32::MAX;
     let mut viewport = [u32::MAX; 4];
-    // The shadow map's programs move depth into wgpu's range themselves; the core programs may keep OpenGL's (GL_DEPTH).
-    let near = if target.depth_only { 0.0 } else { super::depth_range_near(ctx.device) };
     let mut scissor = None;
     let mut vertices: Option<(u32, u64)> = None;
     let stream_slot = u32::MAX;
@@ -596,7 +594,7 @@ fn encode_pass(
             let [x, y, w, h] = viewport;
             let (x, y) = (x.min(target.width - 1), y.min(target.height - 1));
             let (w, h) = (w.min(target.width - x).max(1), h.min(target.height - y).max(1));
-            rp.set_viewport(x as f32, y as f32, w as f32, h as f32, near, 1.0);
+            rp.set_viewport(x as f32, y as f32, w as f32, h as f32, 0.0, 1.0);
         }
         if draw.scissor != scissor {
             scissor = draw.scissor;

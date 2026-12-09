@@ -17,9 +17,8 @@ fn vs_main(@builtin(vertex_index) index: u32) -> FullscreenOut {
 
 @fragment
 fn fs_main(in: FullscreenOut) -> SkyOut {
-    // The Java's vUV ran up the screen. This uv runs down the target, which is up the screen in the scene, drawn upside
-    // down (glWindow), and down it elsewhere.
-    let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, select(1.0 - in.uv.y * 2.0, in.uv.y * 2.0 - 1.0, glWindow));
+    // The Java's vUV ran up the screen; this uv runs down it.
+    let ndc = vec2<f32>(in.uv.x * 2.0 - 1.0, 1.0 - in.uv.y * 2.0);
     let far = sky.inverse * vec4<f32>(ndc, 1.0, 1.0);
     let dir = normalize(mat3Of(frame.viewInverse) * (far.xyz / far.w));
     let elevation = degrees(asin(clamp(dir.y, -1.0, 1.0)));

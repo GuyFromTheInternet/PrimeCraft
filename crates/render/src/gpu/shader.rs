@@ -14,9 +14,6 @@ use pc_assets::shader_source::ShaderSource;
 pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("core.wgsl", &[]),
     ("core.wgsl", &["TERRAIN"]),
-    // With OpenGL's depth, where the device has it (GL_DEPTH).
-    ("core.wgsl", &["GL_DEPTH"]),
-    ("core.wgsl", &["TERRAIN", "GL_DEPTH"]),
     ("post/bloom_down.wgsl", &["KARIS"]),
     ("post/bloom_down.wgsl", &[]),
     ("post/bloom_up.wgsl", &[]),
@@ -32,7 +29,6 @@ pub const PROGRAMS: &[(&str, &[&str])] = &[
     ("shadow/moments.wgsl", &[]),
     ("shadow/blur.wgsl", &[]),
     ("weather/snow.wgsl", &[]),
-    ("weather/snow.wgsl", &["GL_DEPTH"]),
 ];
 
 /// Compiles `shaders/<file>` (with its includes, and the lines `flags` select) into a shader module. A compile error

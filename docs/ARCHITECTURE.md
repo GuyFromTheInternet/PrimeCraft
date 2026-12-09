@@ -139,16 +139,6 @@ needed OpenGL 4.6, so it never ran on a Mac; this one can.
   programs. Values that vary are WGSL `override` constants. Compile errors name the original file and line.
 - **The surface is not sRGB.** Colours are written as they are, as the GL renderer wrote them, so a frame looks the
   same.
-- **Drawn as OpenGL drew it, to the bit.**
-  - The scene target is drawn upside down, its rows counted from the bottom as OpenGL's window counted them, and the
-    composite turns it the right way up (`core.wgsl`'s `toWgpuClip`, the `glWindow` override). The GPU rounds what it
-    interpolates across a triangle by where the triangle lies in the window, so drawn the other way up, a uv or the
-    fog came out a last bit off here and there, and a pixel a colour level off.
-  - Depth is OpenGL's where the device can clamp depth and clip by clip distances (`pc_render::gpu::GL_DEPTH`): clip z
-    stays OpenGL's, and a viewport depth range of 0.5 to 1 turns it into window depth as `glDepthRange(0, 1)` did.
-    Moved into wgpu's range in the shader, depth came out right but for its last bit, which decides between two faces
-    at one depth.
-  - With both, a held picture of seed 42 equals the Java's in every pixel (CLAUDE.md, "Comparing with the Java game").
 - **Terrain:**
   - meshed on workers from read-only snapshots of the chunks around a section;
   - uploaded with `queue.write_buffer` into a buffer arena;
