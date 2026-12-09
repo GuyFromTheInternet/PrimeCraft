@@ -20,7 +20,7 @@ it may touch, what it needs first, and how to tell it is done.
   - `cargo fmt --check` is clean;
   - the game still starts (`cargo run -- --offscreen <png> --seconds 1` draws a frame);
   - if the package draws anything, its frames have been compared with the Java game's frames of the same scene
-    (CLAUDE.md, "Comparing with the Java game"), with the reference textures on, and the differences explained.
+    (CLAUDE.md, "Comparing with the Java game"), and the differences explained.
 - **Report** when finished:
   - what was ported and what was left;
   - every deviation from b1.7.3, and why;
@@ -911,7 +911,7 @@ item_in_hand_renderer, map_drawer}`, the entity half of `pc_render::level_render
 
 **Delivers**
 - `Font`, moved here from WP19 at WP04's merge: the same metrics and wrapping, drawn from the user's font texture or a
-  readable built-in placeholder (never Mojang's). Name tags, signs, maps and item counts draw text with it;
+  readable built-in placeholder. Name tags, signs, maps and item counts draw text with it;
 - every model and entity renderer, with animation (`setupAnim`);
 - block entity renderers;
 - items on the ground and in the hand;

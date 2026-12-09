@@ -2,9 +2,9 @@
 //!
 //! `pc_assets::placeholder` makes a square of grain in a colour from the name, which serves blocks and mobs but makes
 //! the interface unreadable: a crosshair that is a square, hearts that are one bar, a button with no edge. These are
-//! drawn here instead, as plain shapes of this port's own (nothing of Mojang's): a button with a bevel, a heart, a
-//! window with frames where its menu's slots are. They are used only where neither the reference textures nor the
-//! player's pack have the file ([`GuiTextures::load`]).
+//! drawn here instead, as plain shapes of this port's own: a button with a bevel, a heart, a
+//! window with frames where its menu's slots are. They are used only where neither the texture pack nor the asset
+//! folder has the file ([`GuiTextures::load`]).
 
 use pc_assets::RgbaImage;
 use pc_render::textures::{TextureId, Textures};

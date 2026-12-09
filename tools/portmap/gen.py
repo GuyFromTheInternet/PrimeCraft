@@ -291,7 +291,7 @@ RULES = [
     (r"net/minecraft/client/skins/TexturePackSelectScreen", "pc-client", "!pc_client::gui::texture_pack_select_screen",
      None, "faithful", "WP19", ""),
     (r"net/minecraft/client/skins/\w+", "pc-assets", "pc_assets::texture_pack", None, "redesign", "WP19",
-     "the default pack is generated placeholders, never Mojang's textures"),
+     "the default pack is generated placeholders"),
 
     # --- particles and weather (WP18) ---
     (r"net/minecraft/client/particle/ParticleSprites", "pc-render", "!pc_render::particle::particle_sprites", None,

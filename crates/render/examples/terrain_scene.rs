@@ -17,8 +17,7 @@
 //! harness's camera has them; `--time` (noon); `--view-distance 0..3`; `--fast`; `--no-smooth`; `--no-clouds`;
 //! `--threads <n>`; `--frames <n>` to time that many frames, turning `--spin` degrees a frame (0).
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the blocks wear the Java game's textures; keep such
-//! pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_render::colormap;

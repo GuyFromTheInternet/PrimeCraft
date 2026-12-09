@@ -1,9 +1,8 @@
 //! `TitleScreen`: the screen the game opens on, with the logo, a splash, and the ways to the worlds, the servers, the
 //! texture packs and the options (Java: `net.minecraft.client.title.TitleScreen`).
 //!
-//! The splashes are the lines of `/title/splashes.txt`. That file is Mojang's and is not in this repository: the
-//! client reads it only where the reference textures are switched on ([`Play::splashes`]), and without it the screen
-//! says "missingno", as Java's did when it could not read the file. The date's splashes (Notch's birthday, Christmas)
+//! The splashes are the lines of `/title/splashes.txt`, read from the asset folder ([`Play::splashes`]). Without it
+//! the screen says "missingno", as Java's did when it could not read the file. The date's splashes (Notch's birthday, Christmas)
 //! come in place of the file's, as in Java.
 
 use super::button::Button;

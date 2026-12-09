@@ -12,8 +12,8 @@
 //! Directions are relative to the camera, with the world's axes. The sun and the moon move round the x axis, rising
 //! towards -z and setting towards +z, as in b1.7.3, and the stars turn the same way, slowly in the night.
 //!
-//! The moon's picture (`terrain/moon`) is b1.7.3's, so it is only drawn from the player's own pack or the reference
-//! textures; otherwise a placeholder of its own is drawn in its place ([`placeholder_moon`]).
+//! The moon's picture (`terrain/moon`) is read from the textures; where they have none, a placeholder of its own is
+//! drawn ([`placeholder_moon`]).
 
 use super::atmosphere::Atmosphere;
 use super::sky_math::{mix, smooth};

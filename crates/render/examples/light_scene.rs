@@ -19,8 +19,7 @@
 //! scatters n torches lying on the ground as moving lights, and `--sand` drops a few falling blocks; `--no-shadows`;
 //! `--no-clouds`; `--view-distance 0..3`; `--frames <n>` to time that many frames, turning `--spin` degrees a frame.
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the blocks wear the Java game's textures; keep such
-//! pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_render::colormap;

@@ -2,8 +2,8 @@
 //! sunrise and sunset, grey-blue by moonlight), lit from inside by lightning, carried by the wind, and with a lower,
 //! darker deck of storm cloud drifting faster beneath them while it rains.
 //!
-//! Their picture (`environment/clouds`) is b1.7.3's, so it is only drawn from the player's own pack or the reference
-//! textures; otherwise a placeholder of the game's own is drawn in its place ([`placeholder_clouds`]).
+//! Their picture (`environment/clouds`) is read from the textures; where they have none, a placeholder of the game's
+//! own is drawn ([`placeholder_clouds`]).
 
 use super::atmosphere::Atmosphere;
 use super::sky_math::mix;

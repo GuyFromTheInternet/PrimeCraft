@@ -46,21 +46,9 @@ window, so screenshots can be taken and looked at.
 
 ## Rules
 
-1. **No Mojang assets in this repository.**
-   - No textures, sounds or fonts from Minecraft go into this repository, its tests, its test data or its builds.
-   - Nothing downloads them.
-   - Missing textures are generated placeholders (`pc_assets::placeholder`), and missing sounds are silence.
-   - Allowed: PrimeCraft's own data (the GLSL, and the sky data with its credits) and the language files.
-
-   **To compare pictures with the Java game, use the original textures where they are.** Run with
-   `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod`. The game then reads b1.7.3's and PrimeCraft's
-   textures straight from the Java project (`minecraft/bin`, `minecraft/jars/deobfuscated.jar`;
-   `pc_assets::reference`), so both games draw with the same pixels. This is temporary and local:
-   - never copy those files into this repository;
-   - never commit them, or screenshots made with them;
-   - every test must pass without them;
-   - it stays until the user has compared the port's pictures with the Java game themselves and says to remove it.
-     No package removes it.
+1. **The game's textures are the Java game's.** `assets/resources/` holds b1.7.3's and PrimeCraft's textures and
+   other class-path files, copied from the Java project (`minecraft/jars/deobfuscated.jar`, `minecraft/bin`), so
+   both games draw with the same pixels.
 2. **Gameplay is faithful.** Same seed, same world. Same inputs and same random numbers, same results. Port statement
    by statement (PORTING.md), keep b1.7.3's quirks, and prove it with parity tests against the JVM. Redesign only what
    the port map marks `redesign` or `replace`, and then match the observable result.
@@ -84,10 +72,10 @@ window, so screenshots can be taken and looked at.
 
 Check what the port draws against the Java PrimeCraft drawing the same scene, side by side.
 
-1. **The Rust frame.** Render it offscreen with the reference textures:
+1. **The Rust frame.** Render it offscreen:
 
    ```sh
-   PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod cargo run -- --offscreen target/compare/rust.png ...
+   cargo run -- --offscreen target/compare/rust.png ...
    ```
 
 2. **The Java frame.** Take it with the Java harness, with its files outside the Java project and on a port of your

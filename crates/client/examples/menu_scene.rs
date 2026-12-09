@@ -11,8 +11,7 @@
 //! `options.txt`, `saves/` and `texturepacks/` are what the screens show; a fresh folder shows the defaults, as the
 //! harness's does. `--size WxH` (854x480) and `--seconds` (0.5) of frames before the picture is taken.
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the screens wear the Java game's textures and font;
-//! keep such pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_client::ClientConfig;
 use pc_client::game::Client;

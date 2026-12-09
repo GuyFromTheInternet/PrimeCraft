@@ -2,8 +2,7 @@
 //! lit down each column, the player put down by the server. The picture must show terrain under the sky, and a block
 //! the server sets afterwards must change it; the mobs the server adds, the particles of its level events, the item
 //! in the hand and an item flying to the player must each show. Skipped where there is no GPU. The pictures are left
-//! in Cargo's temporary folder for a person to look at; with `PRIMECRAFT_REFERENCE_TEXTURES` set they use the Java
-//! game's textures (never commit those).
+//! in Cargo's temporary folder for a person to look at.
 
 mod common;
 

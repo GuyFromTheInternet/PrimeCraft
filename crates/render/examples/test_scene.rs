@@ -4,8 +4,7 @@
 //! cargo run -p pc-render --example test_scene -- target/compare/scene.png [--size 854x480] [--aniso 3] [--frames 200]
 //! ```
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the blocks wear the Java game's textures; keep such
-//! pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_render::gpu::frame_profiler::{self, FrameProfiler};

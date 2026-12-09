@@ -6,7 +6,7 @@
 //! column with a pixel in it, plus two, worked out from the texture as the Java worked it out, so text lays out the
 //! same with any font texture.
 //!
-//! The textures are the player's (or, for comparing pictures, the Java game's). Without them the font draws with
+//! The textures are in the asset folder. Without them the font draws with
 //! glyphs of this port's own ([`placeholder_glyphs.txt`](placeholder_glyphs.txt)), each as wide as b1.7.3's: text
 //! is laid out exactly as with the real font, and a parity test holds them to the JVM's widths.
 
@@ -56,7 +56,7 @@ pub struct Font {
 }
 
 impl Font {
-    /// The font from the asset folder's (or the reference) textures, else from the placeholder glyphs, with the
+    /// The font from the asset folder's textures, else from the placeholder glyphs, with the
     /// colour codes' colours for anaglyph 3D if it is on. [`Font::upload`] makes its texture.
     pub fn load(assets: &Assets, anaglyph3d: bool) -> Self {
         let sheet = assets.find_texture(SHEET).map(|(image, _)| image).unwrap_or_else(placeholder::sheet);

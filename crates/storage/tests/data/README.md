@@ -1,7 +1,7 @@
 # pc-storage test data
 
-Small files from the Java game's harness saves, and the output of the reference programs in `tools/java-ref/`. No
-textures, sounds or fonts: only world data and numbers.
+Small files from the Java game's harness saves, and the output of the reference programs in `tools/java-ref/`: only
+world data and numbers.
 
 - `level.dat`: `harness-run/saves/af2/level.dat`, a world whose player has an inventory.
 - `player.dat`: that player's compound, written by `LevelDataRef.java` with `NbtIo.writeCompressed` of an unnamed

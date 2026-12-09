@@ -184,7 +184,7 @@ Each is marked in the code where it sits.
   CLDR patterns).
 - **Multiplayer on the title screen is never greyed.** b1.7.3 greyed it when there was no user, and here there always
   is one.
-- **Splashes are read only from the reference textures or the asset folder's `pack/`.** The file is Mojang's. Without
+- **Splashes are read only from the reference textures or the asset folder's `pack/`.** Without
   it the splash is "missingno", as Java showed when the file was missing.
 - **ErrorScreen has a constructor for its two lines.** b1.7.3 gave it no way to set them.
 - **"Open texture pack folder" uses `explorer`, `open` or `xdg-open`.** Java used `Sys.openURL` or `Desktop`.

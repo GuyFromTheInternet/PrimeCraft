@@ -218,7 +218,7 @@ fn texture_packs_and_images_read_as_java_reads_them() {
                 assert_eq!(icon[1].parse::<usize>().unwrap(), index);
                 match icon[2].as_str() {
                     "none" => assert!(pack.icon().is_none(), "{name}: Java had no icon"),
-                    // The game's own `pack.png` is Mojang's: here it is whatever the asset lookup has.
+                    // The game's own `pack.png`: here it is whatever the asset lookup has.
                     "default" => {}
                     w => {
                         let image = pack.icon().unwrap_or_else(|| panic!("{name}: no icon"));

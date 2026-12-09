@@ -2,7 +2,7 @@
 //! in a snowy world, snow, drawn through the game's frame (the sky, the terrain with the particles at their marks, the
 //! weather, the clouds), lit by the world's light (WP16's `WorldLight`, the light volume and the sun's shadow), with
 //! wgpu's validation watching, and the pictures checked for what each must show. Skipped where there is no adapter.
-//! Drawn without the reference textures: the particles wear generated placeholders.
+//! Drawn with the game's textures from the asset folder.
 
 use pc_assets::{Assets, RgbaImage};
 use pc_client::particle::particle_engine::ParticleName;

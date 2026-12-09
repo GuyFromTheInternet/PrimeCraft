@@ -2,8 +2,7 @@
 //! every screen play opens (the pause menu, the inventory with an item's name under the mouse, the chest, the large
 //! chest, the workbench, the furnace burning, the dispenser, death, the debug screen). Each must change the picture
 //! where it draws. Skipped where there is no GPU. The pictures are left in Cargo's temporary folder (`gui_*.png`) for
-//! a person to look at; with `PRIMECRAFT_REFERENCE_TEXTURES` set they use the Java game's textures (never commit
-//! those).
+//! a person to look at.
 
 mod common;
 

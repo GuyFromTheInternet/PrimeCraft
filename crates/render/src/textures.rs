@@ -11,7 +11,7 @@
 //!   sprite, tiled and scaled to the sprite's size, with the sprite's mipmaps and padding.
 //!
 //! Every texture comes through `pc-assets`: the reference textures when switched on, the player's pack, or a generated
-//! placeholder (CLAUDE.md rule 1). Each is drawn through a [`Material`]: its texture, its emission map (full where it
+//! placeholder. Each is drawn through a [`Material`]: its texture, its emission map (full where it
 //! has none) and its sampler, bound together with [`Textures::bind`].
 //!
 //! Left out: downloaded skins and capes (`HttpTexture`: nothing is downloaded); the `MIPMAP` switch, never on; and a

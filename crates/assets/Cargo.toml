@@ -1,6 +1,6 @@
 [package]
 name = "pc-assets"
-description = "Finding and loading game files: shaders, language files, and textures, which are the user's own or generated placeholders. Never Mojang's."
+description = "Finding and loading game files: shaders, language files and textures, with generated placeholders for the textures that are missing."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

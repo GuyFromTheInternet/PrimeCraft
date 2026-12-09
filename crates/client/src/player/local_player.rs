@@ -84,7 +84,7 @@ impl LocalPlayer {
     /// with an input that never moves. Its id comes from the level's counter; the client gives it the server's id
     /// before it joins the level, as b1.7.3's `handleLogin` overwrote `entityId`.
     pub fn new(level: &Level, name: &str, connection: Option<Arc<ClientLink>>) -> Self {
-        // b1.7.3 asked for the player's skin here; nothing downloads skins (CLAUDE.md, rule 1).
+        // b1.7.3 asked for the player's skin here; nothing downloads skins.
         LocalPlayer {
             player: PlayerBase::new(level, name),
             input: Box::new(Input::default()),

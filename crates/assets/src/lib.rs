@@ -1,30 +1,28 @@
 //! `pc-assets`: finding and reading the game's files.
 //!
-//! The asset folder holds what PrimeCraft ships: WGSL shaders, language files, the night sky's data and PrimeCraft's
-//! own textures. It never holds Mojang's textures or sounds.
+//! The asset folder holds what PrimeCraft ships: WGSL shaders, language files, the night sky's data, and in
+//! `resources/` the files the Java game read from its class path: textures, the font's character lists, the splashes
+//! and the achievement map. `resources/` is laid out as that class path: b1.7.3's files where its jar had them
+//! (`mob/pig.png`, `font/default.png`), PrimeCraft's where its `bin/` had them (`textures/blocks/stone.png`).
 //!
 //! A texture's name is its path in the Java game's resources, without the leading `/` and `.png`:
 //! `textures/blocks/stone` for PrimeCraft's split textures, `mob/pig` or `font/default` for b1.7.3's own. A texture is
 //! looked for, in order:
-//! 0. in the selected texture pack, a zip in the game folder's `texturepacks/` ([`texture_pack`]), when one is set
+//! 1. in the selected texture pack, a zip in the game folder's `texturepacks/` ([`texture_pack`]), when one is set
 //!    ([`Assets::set_texture_pack`]). Only the textures' lookup has it set: the font, the sky's data and the clock's
 //!    and compass's faces are read from the game's own files, as the Java game read them from its class path;
-//! 1. in the Java PrimeCraft itself, when `PRIMECRAFT_REFERENCE_TEXTURES` names its folder ([`reference`]). This is
-//!    temporary, for comparing pictures with the Java game;
-//! 2. in the player's own pack, unzipped into `pack/` in the asset folder (`pack/textures/blocks/stone.png`);
-//! 3. as a placeholder generated from its name ([`placeholder`]), so the game runs complete without any.
+//! 2. in `resources/` in the asset folder (`resources/textures/blocks/stone.png`);
+//! 3. as a placeholder generated from its name ([`placeholder`]), so a missing texture never stops the game.
 //!
 //! The folder is found in this order: `$PRIMECRAFT_ASSETS`; `assets/` beside the executable; `assets/` in the
 //! current directory or any parent; the source tree's `assets/` (for `cargo run`).
 
 pub mod image_io;
 mod placeholder;
-pub mod reference;
 pub mod shader_source;
 pub mod texture_pack;
 
 pub use placeholder::placeholder;
-pub use reference::ReferenceTextures;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -51,11 +49,10 @@ pub struct RgbaImage {
     pub pixels: Vec<u8>,
 }
 
-/// The asset folder, the reference textures if they are switched on, and the selected texture pack's files if set.
+/// The asset folder, and the selected texture pack's files if set.
 #[derive(Clone, Debug)]
 pub struct Assets {
     root: PathBuf,
-    reference: Option<Arc<ReferenceTextures>>,
     texture_pack: Option<Arc<texture_pack::ZipFile>>,
 }
 
@@ -64,7 +61,7 @@ impl Assets {
     pub fn locate() -> Result<Self, AssetError> {
         let is_root = |p: &Path| p.join("shaders").is_dir();
         if let Some(dir) = std::env::var_os("PRIMECRAFT_ASSETS").map(PathBuf::from) {
-            return if is_root(&dir) { Ok(Self::at(dir).with_reference_from_env()) } else { Err(AssetError::NoRoot) };
+            return if is_root(&dir) { Ok(Self::at(dir)) } else { Err(AssetError::NoRoot) };
         }
         let beside_exe = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join("assets")));
         let upward = std::env::current_dir()
@@ -77,25 +74,13 @@ impl Assets {
             .chain(upward)
             .chain(source_tree)
             .find(|p| is_root(p))
-            .map(|root| Self::at(root).with_reference_from_env())
+            .map(Self::at)
             .ok_or(AssetError::NoRoot)
     }
 
-    /// The asset folder at `root`, without searching, and without reference textures.
+    /// The asset folder at `root`, without searching.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into(), reference: None, texture_pack: None }
-    }
-
-    /// Draws with the Java PrimeCraft's textures if `PRIMECRAFT_REFERENCE_TEXTURES` asks for them ([`reference`]).
-    pub fn with_reference_from_env(mut self) -> Self {
-        self.reference = ReferenceTextures::from_env().map(Arc::new);
-        self
-    }
-
-    /// Draws with the Java PrimeCraft's textures from the Java project in `java_root` ([`reference`]).
-    pub fn with_reference(mut self, textures: ReferenceTextures) -> Self {
-        self.reference = Some(Arc::new(textures));
-        self
+        Self { root: root.into(), texture_pack: None }
     }
 
     /// Reads textures from the selected texture pack's files first, or from the game's own alone with `None` (Java:
@@ -108,11 +93,6 @@ impl Assets {
     /// The selected texture pack's files, when set.
     pub fn texture_pack(&self) -> Option<&Arc<texture_pack::ZipFile>> {
         self.texture_pack.as_ref()
-    }
-
-    /// The reference textures, when switched on.
-    pub fn reference(&self) -> Option<&ReferenceTextures> {
-        self.reference.as_deref()
     }
 
     pub fn root(&self) -> &Path {
@@ -168,15 +148,9 @@ impl Assets {
                 Err(e) => tracing::warn!("cannot read {entry} from the texture pack: {e}"),
             }
         }
-        if let Some(bytes) = self.reference.as_ref().and_then(|r| r.read(name)) {
-            match decode_png(name, &bytes) {
-                Ok(image) => return Some((image, TextureOrigin::Reference)),
-                Err(e) => tracing::warn!("{e} (reference textures)"),
-            }
-        }
-        let relative = format!("pack/{name}.png");
+        let relative = resource_path(&format!("{name}.png"))?;
         match self.read_bytes(&relative).and_then(|bytes| decode_png(&relative, &bytes)) {
-            Ok(image) => Some((image, TextureOrigin::Pack)),
+            Ok(image) => Some((image, TextureOrigin::Game)),
             Err(AssetError::Missing(_)) => None,
             Err(e) => {
                 tracing::warn!("{e}");
@@ -185,24 +159,18 @@ impl Assets {
         }
     }
 
-    /// A file of the Java game's class path that is not a texture, such as `title/splashes.txt`: from the Java game
-    /// when the reference textures are on, else from the player's unpacked `pack/` in the asset folder. Never from a
-    /// texture pack: Java read these from its class path. `None` where neither has it.
+    /// A file of the Java game's class path that is not a texture, such as `title/splashes.txt`, from `resources/`
+    /// in the asset folder. Never from a texture pack: Java read these from its class path. `None` where it is missing.
     pub fn find_class_resource(&self, name: &str) -> Option<Vec<u8>> {
-        if let Some(bytes) = self.reference.as_ref().and_then(|r| r.read_resource(name)) {
-            return Some(bytes);
-        }
-        self.read_bytes(&format!("pack/{name}")).ok()
+        self.read_bytes(&resource_path(name)?).ok()
     }
 
     /// Where the texture `name` would be read from, without reading it; `None` if it would be a placeholder.
     pub fn texture_origin(&self, name: &str) -> Option<TextureOrigin> {
         if self.texture_pack.as_ref().is_some_and(|pack| pack.contains(&format!("{name}.png"))) {
             Some(TextureOrigin::Pack)
-        } else if self.reference.as_ref().is_some_and(|r| r.contains(name)) {
-            Some(TextureOrigin::Reference)
-        } else if self.exists(&format!("pack/{name}.png")) {
-            Some(TextureOrigin::Pack)
+        } else if resource_path(&format!("{name}.png")).is_some_and(|relative| self.exists(&relative)) {
+            Some(TextureOrigin::Game)
         } else {
             None
         }
@@ -212,11 +180,19 @@ impl Assets {
 /// Where a texture was found.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TextureOrigin {
-    /// The Java PrimeCraft's own ([`reference`]): the game's textures, as its default texture pack has them.
-    Reference,
-    /// A pack's own: the selected texture pack's, or the player's unpacked one in `pack/` in the asset folder. Either is
-    /// in place of the game's, as a Java texture pack's files are.
+    /// The game's own, from `resources/` in the asset folder, as its default texture pack has them.
+    Game,
+    /// The selected texture pack's, in place of the game's, as a Java texture pack's files are.
     Pack,
+}
+
+/// The path in the asset folder of the class path's file `name` (such as `mob/pig.png`), or `None` for a name that
+/// would leave `resources/`.
+fn resource_path(name: &str) -> Option<String> {
+    if name.split('/').any(|part| part.is_empty() || part == "." || part == "..") || name.contains('\\') {
+        return None;
+    }
+    Some(format!("resources/{name}"))
 }
 
 /// Decodes a PNG of any colour type into RGBA, with the pixels Java's `ImageIO.read` and `getRGB` give ([`image_io`]).
@@ -235,4 +211,34 @@ pub fn encode_png(image: &RgbaImage) -> Vec<u8> {
         writer.write_image_data(&image.pixels).expect("pixel buffer matches the header");
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn source_tree() -> Assets {
+        Assets::at(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets"))
+    }
+
+    #[test]
+    fn the_game_s_own_files_are_in_the_asset_folder() {
+        let assets = source_tree();
+        for name in ["textures/blocks/stone", "mob/pig", "font/default", "font/cyrillic", "terrain/moon"] {
+            let (_, origin) = assets.find_texture(name).unwrap_or_else(|| panic!("no {name}"));
+            assert_eq!(origin, TextureOrigin::Game, "{name}");
+            assert_eq!(assets.texture_origin(name), Some(TextureOrigin::Game), "{name}");
+        }
+        assert!(assets.find_class_resource("title/splashes.txt").is_some_and(|b| !b.is_empty()));
+        assert!(assets.find_texture("mob/no_such_mob").is_none());
+    }
+
+    #[test]
+    fn names_never_leave_the_resources() {
+        let assets = source_tree();
+        assert!(assets.find_texture("../resources/mob/pig").is_none());
+        assert!(assets.find_texture("mob/../mob/pig").is_none());
+        assert!(assets.find_texture("/mob/pig").is_none());
+        assert!(assets.find_class_resource("../shaders/include/common.wgsl").is_none());
+    }
 }

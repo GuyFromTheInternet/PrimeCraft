@@ -6,8 +6,8 @@
 //! (glowstone, a lit furnace, lava) whose light goes into the glow buffer and the bloom, cut-out ones (leaves, glass, a
 //! spawner, fire as a cross of two quads), and see-through ones (water, ice, the portal) drawn after the rest with
 //! blending. Water, lava, fire and the portal are animated ([`crate::ptexture`]). A black outline is drawn round one
-//! block, as the block the player looks at is. Each texture is the player's, the Java game's with the reference
-//! textures switched on, or a placeholder.
+//! block, as the block the player looks at is. Each texture is the game's own from the asset folder, or a
+//! placeholder where it has none.
 //!
 //! `cargo run -p pc-render --example test_scene -- <png>` draws it into a PNG and times its frames.
 

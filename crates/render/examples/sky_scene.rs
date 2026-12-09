@@ -14,8 +14,7 @@
 //! seed:progress` (the camera turned to look at it unless `--yaw` is given); `--pollution 1..9`; `--view-distance
 //! 0..3`; `--fast` (flat clouds); `--no-clouds`; `--no-bloom`; `--frames <n>` to time that many frames.
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the moon and the clouds are the Java game's; keep
-//! such pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_render::gpu::frame_profiler::{self, FrameProfiler};

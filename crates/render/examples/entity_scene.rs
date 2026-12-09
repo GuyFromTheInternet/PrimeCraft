@@ -18,8 +18,7 @@
 //! The same scenes for the Java harness are in `tools/java-ref/entity_scenes/` (`all.txt`, and `blocks-hand.txt` with
 //! the HUD on for the hand).
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` everything wears the Java game's textures; keep such
-//! pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_core::mth;

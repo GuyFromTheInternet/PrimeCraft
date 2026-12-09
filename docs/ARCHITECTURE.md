@@ -8,9 +8,6 @@ sky, weather, Konsent structure, Russian and test harness. The engine underneath
   between the two both ways.
 - **A new engine.** A server and a client in separate crates, with singleplayer running the server in-process. Work
   spread over cores where b1.7.3 did everything on one thread. wgpu in place of OpenGL. No garbage collector.
-- **No Mojang assets.** No textures, sounds or fonts from Minecraft are in this repository or downloaded by it.
-  Missing textures are drawn from generated placeholders, and missing sounds are silent. A player can drop in their
-  own files (`assets/pack/README.md`).
 
 The Java PrimeCraft is the reference for every behaviour: `D:\Downoloads\MinecraftMod\minecraft\src` (client, with
 PrimeCraft's changes) and `D:\Downoloads\MinecraftMod\minecraft_server\src` (the untouched b1.7.3 server).
@@ -29,9 +26,9 @@ pc-core        Java-exact numbers and randomness, Mth, directions, positions, AA
  │       ├─ pc-server   the authoritative game: levels, chunk pipeline, ticking, tracking, sessions
  │       └─ pc-client   the frame loop, input, screens, the client's level, the local player, particles
  ├─ pc-platform  the window, keyboard and mouse (winit)
- ├─ pc-assets    the asset folder: shaders, language files, sky data, the user's textures, placeholders
+ ├─ pc-assets    the asset folder: shaders, language files, sky data, textures, placeholders
  ├─ pc-render    everything drawn, on wgpu (depends on pc-world and pc-assets)
- └─ pc-audio     sound: the user's files, or silence
+ └─ pc-audio     sound: the files of the sound folder, or silence
 pc-harness     the test harness: scripted client and server, assertions, screenshots
 
 apps/primecraft          the game: pc-client plus an integrated pc-server
@@ -167,23 +164,24 @@ needed OpenGL 4.6, so it never ran on a Mac; this one can.
 - language files;
 - the night sky's data, which is PrimeCraft's own, made from CC-licensed catalogues and photographs (credited in
   `assets/sky/CREDITS.txt` once WP15 copies it in);
-- textures that are PrimeCraft's own, if any.
+- `resources/`: the files the Java game read from its class path, laid out as it had them: the textures, the font's
+  character lists, the splashes and the achievement map. b1.7.3's come from `minecraft/jars/deobfuscated.jar`,
+  PrimeCraft's (the split textures, the Cyrillic font page) from `minecraft/bin`, so both games draw with the same
+  pixels.
 
-It never holds Mojang's textures, sounds or fonts.
+Files are found like this:
 
 - **Textures** are named by their path in the Java game's resources:
   - `textures/blocks/stone` for PrimeCraft's split textures;
   - `mob/pig` and `font/default` for b1.7.3's own.
 
   Each texture is looked for in turn (`pc_assets::Assets::texture`):
-  1. the Java PrimeCraft itself, when `PRIMECRAFT_REFERENCE_TEXTURES` names its folder. This is temporary, so that
-     pictures can be compared pixel for pixel with the Java game. Nothing is copied. It stays until the user has
-     compared the pictures themselves and says to remove it.
-  2. the player's own pack, unzipped into `assets/pack/`;
-  3. a placeholder generated from the name, so the game runs complete without any.
-- **The font** is the user's font texture if present. Otherwise it is a built-in placeholder with the same metrics
+  1. the selected texture pack, a zip in the game folder's `texturepacks/`;
+  2. `resources/` in the asset folder;
+  3. a placeholder generated from the name, so a missing texture never stops the game.
+- **The font** is the font texture if there is one. Otherwise it is a built-in placeholder with the same metrics
   (WP19).
-- **Sounds** are the user's files if present, otherwise silence (WP20).
+- **Sounds** are the files in the sound folder if there are any, otherwise silence (WP20).
 
 ## Optimisation
 

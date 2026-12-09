@@ -20,8 +20,8 @@
 //!
 //! Names here have no leading `/` and no `.png`, as `pc-assets` names textures; the Java's were
 //! `/textures/blocks/stone.png`. Where the Java drew its magenta and black square for a texture missing from the
-//! texture pack, [`AssetSource`] gives `pc-assets`' generated placeholder, since every texture is missing without
-//! the reference textures (CLAUDE.md rule 1); a source that has nothing still gets the square.
+//! texture pack, [`AssetSource`] gives `pc-assets`' generated placeholder for one missing from the asset folder too;
+//! a source that has nothing still gets the square.
 
 use super::atlas_sprite::AtlasSprite;
 use super::icon::{Icon, IconRef};
@@ -59,8 +59,8 @@ pub trait ResourceSource {
     }
 }
 
-/// The game's textures through `pc-assets`: the reference textures when switched on, then the player's pack, then a
-/// generated placeholder. The pack's files are its own, in place of the game's.
+/// The game's textures through `pc-assets`: the selected texture pack's, then the game's own, then a generated
+/// placeholder. The pack's files are its own, in place of the game's.
 pub struct AssetSource<'a>(pub &'a Assets);
 
 impl ResourceSource for AssetSource<'_> {

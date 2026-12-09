@@ -29,7 +29,7 @@ impl RemotePlayer {
         let mut player = PlayerBase::new(level, name);
         player.height_offset = 0.0;
         player.foot_size = 0.0;
-        // b1.7.3 asked for the player's skin here; nothing downloads skins (CLAUDE.md, rule 1).
+        // b1.7.3 asked for the player's skin here; nothing downloads skins.
         player.no_physics = true;
         player.bed_offset_y = 0.25;
         player.view_scale = 10.0;

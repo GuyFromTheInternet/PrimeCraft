@@ -21,8 +21,7 @@
 //! it with `NeutralLight` instead. `--bench <n>` keeps n particles of every kind ticking in a gusting wind and times
 //! the ticks, as `ParticleRef.java bench` does.
 //!
-//! With `PRIMECRAFT_REFERENCE_TEXTURES=D:/Downoloads/MinecraftMod` the blocks and the particles wear the Java game's
-//! textures; keep such pictures under `target/`, never in git.
+//! Keep its pictures under `target/`, never in git.
 
 use pc_assets::{Assets, encode_png};
 use pc_client::particle::particle_engine::ParticleName;
