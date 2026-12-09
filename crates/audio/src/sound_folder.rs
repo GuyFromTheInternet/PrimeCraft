@@ -1,5 +1,5 @@
-//! The player's sound folder, and adding what is in it (Java: `BackgroundDownloader.loadAll` and
-//! `Minecraft.fileDownloaded`, without the download from Mojang's servers).
+//! The sound folder, and adding what is in it (Java: `BackgroundDownloader.loadAll` and `Minecraft.fileDownloaded`).
+//! The resource download thread that fills it is [`crate::background_downloader`].
 //!
 //! The folder is laid out as the Java game's `resources` folder: `newsound/` and `sound/` hold effects,
 //! `streaming/` records, `music/` and `newmusic/` songs, each file named by its path below that folder
@@ -18,18 +18,26 @@ pub const ENV: &str = "PRIMECRAFT_SOUNDS";
 /// Folders below this deep are not searched, so a link that loops back cannot hang the game.
 const MAX_DEPTH: usize = 16;
 
-/// Where the player's sounds are: `$PRIMECRAFT_SOUNDS` if set, else `sounds/` in the asset folder. `None` if there is
-/// no such folder; the game is then silent.
+/// Where the sounds are: `$PRIMECRAFT_SOUNDS` if set, else `sounds/` in the asset folder. `None` if there is no such
+/// folder; the game is then silent.
 pub fn locate(assets_root: Option<&Path>) -> Option<PathBuf> {
-    if let Some(dir) = std::env::var_os(ENV).map(PathBuf::from) {
-        if dir.is_dir() {
-            return Some(dir);
-        }
-        tracing::warn!("{ENV} names {}, which is not a folder; the game will be silent", dir.display());
-        return None;
+    let dir = target(assets_root)?;
+    if dir.is_dir() {
+        return Some(dir);
     }
-    let dir = assets_root?.join("sounds");
-    dir.is_dir().then_some(dir)
+    if std::env::var_os(ENV).is_some() {
+        tracing::warn!("{ENV} names {}, which is not a folder; the game will be silent", dir.display());
+    }
+    None
+}
+
+/// The sound folder whether or not it exists yet, as the resource download thread fills it: `$PRIMECRAFT_SOUNDS` if
+/// set, else `sounds/` in the asset folder. `None` with neither.
+pub fn target(assets_root: Option<&Path>) -> Option<PathBuf> {
+    match std::env::var_os(ENV) {
+        Some(dir) => Some(PathBuf::from(dir)),
+        None => assets_root.map(|root| root.join("sounds")),
+    }
 }
 
 /// What `fileDownloaded` does with a file, by its first folder.

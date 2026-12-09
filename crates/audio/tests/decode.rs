@@ -128,10 +128,10 @@ fn mus_files_decode_as_the_vorbis_inside() {
     let dir = temp_dir("mus");
     let ogg = dir.join("tone.ogg");
     std::fs::write(&ogg, MONO_OGG).unwrap();
-    // The key is the hash of the name as a URL has it: the space counts as %20.
+    // The key is the hash of the plain name, space and all, as Mojang scrambled `where are we now.mus`.
     let mus = dir.join("my tone.MUS");
     let mut bytes = MONO_OGG.to_vec();
-    scramble(&mut bytes, pc_core::java::string_hash("my%20tone.MUS"));
+    scramble(&mut bytes, pc_core::java::string_hash("my tone.MUS"));
     assert_ne!(bytes, MONO_OGG);
     std::fs::write(&mus, &bytes).unwrap();
     assert!(audio_files::is_vorbis(&mus));

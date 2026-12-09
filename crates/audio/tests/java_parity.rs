@@ -109,13 +109,31 @@ fn url_file_names_and_their_hashes() {
 fn mus_files_unscramble_as_java_reads_them() {
     let dir = temp_dir("mus");
     let cases = lines("mus");
+    let mut plain_keys = Vec::new();
     for w in &cases {
         let name = unhex(w[0]);
         let path = dir.join(&name);
-        std::fs::write(&path, unhex_bytes(w[1])).unwrap();
-        assert_eq!(audio_files::read(&path).unwrap(), unhex_bytes(w[2]), "{name:?}");
+        let (input, java) = (unhex_bytes(w[1]), unhex_bytes(w[2]));
+        std::fs::write(&path, &input).unwrap();
+        let ours = audio_files::read(&path).unwrap();
+        let encoded = url_file_name(&name);
+        if encoded == name || !name.to_lowercase().ends_with(".mus") {
+            assert_eq!(ours, java, "{name:?}");
+            continue;
+        }
+        // Java keyed the file by its name as its URL spelled it; the port keys it by the plain name, as Mojang
+        // scrambled it (`audio_files::read`). That key is the only difference.
+        let unscrambled = |key: &str| {
+            let mut bytes = input.clone();
+            audio_files::unscramble(&mut bytes, string_hash(key));
+            bytes
+        };
+        assert_eq!(java, unscrambled(&encoded), "Java keyed {name:?} by {encoded:?}");
+        assert_eq!(ours, unscrambled(&name), "{name:?}");
+        plain_keys.push(name);
     }
     assert_eq!(cases.len(), 7);
+    assert_eq!(plain_keys, ["where are we now.mus", "a#b.mus"]);
     let _ = std::fs::remove_dir_all(dir);
 }
 

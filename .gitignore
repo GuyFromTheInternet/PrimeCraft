@@ -3,8 +3,8 @@
 /harness-run/
 *.log
 
-# The local sound folder.
-/assets/sounds/**
+# The resource download thread's file in progress.
+/assets/sounds/.download-*
 
 # Local cargo settings, such as a target folder of your own.
 /.cargo/

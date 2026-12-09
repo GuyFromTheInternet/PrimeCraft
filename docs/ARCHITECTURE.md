@@ -84,6 +84,9 @@ smoke runs never share a world or fill the player's folder.
 - **Integrated server:** the tick loop, 20 ticks a second.
 - **Worker pools (rayon):** terrain noise, section meshing, initial light, chunk compression.
 - **Storage IO thread:** reads and writes region files.
+- **Sound:** the "Sound" thread decodes and feeds music and records (b1.7.3's streaming thread), and the device's
+  callback mixes. The resource download thread fetches the sounds the sound folder lacks, at start (b1.7.3's
+  `BackgroundDownloader`).
 
 **The dedicated server:** the tick loop, a console thread, network threads and the same worker pools.
 
@@ -167,7 +170,9 @@ needed OpenGL 4.6, so it never ran on a Mac; this one can.
 - `resources/`: the files the Java game read from its class path, laid out as it had them: the textures, the font's
   character lists, the splashes and the achievement map. b1.7.3's come from `minecraft/jars/deobfuscated.jar`,
   PrimeCraft's (the split textures, the Cyrillic font page) from `minecraft/bin`, so both games draw with the same
-  pixels.
+  pixels;
+- `sounds/`: the sounds, records and music, laid out as the Java game's `resources` folder (`sound/`, `newsound/`,
+  `streaming/`, `music/`, `newmusic/`), byte for byte the files b1.7.3's launcher put there.
 
 Files are found like this:
 
@@ -181,7 +186,11 @@ Files are found like this:
   3. a placeholder generated from the name, so a missing texture never stops the game.
 - **The font** is the font texture if there is one. Otherwise it is a built-in placeholder with the same metrics
   (WP19).
-- **Sounds** are the files in the sound folder if there are any, otherwise silence (WP20).
+- **Sounds** are the files in `sounds/`, or in the folder `PRIMECRAFT_SOUNDS` names (WP20). A game in a window starts
+  the resource download thread (`pc_audio::BackgroundDownloader`), as b1.7.3 did. It reads Mojang's `pre-1.6` asset
+  index, the listing of the resource bucket b1.7.3 fetched from, which is gone. It downloads what the folder lacks,
+  effects first, and the game plays each file as it arrives. Without a network, the game uses the files already in the
+  folder.
 
 ## Optimisation
 

@@ -47,6 +47,8 @@ mimalloc = { version = "0.1", default-features = false }
 cpal = "0.18"                                  # the sound device: opens the output and runs its callback thread (pc-audio mixes)
 lewton = "0.10"                                # Ogg Vorbis decoding in pure Rust: the user's .ogg and .mus sounds
 hound = "3.5"                                  # WAV decoding, and writing test tones
+ureq = { version = "3", default-features = false, features = ["rustls"] } # the resource download thread: fetches missing sounds over HTTPS (rustls, no system TLS)
+serde_json = "1"                               # reads the asset index the resource download thread lists the sounds from
 chrono = { version = "0.4", default-features = false, features = ["clock", "std"] } # local time as Java's date formats gave it: screenshot names, crash reports, the world list's dates, server.properties and server.log
 
 [workspace.lints.rust]

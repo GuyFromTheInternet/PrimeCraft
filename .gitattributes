@@ -5,3 +5,6 @@
 *.mcr binary
 *.dat binary
 *.nbt binary
+*.ogg binary
+*.mus binary
+*.wav binary

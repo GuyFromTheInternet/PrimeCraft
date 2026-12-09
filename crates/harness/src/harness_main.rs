@@ -67,6 +67,8 @@ fn client_config(config: &HarnessConfig) -> ClientConfig {
         title_screen: true,
         // The harness holds the time of day itself (`time`).
         hold_day_time: None,
+        // The Java harness never started the resource download thread.
+        download_resources: false,
     }
 }
 

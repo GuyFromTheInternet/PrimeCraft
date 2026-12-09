@@ -30,7 +30,7 @@ fullscreen.
 - `crates/`: the libraries, from `pc-core` (Java-exact numbers) up to `pc-client` and `pc-server`
   (`docs/ARCHITECTURE.md`).
 - `apps/`: the two executables.
-- `assets/`: shaders, language files, data, and the textures in `resources/`.
+- `assets/`: shaders, language files, data, the textures in `resources/` and the sounds in `sounds/`.
 - `tools/`: the port map generator, and the Java programs that produce the reference data for parity tests.
 - `docs/`: architecture, porting rules, work packages, and the port map of all 722 Java files.
 

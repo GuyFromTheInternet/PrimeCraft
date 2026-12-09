@@ -25,7 +25,7 @@ use crate::timer::Timer;
 use crate::user::User;
 use pc_assets::texture_pack::TexturePackRepository;
 use pc_assets::{AssetError, Assets, RgbaImage};
-use pc_audio::{SoundEngine, SoundOptions};
+use pc_audio::{BackgroundDownloader, SoundEngine, SoundOptions};
 use pc_platform::Window;
 use pc_protocol::{LocalServer, PROTOCOL_VERSION, ServerLauncher, ServerboundPacket, WorldSettings};
 use pc_render::block_entity::BlockEntityRenderDispatcher;
@@ -137,8 +137,10 @@ pub struct Client {
     /// `lastActiveTime`: when the window last had the focus.
     last_active: Instant,
     title: String,
-    /// The game's sound: the player's own files, or silence (WP20).
+    /// The game's sound (WP20).
     sound: SoundEngine,
+    /// `bgLoader`: the resource download thread, in a windowed game. It hands the sound files to `sound` as they come.
+    downloader: Option<BackgroundDownloader>,
     /// Whether the sound follows the options' volumes: not offscreen, which plays with sound off as the Java harness
     /// did.
     sound_follows_options: bool,
@@ -241,11 +243,25 @@ impl Client {
             settle_vignette: matches!(output, Output::Offscreen { .. }),
         };
         let mut sound = SoundEngine::new();
-        if let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root())) {
-            sound.load_folder(&dir);
-        }
         // Offscreen runs take pictures for tests and the harness, which plays with sound off as the Java harness did.
         let offscreen = matches!(output, Output::Offscreen { .. });
+        // `bgLoader = new BackgroundDownloader(workingDirectory, this)`: the windowed game fetches what the sound
+        // folder lacks and adds each file as it comes. Otherwise the files already there are added at once.
+        let downloader = (config.download_resources && !offscreen)
+            .then(|| pc_audio::sound_folder::target(Some(assets.root())))
+            .flatten()
+            .and_then(|dir| {
+                BackgroundDownloader::start(&dir)
+                    .inspect_err(|e| {
+                        tracing::warn!("cannot start the resource download thread in {}: {e}", dir.display())
+                    })
+                    .ok()
+            });
+        if downloader.is_none()
+            && let Some(dir) = pc_audio::sound_folder::locate(Some(assets.root()))
+        {
+            sound.load_folder(&dir);
+        }
         sound.init(if offscreen { SoundOptions::OFF } else { sound_options(&options) });
         let mut play = Play::new(User::new(config.world.username.clone()), config.connect.is_none());
         play.options = options;
@@ -284,6 +300,7 @@ impl Client {
             last_active: Instant::now(),
             title,
             sound,
+            downloader,
             sound_follows_options: !offscreen,
             last_frame_time: Instant::now(),
             launcher,
@@ -417,6 +434,7 @@ impl Client {
     /// drawing at the timer's partial tick.
     pub fn finish_frame(&mut self) {
         let a = self.timer.a;
+        self.add_downloaded_sounds();
         self.sound.update(self.play.listener_pose().as_ref(), a);
         if let Some(cl) = &mut self.play.level {
             cl.level.update_lights();
@@ -581,6 +599,7 @@ impl Client {
                 SoundCall::MusicTick => self.sound.play_music_tick(),
             }
         }
+        let mut reload_sound = false;
         for request in self.play.window_requests.drain(..) {
             let Output::Window { window, .. } = &mut self.output else { continue };
             match request {
@@ -590,10 +609,44 @@ impl Client {
                     let fullscreen = !window.is_fullscreen();
                     window.set_fullscreen(fullscreen);
                 }
-                // WP20: the sound engine started again.
-                WindowRequest::ReloadSound => {}
+                WindowRequest::ReloadSound => reload_sound = true,
                 WindowRequest::KeyRepeat(on) => window.keyboard.enable_repeat_events(on),
             }
+        }
+        if reload_sound {
+            self.reload_sound();
+        }
+    }
+
+    /// `Minecraft.fileDownloaded` for each file the resource download thread has ready.
+    fn add_downloaded_sounds(&mut self) {
+        if let Some(downloader) = &self.downloader {
+            for (name, path) in downloader.downloaded() {
+                self.sound.file_downloaded(&name, path);
+            }
+        }
+    }
+
+    /// `reloadSound` (F3+S): a new sound engine, given every file now in the sound folder.
+    fn reload_sound(&mut self) {
+        tracing::info!("FORCING RELOAD!");
+        self.sound.destroy();
+        self.sound = SoundEngine::new();
+        let options = if self.sound_follows_options { sound_options(&self.play.options) } else { SoundOptions::OFF };
+        self.sound.init(options);
+        // `bgLoader.forceReload()`. Without the thread (the Java harness had none, and threw here) the folder is read
+        // directly.
+        let files = match &self.downloader {
+            Some(downloader) => downloader.force_reload(),
+            None => {
+                let root = self.drawing.textures.assets().root().to_path_buf();
+                pc_audio::sound_folder::locate(Some(&root))
+                    .map(|dir| pc_audio::sound_folder::list(&dir))
+                    .unwrap_or_default()
+            }
+        };
+        for (name, path) in files {
+            self.sound.file_downloaded(&name, path);
         }
     }
 
@@ -795,6 +848,9 @@ impl Client {
         if let Some(mut connection) = self.play.connection.take() {
             // `MultiPlayerLevel.disconnect`.
             connection.send_and_quit(ServerboundPacket::Disconnect { reason: "Quitting".into() });
+        }
+        if let Some(downloader) = &self.downloader {
+            downloader.halt();
         }
         if let Some(server) = self.server.take() {
             server.stop();
